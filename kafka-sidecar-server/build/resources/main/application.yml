@@ -1,0 +1,33 @@
+server:
+  tcp-port: 8080
+  metrics-port: 9090
+
+kafka:
+  bootstrap-servers: cluster1-0.cluster1.confluent-operator.svc.cluster.local:9071
+
+  producer:
+    enabled: true
+    compression-type: LZ4
+    acks: ALL
+    enable-idempotence: true
+    linger-ms: 10
+    batch-size: 16384
+
+  consumer:
+    enabled: true
+    enable-auto-commit: false
+    isolation-level: READ_COMMITTED
+    auto-offset-reset: EARLIEST
+    group-id: kafka-sidecar-native-tcp
+    session-timeout-ms: 10000
+    max-poll-records: 500
+
+  rack:
+    enabled: false
+    source: ENV
+    env-var: POD_ZONE
+
+logging:
+  level:
+    root: INFO
+    com.kafka.sidecar: DEBUG
