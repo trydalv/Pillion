@@ -22,7 +22,7 @@ class ConnectionPool(
 
     private val availableConnections = Channel<TcpConnection>(maxConnections)
     private val semaphore = Semaphore(maxConnections)
-    private val activeCount = AtomicInteger(0)
+    private val availableCount = AtomicInteger(0)
     private val createdCount = AtomicInteger(0)
 
     /**
@@ -39,12 +39,16 @@ class ConnectionPool(
             try {
                 // Try to get existing connection from channel
                 val existingConn = availableConnections.tryReceive().getOrNull()
-                if (existingConn != null && !existingConn.isClosed()) {
-                    logger.trace { "Reusing connection from pool" }
+                if (existingConn != null && existingConn.isHealthy()) {
+                    availableCount.decrementAndGet()
+                    logger.trace { "Reusing healthy connection from pool" }
                     return@withTimeout existingConn
                 } else if (existingConn != null) {
-                    // Connection was closed, decrement created count
+                    // Connection was closed or unhealthy, close it and decrement counts
+                    existingConn.close()
+                    availableCount.decrementAndGet()
                     createdCount.decrementAndGet()
+                    logger.trace { "Discarded unhealthy connection from pool" }
                 }
 
                 // Create new connection
@@ -65,11 +69,12 @@ class ConnectionPool(
      * @param connection Connection to release
      */
     fun release(connection: TcpConnection) {
-        if (!connection.isClosed()) {
-            // Try to return to pool
+        if (connection.isHealthy()) {
+            // Try to return healthy connection to pool
             val offered = availableConnections.trySend(connection).isSuccess
             if (offered) {
-                logger.trace { "Released connection to pool" }
+                availableCount.incrementAndGet()
+                logger.trace { "Released healthy connection to pool" }
             } else {
                 // Pool channel full, close connection
                 connection.close()
@@ -77,9 +82,10 @@ class ConnectionPool(
                 logger.trace { "Pool full, closed connection" }
             }
         } else {
-            // Connection already closed
+            // Connection is closed or unhealthy, don't return to pool
+            connection.close()
             createdCount.decrementAndGet()
-            logger.trace { "Connection was closed, not returned to pool" }
+            logger.trace { "Connection was unhealthy, not returned to pool" }
         }
 
         // Always release semaphore permit
@@ -100,7 +106,7 @@ class ConnectionPool(
      */
     fun getStats(): PoolStats {
         return PoolStats(
-            available = availableConnections.isEmpty.let { if (it) 0 else 1 }, // Approximate
+            available = availableCount.get(),
             active = maxConnections - semaphore.availablePermits,
             max = maxConnections,
             created = createdCount.get()

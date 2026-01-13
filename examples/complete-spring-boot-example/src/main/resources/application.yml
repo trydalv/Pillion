@@ -1,0 +1,27 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: kafka-demo-app
+
+kafka:
+  sidecar:
+    host: ${KAFKA_SIDECAR_HOST:localhost}
+    port: ${KAFKA_SIDECAR_PORT:7000}
+    max-connections: ${KAFKA_SIDECAR_MAX_CONNECTIONS:10}
+
+logging:
+  level:
+    root: INFO
+    com.example.kafkademo: DEBUG
+    com.kafka.sidecar.client: DEBUG
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: always

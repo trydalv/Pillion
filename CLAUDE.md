@@ -7,7 +7,7 @@ This document provides implementation details for the Kotlin-based Kafka sidecar
 **Purpose**: High-performance Kafka sidecar for Kubernetes using **custom binary protocol over TCP sockets**, built specifically for Kotlin/Java/Spring Boot applications.
 
 **Key Differentiators**:
-- **Native TCP Protocol**: Custom binary protocol (NOT HTTP, NOT REST)
+- **Native TCP Protocol**: Custom binary protocol
 - **ProtoBuf Serialization**: Compact binary format (~30-50% smaller than JSON)
 - **Type-Safe Client Library**: Kotlin/Java library with coroutines API
 - **TCP Sockets**: Standard network sockets (can communicate cross-pod)
@@ -16,7 +16,7 @@ This document provides implementation details for the Kotlin-based Kafka sidecar
 **Performance**:
 - **Latency**: ~500µs-1ms same-pod, ~1-2ms cross-pod
 - **Throughput**: 10K msg/s single connection, 50K+ with pipelining, 100K+ with batching
-- **Transport**: TCP sockets on port 8080
+- **Transport**: TCP sockets on port 7000 (custom binary protocol)
 - **Serialization**: ProtoBuf binary (2-5x faster than JSON)
 
 **Trade-offs vs REST/Socket versions**:
@@ -84,7 +84,7 @@ kafka-sidecar-kotlin-native-tcp/
 
 ### Binary Protocol Design
 
-**NOT HTTP. NOT REST. This is a custom binary TCP protocol.**
+**This is a custom binary TCP protocol.**
 
 **Message Framing**: Length-prefixed protocol
 ```
@@ -510,7 +510,7 @@ batchingProducer.close()
 
 **Usage Example** (Kotlin):
 ```kotlin
-val client = KafkaSidecarClient("localhost", 8080)
+val client = KafkaSidecarClient("localhost", 7000)
 
 // Produce
 client.produce("orders", listOf(
@@ -527,7 +527,7 @@ client.consumeFlow(listOf("orders"), "my-group")
 
 **Usage Example** (Java):
 ```java
-var client = new KafkaSidecarClient("localhost", 8080);
+var client = new KafkaSidecarClient("localhost", 7000);
 
 // Produce (blocking API for Java)
 var response = client.produceBlocking("orders", List.of(
@@ -549,8 +549,8 @@ var consumed = client.consumeBlocking(
 
 ```yaml
 server:
-  tcp-port: 8080          # TCP protocol port
-  metrics-port: 9090      # HTTP metrics port (for Prometheus)
+  tcp-port: 7000          # Custom binary TCP protocol
+  metrics-port: 9090      # HTTP metrics endpoint for Prometheus
 
 kafka:
   bootstrap-servers: cluster1.confluent-operator.svc.cluster.local:9071
@@ -589,7 +589,7 @@ class KafkaClientConfiguration {
     @Bean
     fun kafkaSidecarClient(
         @Value("\${kafka.sidecar.host:localhost}") host: String,
-        @Value("\${kafka.sidecar.port:8080}") port: Int
+        @Value("\${kafka.sidecar.port:7000}") port: Int
     ): KafkaSidecarClient {
         return KafkaSidecarClient(host, port)
     }
@@ -601,7 +601,7 @@ class KafkaClientConfiguration {
 kafka:
   sidecar:
     host: localhost  # Same pod: localhost, Cross-pod: service DNS
-    port: 8080
+    port: 7000  # Custom binary TCP protocol
 ```
 
 ## Deployment
@@ -630,25 +630,25 @@ spec:
         - name: KAFKA_SIDECAR_HOST
           value: "localhost"  # Same pod
         - name: KAFKA_SIDECAR_PORT
-          value: "8080"
+          value: "7000"  # Custom binary TCP protocol
         # No volumeMounts needed
 
       # Kafka sidecar container
       - name: kafka-sidecar
         image: kafka-sidecar-kotlin-native-tcp:latest
         ports:
-        - containerPort: 8080   # TCP protocol
+        - containerPort: 7000   # Custom binary TCP protocol
           name: kafka-tcp
-        - containerPort: 9090   # Metrics
+        - containerPort: 9090   # HTTP metrics endpoint
           name: metrics
         env:
         - name: TCP_PORT
-          value: "8080"
+          value: "7000"
         - name: KAFKA_BOOTSTRAP_SERVERS
           value: "cluster1.confluent-operator.svc.cluster.local:9071"
         readinessProbe:
           tcpSocket:
-            port: 8080
+            port: 7000
           initialDelaySeconds: 10
 
       # No volumes needed
@@ -665,10 +665,10 @@ spec:
     app: my-app
   ports:
   - name: kafka-tcp
-    port: 8080
-    targetPort: 8080
+    port: 7000  # Custom binary TCP protocol
+    targetPort: 7000
   - name: metrics
-    port: 9090
+    port: 9090  # HTTP metrics endpoint
     targetPort: 9090
 ```
 
@@ -696,8 +696,8 @@ FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
 COPY --from=build /app/kafka-sidecar-server/build/install/kafka-sidecar-server ./
 
-EXPOSE 8080  # TCP protocol
-EXPOSE 9090  # Metrics
+EXPOSE 7000  # Custom binary TCP protocol
+EXPOSE 9090  # HTTP metrics endpoint for Prometheus
 
 ENTRYPOINT ["./bin/kafka-sidecar-server"]
 ```
@@ -803,7 +803,7 @@ class MetricsServer(port: Int, meterRegistry: PrometheusMeterRegistry) {
 
 **Why HTTP for metrics?**
 - Prometheus requires HTTP endpoint for scraping
-- Separate port (9090) avoids mixing with TCP protocol port (8080)
+- Separate port (9090) avoids mixing with custom TCP protocol port (7000)
 - Standard format compatible with Spring Boot Actuator
 - Health endpoints for Kubernetes probes
 
@@ -853,13 +853,13 @@ readinessProbe:
 **Debug**:
 ```bash
 # Check if sidecar is listening
-kubectl exec -it pod/my-app-xxx -c kafka-sidecar -- netstat -tln | grep 8080
+kubectl exec -it pod/my-app-xxx -c kafka-sidecar -- netstat -tln | grep 7000
 
 # Check sidecar logs
 kubectl logs pod/my-app-xxx -c kafka-sidecar
 
 # Test connection
-kubectl exec -it pod/my-app-xxx -c app -- telnet localhost 8080
+kubectl exec -it pod/my-app-xxx -c app -- telnet localhost 7000
 ```
 
 **Common causes**:
@@ -980,10 +980,10 @@ kubectl exec -it pod/my-app-xxx -c app -- telnet localhost 8080
 
 ## Quick Reference
 
-**Protocol**: Custom binary over TCP (NOT HTTP, NOT REST)
+**Protocol**: Custom binary over TCP
 **Ports**:
-- 8080: TCP protocol (binary ProtoBuf)
-- 9090: HTTP metrics (Prometheus/health)
+- 7000: Custom binary TCP protocol (ProtoBuf)
+- 9090: HTTP metrics endpoint (Prometheus/health)
 
 **Serialization**: ProtoBuf (binary, 30-50% smaller than JSON)
 **Client**: Type-safe Kotlin/Java library with coroutines

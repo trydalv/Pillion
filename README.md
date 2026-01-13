@@ -30,8 +30,8 @@ Application Pod                          Kafka Cluster
 │  │ Your App     │               │     │   Broker 1   │
 │  │ (Kotlin/Java)│               │     │              │
 │  └──────┬───────┘               │     └──────────────┘
-│         │ TCP 8080              │
-│         │ (Binary Protocol)     │     ┌──────────────┐
+│         │ Port 7000             │
+│         │ (Binary TCP)          │     ┌──────────────┐
 │  ┌──────▼───────┐               │     │              │
 │  │ Kafka Sidecar├───────────────┼────►│   Broker 2   │
 │  │ (Native TCP) │  Kafka        │     │              │
@@ -62,7 +62,7 @@ dependencies {
 kafka:
   sidecar:
     host: localhost  # Same pod
-    port: 8080
+    port: 7000  # Custom binary TCP protocol
 ```
 
 ### 3. Use Client
@@ -72,7 +72,7 @@ kafka:
 import com.kafka.sidecar.client.KafkaSidecarClient
 import com.kafka.sidecar.protocol.ProducerMessage
 
-val client = KafkaSidecarClient("localhost", 8080)
+val client = KafkaSidecarClient("localhost", 7000)
 
 // Produce
 client.produce("orders", listOf(
@@ -89,7 +89,7 @@ client.consumeFlow(listOf("orders"), "my-group")
 
 ## Protocol
 
-This sidecar uses a **custom binary protocol** (NOT HTTP, NOT REST).
+This sidecar uses a **custom binary protocol**.
 
 ### Message Format
 
@@ -118,7 +118,7 @@ See [CLAUDE.md](CLAUDE.md) for complete protocol specification.
 ```kotlin
 val client = KafkaSidecarClient(
     host = "localhost",
-    port = 8080,
+    port = 7000,  // Custom binary TCP protocol
     maxConnections = 10
 )
 ```
@@ -180,59 +180,43 @@ batchingProducer.close()
 
 ## Examples
 
-### Kotlin Spring Boot
+### Complete Spring Boot Example
+
+A production-ready REST API demonstrating all Kafka Sidecar features:
 
 ```kotlin
-@Configuration
-class KafkaClientConfiguration {
-    @Bean
-    fun kafkaClient() = KafkaSidecarClient("localhost", 8080)
-}
-
 @RestController
-class OrderController(private val kafkaClient: KafkaSidecarClient) {
+@RequestMapping("/api/orders")
+class OrderController(private val orderService: OrderService) {
 
-    @PostMapping("/orders")
-    suspend fun createOrder(@RequestBody order: Order) {
-        kafkaClient.produce("orders", listOf(
-            ProducerMessage(key = order.id, value = order.toJson())
-        ))
+    @PostMapping
+    suspend fun createOrder(@RequestBody order: Order): ResponseEntity<OrderResponse> {
+        return ResponseEntity.ok(orderService.createOrder(order))
     }
 
-    @GetMapping("/orders")
-    suspend fun getOrders(): List<String> {
-        val response = kafkaClient.consume(
-            topics = listOf("orders"),
-            groupId = "api-consumer"
-        )
-        kafkaClient.commit("api-consumer", listOf("orders"))
-        return response.messages.map { it.value }
+    @GetMapping
+    suspend fun getOrders(@RequestParam limit: Int): ResponseEntity<List<Order>> {
+        return ResponseEntity.ok(orderService.getRecentOrders(limit))
     }
 }
 ```
 
-### Kotlin Standalone
+**Quick Start:**
 
-```kotlin
-suspend fun main() {
-    KafkaSidecarClient("localhost", 8080).use { client ->
-        // Produce
-        client.produce("test", listOf(
-            ProducerMessage(value = "Hello Kafka!")
-        ))
+```bash
+# Start the example
+./gradlew :examples:complete-spring-boot-example:bootRun
 
-        // Consume
-        client.consumeFlow(listOf("test"), "my-group")
-            .take(10)
-            .collect { message ->
-                println("Received: ${message.value}")
-                client.commit("my-group", listOf("test"))
-            }
-    }
-}
+# Create an order
+curl -X POST http://localhost:8080/api/orders \
+  -H "Content-Type: application/json" \
+  -d '{"id":"order-001","customerId":"customer-123","amount":99.99,"items":[]}'
+
+# Get orders
+curl http://localhost:8080/api/orders?limit=10
 ```
 
-See [examples/](examples/) for complete examples.
+**See**: [examples/complete-spring-boot-example/](examples/complete-spring-boot-example/) for full documentation.
 
 ## Deployment
 
@@ -258,13 +242,13 @@ spec:
         - name: KAFKA_SIDECAR_HOST
           value: "localhost"
         - name: KAFKA_SIDECAR_PORT
-          value: "8080"
+          value: "7000"  # Custom binary TCP protocol
 
       - name: kafka-sidecar
         image: kafka-sidecar-kotlin-native-tcp:latest
         ports:
-        - containerPort: 8080  # TCP protocol
-        - containerPort: 9090  # Metrics
+        - containerPort: 7000  # Custom binary TCP protocol
+        - containerPort: 9090  # HTTP metrics endpoint
 ```
 
 **Deploy:**
@@ -392,7 +376,7 @@ readinessProbe:
 **Check sidecar is running:**
 ```bash
 kubectl logs pod/my-app -c kafka-sidecar
-kubectl exec pod/my-app -c app -- telnet localhost 8080
+kubectl exec pod/my-app -c app -- telnet localhost 7000  # Custom binary TCP protocol
 ```
 
 ### Protocol Errors
@@ -407,7 +391,7 @@ kubectl exec pod/my-app -c app -- telnet localhost 8080
 ```kotlin
 val client = KafkaSidecarClient(
     host = "localhost",
-    port = 8080,
+    port = 7000,  // Custom binary TCP protocol
     maxConnections = 20  // Increase pool size
 )
 ```

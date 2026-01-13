@@ -4,6 +4,5 @@ include(
     "kafka-protocol",
     "kafka-client-library",
     "kafka-sidecar-server",
-    "examples:kotlin-spring-boot",
-    "examples:kotlin-standalone"
+    "examples:complete-spring-boot-example"
 )

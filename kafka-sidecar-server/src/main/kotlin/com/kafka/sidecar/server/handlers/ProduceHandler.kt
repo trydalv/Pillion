@@ -19,23 +19,7 @@ class ProduceHandler(
         logger.debug { "Handling produce request: topic=${request.topic}, messages=${request.messages.size}" }
 
         return try {
-            // Convert protocol messages to producer messages
-            val producerMessages = request.messages.map { msg ->
-                ProducerMessage(
-                    key = msg.key,
-                    value = msg.value,
-                    headers = msg.headers
-                )
-            }
-
-            // Send batch
-            val result = kafkaProducer.sendBatch(request.topic, producerMessages)
-
-            ProduceResponse(
-                success = result.success,
-                failed = result.failed,
-                errors = result.failures.map { it.exception.message ?: "Unknown error" }
-            )
+            executeProduceRequest(request)
         } catch (e: Exception) {
             logger.error(e) { "Error producing messages to topic ${request.topic}" }
             ProduceResponse(
@@ -44,5 +28,25 @@ class ProduceHandler(
                 errors = listOf(e.message ?: "Unknown error")
             )
         }
+    }
+
+    private suspend fun executeProduceRequest(request: ProduceRequest): ProduceResponse {
+        // Convert protocol messages to producer messages
+        val producerMessages = request.messages.map { msg ->
+            ProducerMessage(
+                key = msg.key,
+                value = msg.value,
+                headers = msg.headers
+            )
+        }
+
+        // Send batch
+        val result = kafkaProducer.sendBatch(request.topic, producerMessages)
+
+        return ProduceResponse(
+            success = result.success,
+            failed = result.failed,
+            errors = result.failures.map { it.exception.message ?: "Unknown error" }
+        )
     }
 }

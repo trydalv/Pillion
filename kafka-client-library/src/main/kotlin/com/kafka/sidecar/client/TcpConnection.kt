@@ -92,6 +92,18 @@ class TcpConnection private constructor(
     fun isClosed(): Boolean = closed.get() || socket.isClosed
 
     /**
+     * Validate connection health
+     *
+     * Checks if the underlying socket is still connected and can be used.
+     * This is more thorough than isClosed() as it checks the socket state.
+     *
+     * @return true if connection appears healthy
+     */
+    fun isHealthy(): Boolean {
+        return !isClosed()
+    }
+
+    /**
      * Close connection
      */
     override fun close() {

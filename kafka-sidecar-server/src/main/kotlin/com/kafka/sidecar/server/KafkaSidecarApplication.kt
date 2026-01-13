@@ -23,8 +23,8 @@ import kotlinx.coroutines.runBlocking
 private val logger = KotlinLogging.logger {}
 
 data class ServerConfig(
-    val tcpPort: Int = 8080,
-    val metricsPort: Int = 9090
+    val tcpPort: Int = 7000,  // Custom binary TCP protocol
+    val metricsPort: Int = 9090  // HTTP metrics endpoint
 )
 
 data class AppConfig(

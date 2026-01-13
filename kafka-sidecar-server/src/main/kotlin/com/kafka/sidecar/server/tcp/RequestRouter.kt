@@ -28,10 +28,12 @@ class RequestRouter(
             val messageType = MessageType.fromByteOrThrow(message.type)
 
             when (messageType) {
+                // Data operations
                 MessageType.PRODUCE_REQUEST -> handleProduce(message)
                 MessageType.CONSUME_REQUEST -> handleConsume(message)
                 MessageType.COMMIT_REQUEST -> handleCommit(message)
                 MessageType.HEALTH_REQUEST -> handleHealth(message)
+
                 else -> createErrorResponse(
                     message.requestId,
                     "UNSUPPORTED_MESSAGE_TYPE",
@@ -98,7 +100,9 @@ class RequestRouter(
         )
     }
 
-    private fun createErrorResponse(requestId: Int, code: String, errorMessage: String): Message {
+    // Error handling
+
+    fun createErrorResponse(requestId: Int, code: String, errorMessage: String): Message {
         val error = ErrorResponse(code, errorMessage)
         return Message(
             type = MessageType.ERROR_RESPONSE.value,

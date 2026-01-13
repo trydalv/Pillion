@@ -21,12 +21,12 @@ private val logger = KotlinLogging.logger {}
  * via the native TCP sidecar.
  *
  * @param host Sidecar host (default: localhost for same-pod)
- * @param port Sidecar TCP port (default: 8080)
+ * @param port Sidecar TCP port (default: 7000 - custom binary protocol)
  * @param maxConnections Maximum connections in pool (default: 10)
  */
 class KafkaSidecarClient(
     host: String = "localhost",
-    port: Int = 8080,
+    port: Int = 7000,  // Custom binary TCP protocol
     maxConnections: Int = 10
 ) : AutoCloseable {
 
@@ -205,6 +205,75 @@ class KafkaSidecarClient(
         maxBatchTime: Duration = 100.milliseconds
     ): BatchingProducer {
         return BatchingProducer(this, maxBatchSize, maxBatchTime)
+    }
+
+    // Admin Operations - Topics
+
+    /**
+     * Create a new Kafka topic
+     */
+    suspend fun createTopic(
+        name: String,
+        partitions: Int = 1,
+        replicationFactor: Short = 1,
+        configs: Map<String, String> = emptyMap()
+    ): CreateTopicResponse {
+        logger.debug { "Creating topic: $name (partitions: $partitions)" }
+
+        val request = CreateTopicRequest(name, partitions, replicationFactor, configs)
+        return sendRequest(MessageType.CREATE_TOPIC_REQUEST, request)
+    }
+
+    /**
+     * List all Kafka topics
+     */
+    suspend fun listTopics(includeInternal: Boolean = false): ListTopicsResponse {
+        logger.debug { "Listing topics (includeInternal: $includeInternal)" }
+
+        val request = ListTopicsRequest(includeInternal)
+        return sendRequest(MessageType.LIST_TOPICS_REQUEST, request)
+    }
+
+    /**
+     * Describe a Kafka topic
+     */
+    suspend fun describeTopic(name: String): DescribeTopicResponse {
+        logger.debug { "Describing topic: $name" }
+
+        val request = DescribeTopicRequest(name)
+        return sendRequest(MessageType.DESCRIBE_TOPIC_REQUEST, request)
+    }
+
+    /**
+     * Delete a Kafka topic
+     */
+    suspend fun deleteTopic(name: String): DeleteTopicResponse {
+        logger.debug { "Deleting topic: $name" }
+
+        val request = DeleteTopicRequest(name)
+        return sendRequest(MessageType.DELETE_TOPIC_REQUEST, request)
+    }
+
+    // Admin Operations - Consumer Groups
+
+    /**
+     * List all consumer groups
+     */
+    suspend fun listConsumerGroups(): ListConsumerGroupsResponse {
+        logger.debug { "Listing consumer groups" }
+
+        val request = ListConsumerGroupsRequest()
+        return sendRequest(MessageType.LIST_CONSUMER_GROUPS_REQUEST, request)
+    }
+
+    /**
+     * Describe a consumer group
+     */
+    suspend fun describeConsumerGroup(groupId: String): DescribeConsumerGroupResponse {
+        logger.debug { "Describing consumer group: $groupId" }
+
+        val request = DescribeConsumerGroupRequest(groupId)
+        return sendRequest(MessageType.DESCRIBE_CONSUMER_GROUP_REQUEST, request)
     }
 
     /**

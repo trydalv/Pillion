@@ -13,6 +13,8 @@ import kotlinx.coroutines.channels.ClosedReceiveChannelException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.nio.ByteBuffer
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 private val logger = KotlinLogging.logger {}
 
@@ -21,15 +23,27 @@ private val logger = KotlinLogging.logger {}
  *
  * Allows multiple concurrent requests to be processed simultaneously.
  * Requests are processed asynchronously while maintaining response order correlation via requestId.
+ *
+ * Features:
+ * - Request pipelining: Multiple requests processed concurrently
+ * - Backpressure: Bounded response channel (100 messages) prevents memory exhaustion
+ * - Request timeout: Each request has a maximum processing time
+ * - Graceful error handling: Timeouts and errors return error responses
+ *
+ * @param socket Client socket connection
+ * @param router Request router for handling messages
+ * @param requestTimeout Maximum time to process a single request (default: 30s)
  */
 class ClientHandler(
     private val socket: Socket,
-    private val router: RequestRouter
+    private val router: RequestRouter,
+    private val requestTimeout: Duration = 30.seconds
 ) {
     private val readChannel = socket.openReadChannel()
     private val writeChannel = socket.openWriteChannel(autoFlush = false)
     private val writeMutex = Mutex()
-    private val responseChannel = Channel<Message>(Channel.UNLIMITED)
+    // Bounded channel for backpressure - prevents memory exhaustion if client is slow
+    private val responseChannel = Channel<Message>(capacity = 100)
     private val handlerScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
     /**
@@ -89,13 +103,29 @@ class ClientHandler(
 
                 logger.debug { "Received message: version=${message.version}, type=${message.type}, requestId=${message.requestId}" }
 
-                // Process request in separate coroutine (pipelining)
+                // Process request in separate coroutine (pipelining) with timeout
                 handlerScope.launch {
                     try {
-                        val response = router.route(message)
+                        val response = withTimeout(requestTimeout) {
+                            router.route(message)
+                        }
                         responseChannel.send(response)
+                    } catch (e: TimeoutCancellationException) {
+                        logger.error { "Request ${message.requestId} timed out after $requestTimeout" }
+                        val errorResponse = router.createErrorResponse(
+                            message.requestId,
+                            "REQUEST_TIMEOUT",
+                            "Request processing timed out after $requestTimeout"
+                        )
+                        responseChannel.send(errorResponse)
                     } catch (e: Exception) {
                         logger.error(e) { "Error processing request ${message.requestId}" }
+                        val errorResponse = router.createErrorResponse(
+                            message.requestId,
+                            "PROCESSING_ERROR",
+                            e.message ?: "Unknown error"
+                        )
+                        responseChannel.send(errorResponse)
                     }
                 }
             }

@@ -27,21 +27,21 @@ spec:
         - name: KAFKA_SIDECAR_HOST
           value: "localhost"  # Same pod
         - name: KAFKA_SIDECAR_PORT
-          value: "8080"
+          value: "7000"  # Custom binary TCP protocol
 
       # Kafka sidecar container (Kotlin/JVM - Native TCP)
       - name: kafka-sidecar
         image: kafka-sidecar-kotlin-native-tcp:latest
         ports:
-        - containerPort: 8080
+        - containerPort: 7000  # Custom binary TCP protocol
           name: kafka-tcp
-        - containerPort: 9090
+        - containerPort: 9090  # HTTP metrics endpoint
           name: metrics
         env:
         - name: KAFKA_BOOTSTRAP_SERVERS
           value: "cluster1.confluent-operator.svc.cluster.local:9071"
         - name: TCP_PORT
-          value: "8080"
+          value: "7000"  # Custom binary TCP protocol
         - name: METRICS_PORT
           value: "9090"
         - name: POD_ZONE
@@ -54,12 +54,12 @@ spec:
           readOnly: true
         livenessProbe:
           tcpSocket:
-            port: 8080
+            port: 7000  # Custom binary TCP protocol
           initialDelaySeconds: 30
           periodSeconds: 10
         readinessProbe:
           tcpSocket:
-            port: 8080
+            port: 7000  # Custom binary TCP protocol
           initialDelaySeconds: 10
           periodSeconds: 5
         resources:
