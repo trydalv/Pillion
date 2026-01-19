@@ -1,0 +1,38 @@
+# Dockerfile for Kafka Sidecar Test Client
+# Builds the standalone test application to run as a Kubernetes Job
+
+# Stage 1: Build the test application
+FROM gradle:8.10-jdk21-alpine AS build
+WORKDIR /app
+
+# Copy Gradle wrapper and build files
+COPY gradlew ./
+COPY gradle ./gradle
+COPY settings.gradle.kts build.gradle.kts ./
+
+# Copy module build files
+COPY kafka-protocol/build.gradle.kts ./kafka-protocol/
+COPY kafka-client-library/build.gradle.kts ./kafka-client-library/
+COPY examples/kotlin-standalone/build.gradle.kts ./examples/kotlin-standalone/
+
+# Copy source code
+COPY kafka-protocol/src ./kafka-protocol/src
+COPY kafka-client-library/src ./kafka-client-library/src
+COPY examples/kotlin-standalone/src ./examples/kotlin-standalone/src
+
+# Build the test application
+RUN ./gradlew :examples:kotlin-standalone:installDist --no-daemon
+
+# Stage 2: Create runtime image
+FROM eclipse-temurin:21-jre-alpine
+WORKDIR /app
+
+# Copy built application from build stage
+COPY --from=build /app/examples/kotlin-standalone/build/install/kotlin-standalone ./
+
+# Set environment variables
+ENV KAFKA_SIDECAR_HOST=kafka-sidecar-test
+ENV KAFKA_SIDECAR_PORT=7000
+
+# Run the test application
+ENTRYPOINT ["./bin/kotlin-standalone"]
