@@ -31,6 +31,7 @@ This document provides implementation details for the Kotlin-based Kafka sidecar
 - Per-groupId consumer management
 - Graceful shutdown with configurable grace period
 - HTTP metrics server on port 9090
+- Library updates: Kotlin 2.1.0, Ktor 3.0.1, Spring Boot 3.4.1, Kafka clients 3.9.0, and other dependencies
 
 ## Design Principles
 
@@ -1022,6 +1023,17 @@ kubectl exec -it pod/my-app-xxx -c app -- telnet localhost 7000
 ### Reliability Improvements
 8. **Graceful Shutdown** - TCP server waits for in-flight requests (configurable grace period)
 9. **Protocol Versioning** - Added version field to Message for future evolution
+
+### Library Updates
+10. **Kotlin 2.1.0** - Updated from 1.9.22, improved type inference and performance
+11. **Ktor 3.0.1** - Major version upgrade from 2.3.7, breaking API changes handled (EmbeddedServer type, IOException import)
+12. **Spring Boot 3.4.1** - Updated from 3.2.1 in examples
+13. **Kafka Clients 3.9.0** - Updated from 3.6.1, latest stable release
+14. **Coroutines 1.9.0** - Updated from 1.7.3 across all modules
+15. **Serialization 1.7.3** - Updated from 1.6.2
+16. **kotlin-logging 7.0.0** - Updated from 5.1.0
+17. **Micrometer 1.12.0** - Kept at this version due to Kotlin 2.x compatibility issues with prometheus registry in 1.13+
+18. **Other Libraries** - Hoplite (2.8.2), Logback (1.5.12), OpenTelemetry (1.44.1), snappy-java (1.1.10.7), JUnit (5.11.4), MockK (1.13.14)
 
 ### Performance Impact
 - **Before**: 2-5ms latency, 5-10K msg/s, busy-wait CPU waste

@@ -15,7 +15,7 @@ This document provides a comprehensive inventory of all files and directories in
 
 | File | Type | Description |
 |------|------|-------------|
-| **build.gradle.kts** | 🔵 IMPORTED | Root Gradle build configuration. Defines Kotlin version (1.9.22), JVM target (21), and applies common settings to all subprojects. |
+| **build.gradle.kts** | 🔵 IMPORTED | Root Gradle build configuration. Defines Kotlin version (2.1.0), JVM target (21), and applies common settings to all subprojects. Updated January 2025. |
 | **settings.gradle.kts** | 🔵 IMPORTED | Gradle settings file. Defines project name and includes all modules (kafka-protocol, kafka-client-library, kafka-sidecar-server, examples). |
 | **gradlew** | 🔵 IMPORTED | Gradle wrapper script for Unix/Linux/macOS. Ensures consistent Gradle version across environments. |
 | **gradlew.bat** | 🔵 IMPORTED | Gradle wrapper script for Windows. |
@@ -60,7 +60,7 @@ This document provides a comprehensive inventory of all files and directories in
 
 | File | Type | Description |
 |------|------|-------------|
-| **build.gradle.kts** | 🔵 IMPORTED | Module build configuration. Dependencies: kotlinx-serialization-protobuf (1.6.2), compression libraries (snappy, lz4). |
+| **build.gradle.kts** | 🔵 IMPORTED | Module build configuration. Dependencies: kotlinx-serialization-protobuf (1.7.3), compression libraries (snappy-java 1.1.10.7, lz4-java 1.8.0). Updated January 2025. |
 
 ### Source Files
 
@@ -90,7 +90,7 @@ This document provides a comprehensive inventory of all files and directories in
 
 | File | Type | Description |
 |------|------|-------------|
-| **build.gradle.kts** | 🔵 IMPORTED | Module build configuration. Dependencies: kafka-protocol (project), Ktor network client (2.3.7), coroutines, micrometer metrics. |
+| **build.gradle.kts** | 🔵 IMPORTED | Module build configuration. Dependencies: kafka-protocol (project), Ktor network client (3.0.1), coroutines (1.9.0), micrometer metrics (1.12.0). Updated January 2025. |
 
 ### Source Files
 
@@ -121,7 +121,7 @@ This document provides a comprehensive inventory of all files and directories in
 
 | File | Type | Description |
 |------|------|-------------|
-| **build.gradle.kts** | 🔵 IMPORTED | Server build configuration. Dependencies: Ktor server (2.3.7), Kafka clients (3.6.1), Prometheus metrics, configuration (Hoplite), Resilience4j circuit breaker. |
+| **build.gradle.kts** | 🔵 IMPORTED | Server build configuration. Dependencies: Ktor server (3.0.1), Kafka clients (3.9.0), Prometheus metrics (Micrometer 1.12.0), configuration (Hoplite 2.8.2), Resilience4j circuit breaker (2.2.0). Note: Micrometer kept at 1.12.0 due to Kotlin 2.x compatibility issues with newer versions. Updated January 2025. |
 
 ### Application Entry Point
 
@@ -233,7 +233,7 @@ This document provides a comprehensive inventory of all files and directories in
 
 | Path | Type | Lines | Description |
 |------|------|-------|-------------|
-| **build.gradle.kts** | 🔵 IMPORTED | Spring Boot application build config. Dependencies: kafka-client-library (project), Spring Boot Web/Actuator, Jackson Kotlin module, coroutines. JVM target: 21. |
+| **build.gradle.kts** | 🔵 IMPORTED | Spring Boot application build config. Dependencies: kafka-client-library (project), Spring Boot Web/Actuator (3.4.1), Jackson Kotlin module, coroutines (1.9.0). JVM target: 21. Updated January 2025. |
 | **README.md** | 🟢 CUSTOM | - | Spring Boot example documentation. |
 | **src/main/kotlin/com/example/kafkademo/** | 📁 | - | Demo application package root. |
 | **KafkaDemoApplication.kt** | 🟢 CUSTOM | 44 | Spring Boot application entry point. Configures KafkaSidecarClient bean from application.yml properties (host, port, maxConnections). Uses Spring @ConfigurationProperties for type-safe config binding. |

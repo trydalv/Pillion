@@ -5,7 +5,7 @@ import com.kafka.sidecar.protocol.Serialization
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.ktor.network.sockets.*
 import io.ktor.utils.io.*
-import io.ktor.utils.io.errors.IOException
+import kotlinx.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel

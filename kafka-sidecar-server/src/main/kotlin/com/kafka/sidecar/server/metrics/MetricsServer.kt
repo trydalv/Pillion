@@ -22,7 +22,7 @@ class MetricsServer(
     private val port: Int,
     private val meterRegistry: MeterRegistry
 ) {
-    private var server: ApplicationEngine? = null
+    private var server: EmbeddedServer<*, *>? = null
 
     /**
      * Start metrics HTTP server

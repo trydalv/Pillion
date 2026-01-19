@@ -1,6 +1,6 @@
 server:
   tcp-port: 7000  # Custom binary TCP protocol
-  metrics-port: 9091  # HTTP metrics endpoint for Prometheus
+  metrics-port: 9092  # HTTP metrics endpoint for Prometheus
 
 kafka:
   bootstrap-servers: cluster1-0.cluster1.confluent-operator.svc.cluster.local:9071

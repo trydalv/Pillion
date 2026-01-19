@@ -1,11 +1,15 @@
 # Multi-stage build for Kafka Sidecar Kotlin Native TCP
 
-# Stage 1: Build
-FROM gradle:8.5-jdk21 AS build
+# Stage 1: Build the application
+FROM gradle:8.10-jdk21-alpine AS build
 WORKDIR /app
 
-# Copy gradle files
+# Copy Gradle wrapper and build files
+COPY gradlew ./
+COPY gradle ./gradle
 COPY settings.gradle.kts build.gradle.kts ./
+
+# Copy module build files
 COPY kafka-protocol/build.gradle.kts ./kafka-protocol/
 COPY kafka-client-library/build.gradle.kts ./kafka-client-library/
 COPY kafka-sidecar-server/build.gradle.kts ./kafka-sidecar-server/
@@ -15,19 +19,32 @@ COPY kafka-protocol/src ./kafka-protocol/src
 COPY kafka-client-library/src ./kafka-client-library/src
 COPY kafka-sidecar-server/src ./kafka-sidecar-server/src
 
-# Build server
-RUN gradle :kafka-sidecar-server:installDist --no-daemon
+# Build the application
+RUN ./gradlew :kafka-sidecar-server:installDist --no-daemon
 
-# Stage 2: Runtime
+# Stage 2: Create runtime image
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 
-# Copy built application
+# Install curl for health checks
+RUN apk add --no-cache curl
+
+# Copy built application from build stage
 COPY --from=build /app/kafka-sidecar-server/build/install/kafka-sidecar-server ./
 
-# Expose ports
-EXPOSE 7000  # Custom binary TCP protocol
-EXPOSE 9090  # HTTP metrics endpoint for Prometheus
+# Create config directory (will be mounted via ConfigMap)
+RUN mkdir -p /app/config
 
-# Run application
-ENTRYPOINT ["./bin/kafka-sidecar-server"]
+# Expose ports
+EXPOSE 7000 9092
+
+# Set environment variables for JVM tuning
+ENV JAVA_OPTS="-Xms256m -Xmx512m -XX:+UseG1GC -XX:MaxGCPauseMillis=100"
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
+  CMD curl -f http://localhost:9092/health || exit 1
+
+# Run the application
+# The application will look for config in classpath and /app/config/application.yml
+ENTRYPOINT ["sh", "-c", "exec ./bin/kafka-sidecar-server $JAVA_OPTS"]
