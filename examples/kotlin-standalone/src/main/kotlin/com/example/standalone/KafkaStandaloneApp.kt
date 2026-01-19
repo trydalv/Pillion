@@ -4,6 +4,8 @@ import com.kafka.sidecar.client.KafkaSidecarClient
 import com.kafka.sidecar.protocol.ProducerMessage
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.runBlocking
 
 private val logger = KotlinLogging.logger {}
@@ -149,10 +151,11 @@ suspend fun streamMessages(client: KafkaSidecarClient) {
     logger.info { "Press Ctrl+C to stop..." }
 
     var messageCount = 0
-    val maxMessages = 5  // Process only 5 messages for demo
+    val maxMessages = 3  // Match the number of messages produced
 
     client.consumeFlow(topics, groupId)
-        .collect { message ->
+        .take(maxMessages)  // Limit flow to maxMessages
+        .onEach { message ->
             messageCount++
             logger.info {
                 "Stream [$messageCount] [${message.topic}:${message.partition}:${message.offset}] " +
@@ -161,11 +164,8 @@ suspend fun streamMessages(client: KafkaSidecarClient) {
 
             // Commit after each message (or batch in production)
             client.commit(groupId, topics)
-
-            // Stop after demo limit
-            if (messageCount >= maxMessages) {
-                logger.info { "Demo complete, processed $messageCount messages" }
-                return@collect
-            }
         }
+        .collect { }  // Collect to trigger the flow (work is done in onEach)
+
+    logger.info { "Demo complete, processed $messageCount messages" }
 }

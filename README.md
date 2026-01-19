@@ -108,7 +108,7 @@ This sidecar uses a **custom binary protocol**.
 | `0x03` | COMMIT_REQUEST | Commit offsets |
 | `0x13` | COMMIT_RESPONSE | Commit status |
 
-See [CLAUDE.md](CLAUDE.md) for complete protocol specification.
+See [CLAUDE.md](docs/CLAUDE.md) for complete protocol specification.
 
 ## Client Library API
 
@@ -437,13 +437,20 @@ kafka-sidecar-kotlin-native-tcp/
 ├── kafka-protocol/              # Shared protocol (ProtoBuf)
 ├── kafka-client-library/        # Client library for apps
 ├── kafka-sidecar-server/        # TCP server (sidecar)
+├── docs/                        # Documentation
+│   ├── CLAUDE.md                # Implementation guide
+│   ├── DEPLOYMENT.md            # Kubernetes deployment guide
+│   └── FILES.md                 # File structure
+├── deployment/                  # Deployment & infrastructure
+│   ├── docker/
+│   │   └── Dockerfile           # Docker image build
+│   ├── kubernetes/              # K8s manifests
+│   └── scripts/                 # Build/deploy scripts
 ├── examples/
 │   ├── kotlin-spring-boot/      # Spring Boot example
 │   └── kotlin-standalone/       # Standalone example
-├── Dockerfile
 ├── Makefile
-├── README.md
-└── CLAUDE.md                    # Implementation guide
+└── README.md
 ```
 
 ## Recent Improvements (January 2025)
@@ -494,9 +501,10 @@ See root project LICENSE file.
 
 ## Documentation
 
-- **[CLAUDE.md](CLAUDE.md)** - Implementation guide and protocol specification
+- **[CLAUDE.md](docs/CLAUDE.md)** - Implementation guide and protocol specification
+- **[DEPLOYMENT.md](docs/DEPLOYMENT.md)** - Kubernetes deployment guide
+- **[FILES.md](docs/FILES.md)** - Project file structure and descriptions
 - **[examples/](examples/)** - Complete working examples
-- **Root CLAUDE.md** - Project-level architecture
 
 ## Support
 
