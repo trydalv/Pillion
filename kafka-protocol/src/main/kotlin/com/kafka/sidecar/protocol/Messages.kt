@@ -202,27 +202,7 @@ data class ErrorResponse(
     val message: String
 )
 
-// Admin Operations - Topics
-
-@Serializable
-data class CreateTopicRequest(
-    val name: String,
-    val partitions: Int = 1,
-    val replicationFactor: Short = 1,
-    val configs: Map<String, String> = emptyMap()
-) {
-    init {
-        require(name.isNotBlank()) { "Topic name cannot be blank" }
-        require(partitions > 0) { "Partitions must be positive" }
-        require(replicationFactor > 0) { "Replication factor must be positive" }
-    }
-}
-
-@Serializable
-data class CreateTopicResponse(
-    val success: Boolean,
-    val message: String
-)
+// Admin Operations - Topics (read-only)
 
 @Serializable
 data class ListTopicsRequest(
@@ -256,18 +236,7 @@ data class PartitionInfo(
     val isr: List<Int>
 )
 
-@Serializable
-data class DeleteTopicRequest(
-    val name: String
-)
-
-@Serializable
-data class DeleteTopicResponse(
-    val success: Boolean,
-    val message: String
-)
-
-// Admin Operations - Consumer Groups
+// Admin Operations - Consumer Groups (read-only)
 
 @Serializable
 data class ListConsumerGroupsRequest(

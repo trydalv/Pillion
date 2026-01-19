@@ -1,10 +1,34 @@
 # Examples
 
-This directory contains example applications demonstrating how to use the Kafka Sidecar.
+This directory contains example applications demonstrating how to use the Kafka Sidecar with **custom binary TCP protocol** (port 7000).
 
 ## Available Examples
 
-### 1. Complete Spring Boot Example
+### 1. Kotlin Standalone Example (Recommended)
+
+**Location**: `kotlin-standalone/`
+
+A **pure Kotlin application** demonstrating direct usage of the `KafkaSidecarClient` TCP library:
+
+- Direct TCP client usage (NO REST, NO HTTP)
+- Type-safe Kotlin API with coroutines
+- Health checks
+- Producing messages
+- Batch consumption
+- Streaming consumption with Flow
+- Offset management
+- Minimal dependencies
+
+**Quick Start:**
+
+```bash
+# Build and run
+./gradlew :examples:kotlin-standalone:run
+```
+
+**See**: [Kotlin Standalone Example README](kotlin-standalone/README.md)
+
+### 2. Complete Spring Boot Example
 
 **Location**: `complete-spring-boot-example/`
 

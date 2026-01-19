@@ -207,22 +207,7 @@ class KafkaSidecarClient(
         return BatchingProducer(this, maxBatchSize, maxBatchTime)
     }
 
-    // Admin Operations - Topics
-
-    /**
-     * Create a new Kafka topic
-     */
-    suspend fun createTopic(
-        name: String,
-        partitions: Int = 1,
-        replicationFactor: Short = 1,
-        configs: Map<String, String> = emptyMap()
-    ): CreateTopicResponse {
-        logger.debug { "Creating topic: $name (partitions: $partitions)" }
-
-        val request = CreateTopicRequest(name, partitions, replicationFactor, configs)
-        return sendRequest(MessageType.CREATE_TOPIC_REQUEST, request)
-    }
+    // Admin Operations - Topics (read-only)
 
     /**
      * List all Kafka topics
@@ -244,17 +229,7 @@ class KafkaSidecarClient(
         return sendRequest(MessageType.DESCRIBE_TOPIC_REQUEST, request)
     }
 
-    /**
-     * Delete a Kafka topic
-     */
-    suspend fun deleteTopic(name: String): DeleteTopicResponse {
-        logger.debug { "Deleting topic: $name" }
-
-        val request = DeleteTopicRequest(name)
-        return sendRequest(MessageType.DELETE_TOPIC_REQUEST, request)
-    }
-
-    // Admin Operations - Consumer Groups
+    // Admin Operations - Consumer Groups (read-only)
 
     /**
      * List all consumer groups

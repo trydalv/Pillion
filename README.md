@@ -180,40 +180,55 @@ batchingProducer.close()
 
 ## Examples
 
-### Complete Spring Boot Example
+### Kotlin Standalone Example (Recommended)
 
-A production-ready REST API demonstrating all Kafka Sidecar features:
+**Pure Kotlin application demonstrating direct TCP client usage:**
 
 ```kotlin
-@RestController
-@RequestMapping("/api/orders")
-class OrderController(private val orderService: OrderService) {
+import com.kafka.sidecar.client.KafkaSidecarClient
+import com.kafka.sidecar.protocol.ProducerMessage
 
-    @PostMapping
-    suspend fun createOrder(@RequestBody order: Order): ResponseEntity<OrderResponse> {
-        return ResponseEntity.ok(orderService.createOrder(order))
-    }
+fun main() = runBlocking {
+    // Create TCP client (port 7000)
+    val client = KafkaSidecarClient("localhost", 7000)
 
-    @GetMapping
-    suspend fun getOrders(@RequestParam limit: Int): ResponseEntity<List<Order>> {
-        return ResponseEntity.ok(orderService.getRecentOrders(limit))
-    }
+    // Produce messages
+    val result = client.produce("orders", listOf(
+        ProducerMessage(
+            key = "customer-001",
+            value = """{"orderId":"order-001","amount":99.99}""",
+            headers = mapOf("source" to "my-app")
+        )
+    ))
+
+    // Consume messages
+    client.consumeFlow(listOf("orders"), "my-group")
+        .collect { message ->
+            println("Received: ${message.value}")
+            client.commit("my-group", listOf("orders"))
+        }
 }
 ```
 
 **Quick Start:**
 
 ```bash
-# Start the example
+# Run the standalone example
+./gradlew :examples:kotlin-standalone:run
+```
+
+**See**: [examples/kotlin-standalone/](examples/kotlin-standalone/) for full documentation.
+
+### Spring Boot Example
+
+**Spring Boot application with REST API wrapping the TCP client:**
+
+Shows how to integrate the Kafka Sidecar TCP client into a Spring Boot REST API for web applications.
+
+**Quick Start:**
+
+```bash
 ./gradlew :examples:complete-spring-boot-example:bootRun
-
-# Create an order
-curl -X POST http://localhost:8080/api/orders \
-  -H "Content-Type: application/json" \
-  -d '{"id":"order-001","customerId":"customer-123","amount":99.99,"items":[]}'
-
-# Get orders
-curl http://localhost:8080/api/orders?limit=10
 ```
 
 **See**: [examples/complete-spring-boot-example/](examples/complete-spring-boot-example/) for full documentation.

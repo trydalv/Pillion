@@ -4,7 +4,9 @@ import com.kafka.sidecar.server.config.KafkaConfig
 import com.kafka.sidecar.server.consumer.KafkaConsumer
 import com.kafka.sidecar.server.handlers.CommitHandler
 import com.kafka.sidecar.server.handlers.ConsumeHandler
+import com.kafka.sidecar.server.handlers.ConsumerGroupAdminHandler
 import com.kafka.sidecar.server.handlers.ProduceHandler
+import com.kafka.sidecar.server.handlers.TopicAdminHandler
 import com.kafka.sidecar.server.producer.KafkaProducer
 import com.kafka.sidecar.server.serialization.StringKafkaDeserializer
 import com.kafka.sidecar.server.serialization.StringKafkaSerializer
@@ -67,8 +69,12 @@ fun main() = runBlocking {
     val consumeHandler = ConsumeHandler(consumerManager)
     val commitHandler = CommitHandler(consumerManager)
 
+    // Create admin handlers
+    val topicAdminHandler = TopicAdminHandler(config.kafka)
+    val consumerGroupAdminHandler = ConsumerGroupAdminHandler(config.kafka)
+
     // Create request router
-    val router = RequestRouter(produceHandler, consumeHandler, commitHandler)
+    val router = RequestRouter(produceHandler, consumeHandler, commitHandler, topicAdminHandler, consumerGroupAdminHandler)
 
     // Create TCP server
     val tcpServer = TcpServer(config.server.tcpPort, router)
@@ -84,6 +90,8 @@ fun main() = runBlocking {
         tcpServer.stop()
         producer.close()
         consumerManager.close()
+        topicAdminHandler.close()
+        consumerGroupAdminHandler.close()
     })
 
     // Start TCP server (blocks)

@@ -3,7 +3,9 @@ package com.kafka.sidecar.server.tcp
 import com.kafka.sidecar.protocol.*
 import com.kafka.sidecar.server.handlers.CommitHandler
 import com.kafka.sidecar.server.handlers.ConsumeHandler
+import com.kafka.sidecar.server.handlers.ConsumerGroupAdminHandler
 import com.kafka.sidecar.server.handlers.ProduceHandler
+import com.kafka.sidecar.server.handlers.TopicAdminHandler
 import io.github.oshai.kotlinlogging.KotlinLogging
 
 private val logger = KotlinLogging.logger {}
@@ -14,7 +16,9 @@ private val logger = KotlinLogging.logger {}
 class RequestRouter(
     private val produceHandler: ProduceHandler,
     private val consumeHandler: ConsumeHandler,
-    private val commitHandler: CommitHandler
+    private val commitHandler: CommitHandler,
+    private val topicAdminHandler: TopicAdminHandler,
+    private val consumerGroupAdminHandler: ConsumerGroupAdminHandler
 ) {
 
     /**
@@ -33,6 +37,14 @@ class RequestRouter(
                 MessageType.CONSUME_REQUEST -> handleConsume(message)
                 MessageType.COMMIT_REQUEST -> handleCommit(message)
                 MessageType.HEALTH_REQUEST -> handleHealth(message)
+
+                // Topic admin operations (read-only)
+                MessageType.LIST_TOPICS_REQUEST -> handleListTopics(message)
+                MessageType.DESCRIBE_TOPIC_REQUEST -> handleDescribeTopic(message)
+
+                // Consumer group admin operations (read-only)
+                MessageType.LIST_CONSUMER_GROUPS_REQUEST -> handleListConsumerGroups(message)
+                MessageType.DESCRIBE_CONSUMER_GROUP_REQUEST -> handleDescribeConsumerGroup(message)
 
                 else -> createErrorResponse(
                     message.requestId,
@@ -95,6 +107,50 @@ class RequestRouter(
         )
         return Message(
             type = MessageType.HEALTH_RESPONSE.value,
+            requestId = message.requestId,
+            payload = Serialization.serialize(response)
+        )
+    }
+
+    // Topic admin operations (read-only)
+
+    private suspend fun handleListTopics(message: Message): Message {
+        val request = Serialization.deserialize<ListTopicsRequest>(message.payload)
+        val response = topicAdminHandler.handle(request)
+        return Message(
+            type = MessageType.LIST_TOPICS_RESPONSE.value,
+            requestId = message.requestId,
+            payload = Serialization.serialize(response)
+        )
+    }
+
+    private suspend fun handleDescribeTopic(message: Message): Message {
+        val request = Serialization.deserialize<DescribeTopicRequest>(message.payload)
+        val response = topicAdminHandler.handle(request)
+        return Message(
+            type = MessageType.DESCRIBE_TOPIC_RESPONSE.value,
+            requestId = message.requestId,
+            payload = Serialization.serialize(response)
+        )
+    }
+
+    // Consumer group admin operations (read-only)
+
+    private suspend fun handleListConsumerGroups(message: Message): Message {
+        val request = Serialization.deserialize<ListConsumerGroupsRequest>(message.payload)
+        val response = consumerGroupAdminHandler.handle(request)
+        return Message(
+            type = MessageType.LIST_CONSUMER_GROUPS_RESPONSE.value,
+            requestId = message.requestId,
+            payload = Serialization.serialize(response)
+        )
+    }
+
+    private suspend fun handleDescribeConsumerGroup(message: Message): Message {
+        val request = Serialization.deserialize<DescribeConsumerGroupRequest>(message.payload)
+        val response = consumerGroupAdminHandler.handle(request)
+        return Message(
+            type = MessageType.DESCRIBE_CONSUMER_GROUP_RESPONSE.value,
             requestId = message.requestId,
             payload = Serialization.serialize(response)
         )

@@ -19,19 +19,15 @@ enum class MessageType(val value: Byte) {
     COMMIT_RESPONSE(0x13),
     HEALTH_RESPONSE(0x14),
 
-    // Admin operation requests
-    CREATE_TOPIC_REQUEST(0x20),
+    // Admin operation requests (read-only)
     LIST_TOPICS_REQUEST(0x21),
     DESCRIBE_TOPIC_REQUEST(0x22),
-    DELETE_TOPIC_REQUEST(0x23),
     LIST_CONSUMER_GROUPS_REQUEST(0x24),
     DESCRIBE_CONSUMER_GROUP_REQUEST(0x25),
 
-    // Admin operation responses
-    CREATE_TOPIC_RESPONSE(0x30),
+    // Admin operation responses (read-only)
     LIST_TOPICS_RESPONSE(0x31),
     DESCRIBE_TOPIC_RESPONSE(0x32),
-    DELETE_TOPIC_RESPONSE(0x33),
     LIST_CONSUMER_GROUPS_RESPONSE(0x34),
     DESCRIBE_CONSUMER_GROUP_RESPONSE(0x35),
 

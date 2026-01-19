@@ -32,6 +32,45 @@ This document provides implementation details for the Kotlin-based Kafka sidecar
 - Graceful shutdown with configurable grace period
 - HTTP metrics server on port 9090
 
+## Design Principles
+
+**Purpose**: This sidecar is designed for **developers to safely produce and consume data** from Kafka clusters. It is NOT a full Kafka admin tool.
+
+**What's Included** (Core Operations):
+- ✅ **Produce messages** - Send data to existing topics
+- ✅ **Consume messages** - Read data from topics with consumer groups
+- ✅ **Commit offsets** - Manual offset management
+- ✅ **List topics** - Discover available topics (read-only)
+- ✅ **Describe topics** - Understand topic structure (read-only)
+- ✅ **List consumer groups** - View active consumer groups (read-only)
+- ✅ **Describe consumer groups** - Debug consumer issues (read-only)
+
+**What's NOT Included** (Infrastructure Operations):
+- ❌ **Create topics** - Handled by CI/CD and infrastructure automation
+- ❌ **Delete topics** - Handled by CI/CD and infrastructure automation
+- ❌ **Alter topic configs** - Managed by platform team
+- ❌ **ACL management** - Security managed at infrastructure level
+- ❌ **Cluster admin** - Not a replacement for Kafka admin tools
+
+**Rationale**:
+1. **Separation of Concerns**: Topic lifecycle is infrastructure's responsibility, not developer applications
+2. **Safety**: Prevents accidental topic deletion or misconfiguration in production
+3. **Governance**: Topic creation follows organizational standards via CI/CD pipelines
+4. **Simplicity**: Keeps sidecar focused on data operations, reducing complexity
+5. **Security**: Reduces attack surface by limiting destructive operations
+
+**When to Use This Sidecar**:
+- Application needs to produce/consume Kafka messages
+- Running in Kubernetes with sidecar pattern
+- Using Kotlin/Java/Spring Boot stack
+- Need high performance with type safety
+
+**When NOT to Use This Sidecar**:
+- Need to create/delete topics (use Terraform, Ansible, or Kafka CLI)
+- Need language-agnostic REST API (use kafka-sidecar-rest)
+- Need maximum performance ~10-50µs (use kafka-sidecar-kotlin-rest-socket)
+- Need to manage ACLs or cluster configs (use Kafka admin tools)
+
 ## Architecture
 
 ```
@@ -123,6 +162,8 @@ data class Message(
 
 ### Message Types
 
+**Core Operations**:
+
 | Type Byte | Name | Direction | Description |
 |-----------|------|-----------|-------------|
 | `0x01` | PRODUCE_REQUEST | Client → Server | Produce messages to topic |
@@ -133,7 +174,27 @@ data class Message(
 | `0x13` | COMMIT_RESPONSE | Server → Client | Commit status |
 | `0x04` | HEALTH_REQUEST | Client → Server | Health check |
 | `0x14` | HEALTH_RESPONSE | Server → Client | Health status |
+
+**Admin Operations (Read-Only)**:
+
+| Type Byte | Name | Direction | Description |
+|-----------|------|-----------|-------------|
+| `0x21` | LIST_TOPICS_REQUEST | Client → Server | List available topics |
+| `0x31` | LIST_TOPICS_RESPONSE | Server → Client | Topic list |
+| `0x22` | DESCRIBE_TOPIC_REQUEST | Client → Server | Get topic details |
+| `0x32` | DESCRIBE_TOPIC_RESPONSE | Server → Client | Topic metadata |
+| `0x24` | LIST_CONSUMER_GROUPS_REQUEST | Client → Server | List consumer groups |
+| `0x34` | LIST_CONSUMER_GROUPS_RESPONSE | Server → Client | Consumer group list |
+| `0x25` | DESCRIBE_CONSUMER_GROUP_REQUEST | Client → Server | Get consumer group details |
+| `0x35` | DESCRIBE_CONSUMER_GROUP_RESPONSE | Server → Client | Consumer group metadata |
+
+**Error Handling**:
+
+| Type Byte | Name | Direction | Description |
+|-----------|------|-----------|-------------|
 | `0xFF` | ERROR_RESPONSE | Server → Client | Error information |
+
+**Note**: Topic creation/deletion operations (`0x20`, `0x23`, `0x30`, `0x33`) are intentionally NOT implemented. Topic lifecycle is managed by infrastructure/CI-CD.
 
 ### Protocol Messages
 
@@ -968,15 +1029,23 @@ kubectl exec -it pod/my-app-xxx -c app -- telnet localhost 7000
 
 ## Future Enhancements
 
-- **Streaming API**: Long-lived connections for streaming consume
+**May Be Added**:
+- **Streaming API**: Long-lived connections for streaming consume (currently poll-based)
 - **Schema Registry integration**: Avro/Protobuf schema support with automatic serialization
 - **Transactional producer**: Exactly-once semantics with Kafka transactions
-- **Admin operations**: Create topics, list consumer groups, describe clusters
 - **Frame compression**: Optional frame-level compression (gzip, lz4)
 - **Authentication**: mTLS, SASL, token-based auth
 - **Rate limiting**: Per-connection and global rate limits
 - **Circuit breaker**: Automatic failover when Kafka brokers down
 - **Distributed tracing**: OpenTelemetry/Zipkin integration
+
+**Will NOT Be Added** (By Design):
+- ❌ **Topic creation/deletion** - Infrastructure's responsibility via CI/CD
+- ❌ **Topic config changes** - Managed by platform team
+- ❌ **ACL management** - Security managed at infrastructure level
+- ❌ **Cluster administration** - Use Kafka admin tools instead
+- ❌ **Partition reassignment** - Operational concern, not developer tool
+- ❌ **Quota management** - Platform team responsibility
 
 ## Quick Reference
 
