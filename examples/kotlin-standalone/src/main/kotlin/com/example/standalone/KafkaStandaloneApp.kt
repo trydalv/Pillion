@@ -65,7 +65,7 @@ fun main() = runBlocking {
  * Produce messages directly to Kafka via TCP sidecar
  */
 suspend fun produceMessages(client: KafkaSidecarClient) {
-    val topic = "orders"
+    val topic = System.getenv("KAFKA_TOPIC") ?: "orders"
 
     val messages = listOf(
         ProducerMessage(
@@ -110,8 +110,9 @@ suspend fun produceMessages(client: KafkaSidecarClient) {
  * Consume messages in batch mode directly from Kafka via TCP sidecar
  */
 suspend fun consumeMessages(client: KafkaSidecarClient) {
-    val topics = listOf("orders")
-    val groupId = "standalone-consumer-group"
+    val topic = System.getenv("KAFKA_TOPIC") ?: "orders"
+    val topics = listOf(topic)
+    val groupId = System.getenv("CONSUMER_GROUP") ?: "standalone-consumer-group"
 
     logger.info { "Consuming from topics: $topics" }
     logger.info { "Consumer group: $groupId" }
@@ -143,8 +144,9 @@ suspend fun consumeMessages(client: KafkaSidecarClient) {
  * Stream messages continuously using Kotlin Flow
  */
 suspend fun streamMessages(client: KafkaSidecarClient) {
-    val topics = listOf("orders")
-    val groupId = "standalone-streaming-consumer"
+    val topic = System.getenv("KAFKA_TOPIC") ?: "orders"
+    val topics = listOf(topic)
+    val groupId = System.getenv("STREAMING_CONSUMER_GROUP") ?: "standalone-streaming-consumer"
 
     logger.info { "Starting streaming consumer for topics: $topics" }
     logger.info { "Consumer group: $groupId" }

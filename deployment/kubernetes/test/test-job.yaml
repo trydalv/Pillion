@@ -32,6 +32,14 @@ spec:
         - name: KAFKA_SIDECAR_PORT
           value: "7000"
 
+        # Kafka topic configuration
+        - name: KAFKA_TOPIC
+          value: "orders-1"
+        - name: CONSUMER_GROUP
+          value: "test-client-1-consumer-group"
+        - name: STREAMING_CONSUMER_GROUP
+          value: "test-client-1-streaming-consumer"
+
         # Resource limits
         resources:
           requests:

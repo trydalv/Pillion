@@ -13,6 +13,8 @@ IMAGE_NAME="${IMAGE_NAME:-kafka-sidecar-kotlin-native-tcp}"
 IMAGE_TAG="${IMAGE_TAG:-latest}"
 NAMESPACE="${NAMESPACE:-confluent-operator}"
 SKIP_BUILD="${SKIP_BUILD:-false}"
+CREATE_TOPICS="${CREATE_TOPICS:-true}"
+DEPLOY_BOTH="${DEPLOY_BOTH:-false}"  # Create topics for both test clients
 
 echo "=========================================="
 echo "Kafka Sidecar Build and Deploy"
@@ -78,7 +80,65 @@ kubectl wait --for=condition=available --timeout=120s \
 echo "✓ Deployment is ready"
 echo ""
 
-# Step 6: Show deployment info
+# Step 6: Create Kafka topics
+if [ "$CREATE_TOPICS" = "true" ]; then
+    echo "Step 6: Creating Kafka topics..."
+    echo ""
+
+    # Get Kafka broker pod - try multiple label selectors for different Kafka distributions
+    # Try Confluent Platform Kafka
+    KAFKA_POD=$(kubectl get pods -n "$NAMESPACE" -l 'platform.confluent.io/type=kafka' -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || echo "")
+
+    # Try standard app=kafka label
+    if [ -z "$KAFKA_POD" ]; then
+        KAFKA_POD=$(kubectl get pods -n "$NAMESPACE" -l app=kafka -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || echo "")
+    fi
+
+    # Try Strimzi Kafka
+    if [ -z "$KAFKA_POD" ]; then
+        KAFKA_POD=$(kubectl get pods -n "$NAMESPACE" -l 'strimzi.io/kind=Kafka' -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || echo "")
+    fi
+
+    if [ -z "$KAFKA_POD" ]; then
+        echo "⚠ Could not find Kafka broker pod"
+        echo "  Skipping topic creation - topics may need to be created manually"
+        echo "  Or Kafka auto-create is enabled"
+    else
+        echo "  Found Kafka broker: $KAFKA_POD"
+        echo ""
+
+        # Create orders-1 topic (for test client 1)
+        echo "  Creating topic: orders-1..."
+        kubectl exec -n "$NAMESPACE" "$KAFKA_POD" -- kafka-topics \
+            --bootstrap-server localhost:9092 \
+            --create --if-not-exists \
+            --topic orders-1 \
+            --partitions 3 \
+            --replication-factor 1 2>&1 | grep -v "already exists" || true
+        echo "  ✓ Topic orders-1 ready"
+
+        # Create orders-2 topic if DEPLOY_BOTH is true
+        if [ "$DEPLOY_BOTH" = "true" ]; then
+            echo "  Creating topic: orders-2..."
+            kubectl exec -n "$NAMESPACE" "$KAFKA_POD" -- kafka-topics \
+                --bootstrap-server localhost:9092 \
+                --create --if-not-exists \
+                --topic orders-2 \
+                --partitions 3 \
+                --replication-factor 1 2>&1 | grep -v "already exists" || true
+            echo "  ✓ Topic orders-2 ready"
+        fi
+
+        echo ""
+        echo "✓ Topics created"
+    fi
+    echo ""
+else
+    echo "Step 6: Skipping topic creation (CREATE_TOPICS=false)"
+    echo ""
+fi
+
+# Step 7: Show deployment info
 echo "=========================================="
 echo "Deployment Complete!"
 echo "=========================================="

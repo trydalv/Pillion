@@ -1,0 +1,50 @@
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kafka-sidecar-test-job-2
+  namespace: confluent-operator
+  labels:
+    app: kafka-sidecar-test-job-2
+spec:
+  # Don't retry on failure - let it fail so we can debug
+  backoffLimit: 0
+
+  # Clean up completed jobs after 1 hour
+  ttlSecondsAfterFinished: 3600
+
+  template:
+    metadata:
+      labels:
+        app: kafka-sidecar-test-job-2
+    spec:
+      restartPolicy: Never
+
+      containers:
+      - name: test-client
+        image: kafka-sidecar-test-client:latest
+        imagePullPolicy: Never  # For local testing with Minikube/Kind/Rancher - change to IfNotPresent for prod
+
+        env:
+        # Connect to sidecar via Kubernetes Service DNS
+        - name: KAFKA_SIDECAR_HOST
+          value: "kafka-sidecar-test"  # Service name
+        - name: KAFKA_SIDECAR_PORT
+          value: "7000"
+
+        # Kafka topic configuration (different from test-job-1)
+        - name: KAFKA_TOPIC
+          value: "orders-2"
+        - name: CONSUMER_GROUP
+          value: "test-client-2-consumer-group"
+        - name: STREAMING_CONSUMER_GROUP
+          value: "test-client-2-streaming-consumer"
+
+        # Resource limits
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "250m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
