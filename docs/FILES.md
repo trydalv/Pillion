@@ -41,11 +41,11 @@ This document provides a comprehensive inventory of all files and directories in
 | **deployment/kubernetes/base/configmap.yaml** | 🟢 CUSTOM | Kafka configuration for production deployment. Includes producer/consumer settings, bootstrap servers, and rack awareness. |
 | **deployment/kubernetes/base/deployment.yaml** | 🟢 CUSTOM | Production sidecar deployment manifest. Defines container specs, resource limits, health probes, and volume mounts. |
 | **deployment/kubernetes/base/service.yaml** | 🟢 CUSTOM | Kubernetes service for sidecar. Exposes ports 7000 (TCP protocol) and 9092 (metrics). |
-| **deployment/kubernetes/test/** | 📁 | Test deployment manifests. |
-| **deployment/kubernetes/test/test-deployment.yaml** | 🟢 CUSTOM | All-in-one test deployment. Includes ConfigMap, Deployment with sidecar + test-client containers, and Service. Used for integration testing. |
-| **deployment/scripts/** | 📁 | Deployment automation scripts. |
-| **deployment/scripts/build-and-deploy.sh** | 🟢 CUSTOM | Automated build and deploy script. Builds Docker image, loads into local K8s cluster (minikube/kind/rancher), creates namespace, deploys manifests, and waits for readiness. |
-| **deployment/scripts/test.sh** | 🟢 CUSTOM | Test script for running integration tests. |
+| **test/integration/** | 📁 | Test deployment manifests. |
+| **test/integration/test-deployment.yaml** | 🟢 CUSTOM | All-in-one test deployment. Includes ConfigMap, Deployment with sidecar + test-client containers, and Service. Used for integration testing. |
+| **scripts/** | 📁 | Deployment automation scripts. |
+| **scripts/build-and-deploy.sh** | 🟢 CUSTOM | Automated build and deploy script. Builds Docker image, loads into local K8s cluster (minikube/kind/rancher), creates namespace, deploys manifests, and waits for readiness. |
+| **scripts/test.sh** | 🟢 CUSTOM | Test script for running integration tests. |
 
 ### Gradle Wrapper Directory
 
@@ -245,7 +245,7 @@ This document provides a comprehensive inventory of all files and directories in
 
 **Purpose**: Full-featured Spring Boot REST API using the sidecar client.
 
-**Location**: `examples/complete-spring-boot-example/`
+**Location**: `examples/spring-boot-example/`
 
 | Path | Type | Lines | Description |
 |------|------|-------|-------------|
@@ -299,7 +299,7 @@ This document provides a comprehensive inventory of all files and directories in
 | **kafka-client-library/build/** | 📁 | Client library build artifacts. Contains compiled classes, JARs. |
 | **kafka-sidecar-server/build/** | 📁 | Server build artifacts. Contains compiled classes, distribution ZIPs/TARs, startup scripts. |
 | **examples/build/** | 📁 | Examples build output. |
-| **examples/complete-spring-boot-example/build/** | 📁 | Spring Boot example build output. Contains Boot JAR. |
+| **examples/spring-boot-example/build/** | 📁 | Spring Boot example build output. Contains Boot JAR. |
 | **examples/kotlin-standalone/build/** | 📁 | Standalone example build output. Contains distribution. |
 
 ---

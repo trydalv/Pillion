@@ -1,25 +1,96 @@
 # Kafka Sidecar Kotlin Native TCP
 
-A high-performance Kafka sidecar for Kotlin/Java applications using a **custom binary protocol over TCP**. Built specifically for Kotlin/Java/Spring Boot with type-safe APIs and coroutines support.
+> A simplified way to produce and consume Kafka messages from your Kotlin/Spring Boot applications.
 
-## Why Native TCP?
+## What is This?
 
-Unlike REST/HTTP-based sidecars, this implementation uses a custom binary protocol with ProtoBuf serialization for maximum performance while maintaining full type safety.
+This is a **Kafka sidecar** - a helper service that runs alongside your application and handles all Kafka complexity for you. Instead of managing Kafka clients, connection pools, and error handling yourself, you just send simple requests to the sidecar.
 
-**Key Benefits:**
-- **2-5x faster** than REST/JSON (ProtoBuf binary encoding)
-- **Type-safe client library** with compile-time safety
-- **Kotlin coroutines** throughout for async operations
-- **TCP sockets** - can communicate cross-pod
-- **~500µs-1ms latency** same-pod, ~1-2ms cross-pod
-- **50K+ messages/second** throughput (with pipelining)
-- **Request pipelining** - concurrent request processing
-- **Client-side batching** - automatic message batching
+**Perfect for:**
+- Kotlin/Java/Spring Boot applications
+- Kubernetes deployments (sidecar pattern)
+- Teams wanting type-safe, high-performance Kafka access
+- Developers new to Kafka who want a simple API
 
-**Trade-offs:**
-- **Kotlin/Java only** (not language-agnostic like REST)
-- **Requires client library** (can't use curl/wget)
-- **Higher memory** (~300MB JVM vs ~50MB Go)
+**Not for:**
+- Non-JVM languages (use [kafka-sidecar-rest](../kafka-sidecar-rest) instead)
+- Creating/deleting topics (use infrastructure tools)
+- Kafka cluster administration
+
+## Quick Start - Get Running in 5 Minutes
+
+**Want to jump right in?** → See **[QUICKSTART.md](docs/QUICKSTART.md)** for a complete tutorial.
+
+**Prerequisites:** You need access to a Kafka broker (your organization's cluster or local Kafka for testing).
+
+```bash
+# 1. Configure sidecar to connect to your Kafka broker
+echo "KAFKA_BOOTSTRAP_SERVERS=localhost:9092" > .env
+
+# 2. Start the sidecar
+make sidecar-up
+
+# 3. Run the example app
+make run-example
+
+# 4. Send a test message through the sidecar
+curl -X POST http://localhost:8080/orders \
+  -H "Content-Type: application/json" \
+  -d '{"orderId":"order-001","amount":99.99}'
+
+# You just sent your first Kafka message through the sidecar!
+```
+
+## Why Use This Sidecar?
+
+### Simple API
+```kotlin
+// That's it! No Kafka configuration needed.
+val client = KafkaSidecarClient("localhost", 7000)
+
+// Produce
+client.produce("orders", listOf(
+    ProducerMessage(value = """{"orderId":"123"}""")
+))
+
+// Consume
+client.consumeFlow(listOf("orders"), "my-group")
+    .collect { message -> println(message.value) }
+```
+
+### High Performance
+- **500µs-1ms latency** (same-pod) vs 1-5ms for REST
+- **50K+ messages/second** with pipelining
+- **ProtoBuf binary protocol** - faster than JSON
+- **Connection pooling** - efficient resource use
+
+### Type Safety
+```kotlin
+// Compile-time safety with Kotlin data classes
+val response: ProduceResponse = client.produce(...)
+if (response.failed > 0) {
+    // Handle errors
+}
+```
+
+### Production Ready
+- Prometheus metrics built-in
+- Health checks for Kubernetes
+- Graceful shutdown (no dropped messages)
+- Request pipelining
+- Auto-reconnection
+
+## Trade-offs vs Other Sidecars
+
+| Feature | Native TCP (this) | REST/Socket | REST/TCP (Go) |
+|---------|-------------------|-------------|---------------|
+| **Languages** | Kotlin/Java | Any | Any |
+| **Latency** | 500µs-1ms | 10-50µs | 1-5ms |
+| **Cross-pod** | Yes | No | Yes |
+| **Type safety** | Yes | No | No |
+| **Memory** | ~300MB | ~300MB | ~50MB |
+
+**Choose this if:** You're using Kotlin/Java/Spring Boot and want high performance with type safety.
 
 ## Architecture
 
@@ -108,7 +179,7 @@ This sidecar uses a **custom binary protocol**.
 | `0x03` | COMMIT_REQUEST | Commit offsets |
 | `0x13` | COMMIT_RESPONSE | Commit status |
 
-See [CLAUDE.md](docs/CLAUDE.md) for complete protocol specification.
+See [CLAUDE.md](docs/ARCHITECTURE.md) for complete protocol specification.
 
 ## Client Library API
 
@@ -228,10 +299,10 @@ Shows how to integrate the Kafka Sidecar TCP client into a Spring Boot REST API 
 **Quick Start:**
 
 ```bash
-./gradlew :examples:complete-spring-boot-example:bootRun
+./gradlew :examples:spring-boot-example:bootRun
 ```
 
-**See**: [examples/complete-spring-boot-example/](examples/complete-spring-boot-example/) for full documentation.
+**See**: [examples/spring-boot-example/](examples/spring-boot-example/) for full documentation.
 
 ## Deployment
 
@@ -501,11 +572,59 @@ See root project LICENSE file.
 
 ## Documentation
 
-- **[CLAUDE.md](docs/CLAUDE.md)** - Implementation guide and protocol specification
-- **[DEPLOYMENT.md](docs/DEPLOYMENT.md)** - Kubernetes deployment guide
-- **[FILES.md](docs/FILES.md)** - Project file structure and descriptions
-- **[examples/](examples/)** - Complete working examples
+### Getting Started (New to Kafka or this sidecar?)
+1. **[QUICKSTART.md](docs/QUICKSTART.md)** - Start here! Get running in 10 minutes
+2. **[examples/](examples/)** - Complete working code examples
+3. **[TOPICS.md](docs/TOPICS.md)** - How to create and manage Kafka topics
+
+### Troubleshooting & Monitoring (Having issues?)
+4. **[TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)** - Common errors and fixes
+5. **[MONITORING.md](docs/MONITORING.md)** - Production monitoring guide
+
+### Advanced (Deep dive)
+6. **[DEPLOYMENT.md](docs/DEPLOYMENT.md)** - Kubernetes deployment guide
+7. **[CLAUDE.md](docs/ARCHITECTURE.md)** - Implementation details and protocol spec
+8. **[FILES.md](docs/FILES.md)** - Project file structure
+
+## Decision Tree: Should I Use This?
+
+```
+Are you using Kotlin/Java/Spring Boot?
+├─ No → Use kafka-sidecar-rest (Go) for language-agnostic REST API
+└─ Yes
+   │
+   ├─ Need <100µs latency?
+   │  └─ Yes → Use kafka-sidecar-kotlin-rest-socket (Unix socket)
+   │
+   └─ Need cross-pod communication OR type safety OR >10K msg/s?
+      └─ Yes → Use kafka-sidecar-kotlin-native-tcp (this one!)
+```
+
+## FAQ
+
+### Do I need to understand ProtoBuf?
+**No!** The client library handles all serialization. You just work with Kotlin data classes.
+
+### Can I use this in production?
+**Yes!** Deploy it as a sidecar in Kubernetes. See [DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+### How do I debug if something goes wrong?
+Check the [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) guide. TL;DR: Check metrics at `http://localhost:9090/metrics` and logs.
+
+### Can I use this with Java instead of Kotlin?
+**Yes!** The client library works with Java. It has blocking APIs for Java compatibility.
+
+### How do I create Kafka topics?
+**You don't!** Topics are managed by your platform team. See [TOPICS.md](docs/TOPICS.md) for the workflow.
+
+### What if I need to create topics for local testing?
+Use the provided `docker-compose.yml` which has auto-create enabled, or use the `make create-test-topic` command.
+
+### How do I test my code that uses this?
+Use the same `docker-compose.yml` in your CI/CD, or use embedded Kafka for unit tests.
 
 ## Support
 
-For issues and questions, see the root repository documentation.
+- **Issues:** Check [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) first
+- **Questions:** See [QUICKSTART.md](docs/QUICKSTART.md) FAQ section
+- **Bugs:** File an issue in the repository

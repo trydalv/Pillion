@@ -10,17 +10,17 @@ COPY gradle ./gradle
 COPY settings.gradle.kts build.gradle.kts ./
 
 # Copy module build files
-COPY kafka-protocol/build.gradle.kts ./kafka-protocol/
-COPY kafka-client-library/build.gradle.kts ./kafka-client-library/
-COPY kafka-sidecar-server/build.gradle.kts ./kafka-sidecar-server/
+COPY modules/kafka-protocol/build.gradle.kts ./modules/kafka-protocol/
+COPY modules/kafka-client-library/build.gradle.kts ./modules/kafka-client-library/
+COPY modules/kafka-sidecar-server/build.gradle.kts ./modules/kafka-sidecar-server/
 
 # Copy source code
-COPY kafka-protocol/src ./kafka-protocol/src
-COPY kafka-client-library/src ./kafka-client-library/src
-COPY kafka-sidecar-server/src ./kafka-sidecar-server/src
+COPY modules/kafka-protocol/src ./modules/kafka-protocol/src
+COPY modules/kafka-client-library/src ./modules/kafka-client-library/src
+COPY modules/kafka-sidecar-server/src ./modules/kafka-sidecar-server/src
 
 # Build the application
-RUN ./gradlew :kafka-sidecar-server:installDist --no-daemon
+RUN ./gradlew :modules:kafka-sidecar-server:installDist --no-daemon
 
 # Stage 2: Create runtime image
 FROM eclipse-temurin:21-jre-alpine
@@ -30,7 +30,7 @@ WORKDIR /app
 RUN apk add --no-cache curl
 
 # Copy built application from build stage
-COPY --from=build /app/kafka-sidecar-server/build/install/kafka-sidecar-server ./
+COPY --from=build /app/modules/kafka-sidecar-server/build/install/kafka-sidecar-server ./
 
 # Create config directory (will be mounted via ConfigMap)
 RUN mkdir -p /app/config

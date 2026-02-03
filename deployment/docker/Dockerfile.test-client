@@ -11,13 +11,13 @@ COPY gradle ./gradle
 COPY settings.gradle.kts build.gradle.kts ./
 
 # Copy module build files
-COPY kafka-protocol/build.gradle.kts ./kafka-protocol/
-COPY kafka-client-library/build.gradle.kts ./kafka-client-library/
+COPY modules/kafka-protocol/build.gradle.kts ./modules/kafka-protocol/
+COPY modules/kafka-client-library/build.gradle.kts ./modules/kafka-client-library/
 COPY examples/kotlin-standalone/build.gradle.kts ./examples/kotlin-standalone/
 
 # Copy source code
-COPY kafka-protocol/src ./kafka-protocol/src
-COPY kafka-client-library/src ./kafka-client-library/src
+COPY modules/kafka-protocol/src ./modules/kafka-protocol/src
+COPY modules/kafka-client-library/src ./modules/kafka-client-library/src
 COPY examples/kotlin-standalone/src ./examples/kotlin-standalone/src
 
 # Build the test application

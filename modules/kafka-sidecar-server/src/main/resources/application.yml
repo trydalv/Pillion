@@ -1,0 +1,33 @@
+server:
+  tcpPort: 7000  # Custom binary TCP protocol - override with TCP_PORT env var
+  metricsPort: 9090  # HTTP metrics endpoint - override with METRICS_PORT env var
+
+kafka:
+  bootstrapServers: localhost:9092  # Override with KAFKA_BOOTSTRAP_SERVERS env var
+
+  producer:
+    enabled: true
+    compressionType: LZ4
+    acks: ALL
+    enableIdempotence: true
+    lingerMs: 10
+    batchSize: 16384
+
+  consumer:
+    enabled: true
+    enableAutoCommit: false
+    isolationLevel: READ_COMMITTED
+    autoOffsetReset: EARLIEST
+    groupId: kafka-sidecar-native-tcp
+    sessionTimeoutMs: 10000
+    maxPollRecords: 500
+
+  rack:
+    enabled: false
+    source: ENV
+    env-var: POD_ZONE
+
+logging:
+  level:
+    root: INFO
+    com.kafka.sidecar: DEBUG

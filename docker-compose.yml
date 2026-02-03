@@ -1,0 +1,52 @@
+version: '3.8'
+
+services:
+  # Kafka Sidecar Server
+  #
+  # Prerequisites: You must have a Kafka broker already running.
+  # Update KAFKA_BOOTSTRAP_SERVERS below to point to your Kafka broker.
+  #
+  # Examples:
+  #   - Local Kafka: localhost:9092
+  #   - Remote Kafka: kafka-broker.example.com:9092
+  #   - Kubernetes: kafka.confluent-operator.svc.cluster.local:9071
+  #
+  kafka-sidecar:
+    build:
+      context: .
+      dockerfile: deployment/docker/Dockerfile
+    container_name: kafka-sidecar-server
+    ports:
+      - "7000:7000"  # TCP binary protocol port
+      - "9090:9090"  # Metrics HTTP endpoint
+    environment:
+      # REQUIRED: Update this to point to your Kafka broker
+      # Use host.docker.internal on macOS/Windows to access host's localhost
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-host.docker.internal:9092}
+
+      # Sidecar ports
+      TCP_PORT: 7000
+      METRICS_PORT: 9090
+
+      # Kafka producer configuration
+      KAFKA_PRODUCER_COMPRESSION_TYPE: LZ4
+      KAFKA_PRODUCER_ACKS: all
+      KAFKA_PRODUCER_ENABLE_IDEMPOTENCE: 'true'
+
+      # Kafka consumer configuration
+      KAFKA_CONSUMER_ENABLE_AUTO_COMMIT: 'false'
+      KAFKA_CONSUMER_ISOLATION_LEVEL: READ_COMMITTED
+      KAFKA_CONSUMER_AUTO_OFFSET_RESET: earliest
+
+      # Logging
+      LOG_LEVEL: INFO
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:9090/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+networks:
+  default:
+    name: kafka-sidecar-network

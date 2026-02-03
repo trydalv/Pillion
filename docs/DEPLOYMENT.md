@@ -46,7 +46,7 @@ The Kafka Sidecar is designed to run as a sidecar container alongside your appli
 The easiest way to deploy is using the provided script:
 
 ```bash
-./deployment/scripts/build-and-deploy.sh
+./scripts/build-and-deploy.sh
 ```
 
 This script will:
@@ -134,13 +134,13 @@ kind load docker-image kafka-sidecar-kotlin-native-tcp:latest
 ```bash
 docker tag kafka-sidecar-kotlin-native-tcp:latest your-registry.com/kafka-sidecar:latest
 docker push your-registry.com/kafka-sidecar:latest
-# Update image in deployment/kubernetes/test/test-deployment.yaml
+# Update image in test/integration/test-deployment.yaml
 ```
 
 ### 3. Deploy to Kubernetes
 
 ```bash
-kubectl apply -f deployment/kubernetes/test/test-deployment.yaml -n confluent-operator
+kubectl apply -f test/integration/test-deployment.yaml -n confluent-operator
 ```
 
 ### 4. Wait for Ready
@@ -176,10 +176,10 @@ kafka:
 
 ### Update Configuration
 
-1. Edit `deployment/kubernetes/test/test-deployment.yaml` ConfigMap section
+1. Edit `test/integration/test-deployment.yaml` ConfigMap section
 2. Reapply:
    ```bash
-   kubectl apply -f deployment/kubernetes/test/test-deployment.yaml -n confluent-operator
+   kubectl apply -f test/integration/test-deployment.yaml -n confluent-operator
    ```
 3. Restart pods:
    ```bash
@@ -355,7 +355,7 @@ kubectl exec -n confluent-operator cluster1-0 -- \
 Remove the test deployment:
 
 ```bash
-kubectl delete -f deployment/kubernetes/test/test-deployment.yaml -n confluent-operator
+kubectl delete -f test/integration/test-deployment.yaml -n confluent-operator
 ```
 
 Remove the Docker image:

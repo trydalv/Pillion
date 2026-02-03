@@ -1,9 +1,10 @@
 rootProject.name = "kafka-sidecar-kotlin-native-tcp"
 
 include(
-    "kafka-protocol",
-    "kafka-client-library",
-    "kafka-sidecar-server",
+    "modules:kafka-protocol",
+    "modules:kafka-client-library",
+    "modules:kafka-sidecar-server",
+    "modules:kafka-sidecar-spring-boot-starter",
     "examples:kotlin-standalone",
-    "examples:complete-spring-boot-example"
+    "examples:spring-boot-example"
 )
