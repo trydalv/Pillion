@@ -22,14 +22,15 @@ A high-performance Kafka sidecar for Kubernetes using a custom binary TCP protoc
 ## Architecture
 
 **Multi-Module Gradle Project**:
-- `kafka-protocol/` - Shared ProtoBuf protocol definitions (MessageType, Messages, Framing, Serialization)
-- `kafka-client-library/` - Type-safe Kotlin/Java client library (KafkaSidecarClient, ConnectionPool, TcpConnection)
-- `kafka-sidecar-server/` - TCP server implementation (TcpServer, ClientHandler, RequestRouter, handlers)
-- `kafka-sidecar-spring-boot-starter/` - Spring Boot auto-configuration starter
+- `modules/kafka-protocol/` - Shared ProtoBuf protocol definitions (MessageType, Messages, Framing, Serialization)
+- `modules/kafka-client-library/` - Type-safe Kotlin/Java client library (KafkaSidecarClient, ConnectionPool, TcpConnection)
+- `modules/kafka-sidecar-server/` - TCP server implementation (TcpServer, ClientHandler, RequestRouter, handlers)
+- `modules/kafka-sidecar-spring-boot-starter/` - Spring Boot auto-configuration starter
 - `examples/kotlin-standalone/` - Standalone Kotlin example
 - `examples/spring-boot-example/` - Full Spring Boot REST API example
-- `deployment/` - Docker, Kubernetes manifests, deployment scripts
-- `docs/` - Comprehensive documentation (CLAUDE.md has full implementation details)
+- `deployment/` - Dockerfiles and Kubernetes manifests
+- `scripts/` - Deployment and testing scripts
+- `docs/` - Comprehensive documentation
 
 **Key Architectural Patterns**:
 - **Sidecar Pattern**: Runs alongside application in same Kubernetes pod
@@ -205,39 +206,46 @@ A high-performance Kafka sidecar for Kubernetes using a custom binary TCP protoc
 
 ## File Organization
 
-**Protocol Module** (`kafka-protocol/`):
+**Protocol Module** (`modules/kafka-protocol/`):
 - MessageType.kt: Enum for request/response types (0x01-0xFF)
 - Messages.kt: All @Serializable data classes (ProduceRequest, ConsumeResponse, etc.)
 - Framing.kt: Length-prefixed TCP framing logic
 - Serialization.kt: ProtoBuf serialization wrappers
 
-**Client Library** (`kafka-client-library/`):
+**Client Library** (`modules/kafka-client-library/`):
 - KafkaSidecarClient.kt: Main public API for applications
 - TcpConnection.kt: Low-level TCP socket management
 - ConnectionPool.kt: Semaphore-based connection pooling
 - BatchingProducer.kt: Client-side batching for high throughput
 
-**Server** (`kafka-sidecar-server/`):
+**Server** (`modules/kafka-sidecar-server/`):
 - KafkaSidecarApplication.kt: Main entry point, wires everything together
 - tcp/: TcpServer.kt, ClientHandler.kt, RequestRouter.kt
 - handlers/: ProduceHandler.kt, ConsumeHandler.kt, CommitHandler.kt
-- producer/: KafkaProducer.kt (reused from REST version)
+- producer/: KafkaProducer.kt, KafkaProducerWrapper.kt
 - consumer/: KafkaConsumer.kt, ConsumerManager.kt
 - config/: KafkaConfig.kt (type-safe configuration)
 - metrics/: MetricsServer.kt (HTTP server on port 9090)
 
 **Deployment** (`deployment/`):
 - docker/Dockerfile: Multi-stage build for sidecar server
+- docker/Dockerfile.test-client: Test client Docker image
 - kubernetes/base/: Production manifests (ConfigMap, Deployment, Service)
 - kubernetes/test/: Test manifests (test-job.yaml, test-job-2.yaml)
-- scripts/: deploy-sidecar.sh, deploy-test-client.sh, test-e2e.sh
+
+**Scripts** (`scripts/`):
+- deploy-sidecar.sh: Deploy sidecar to Kubernetes
+- deploy-test-client.sh: Deploy test client to Kubernetes
+- test-e2e.sh: End-to-end testing script
 
 **Documentation** (`docs/`):
-- CLAUDE.md: Full implementation guide (1300+ lines, read this for deep details)
-- QUICKSTART.md: 5-minute tutorial
+- ARCHITECTURE.md: Full implementation guide (formerly CLAUDE.md)
+- QUICKSTART.md: Kubernetes deployment tutorial
 - TOPICS.md: Topic management workflow
 - TROUBLESHOOTING.md: Common errors and fixes
 - MONITORING.md: Production monitoring guide
+- DEPLOYMENT.md: Kubernetes deployment guide
+- EXAMPLES.md: Example applications guide
 
 ## Dependencies
 
