@@ -13,7 +13,6 @@ This is a **Kafka sidecar** - a helper service that runs alongside your applicat
 - Developers new to Kafka who want a simple API
 
 **Not for:**
-- Non-JVM languages (use [kafka-sidecar-rest](../kafka-sidecar-rest) instead)
 - Creating/deleting topics (use infrastructure tools)
 - Kafka cluster administration
 
@@ -81,18 +80,6 @@ if (response.failed > 0) {
 - Graceful shutdown (no dropped messages)
 - Request pipelining
 - Auto-reconnection
-
-## Trade-offs vs Other Sidecars
-
-| Feature | Native TCP (this) | REST/Socket | REST/TCP (Go) |
-|---------|-------------------|-------------|---------------|
-| **Languages** | Kotlin/Java | Any | Any |
-| **Latency** | 500µs-1ms | 10-50µs | 1-5ms |
-| **Cross-pod** | Yes | No | Yes |
-| **Type safety** | Yes | No | No |
-| **Memory** | ~300MB | ~300MB | ~50MB |
-
-**Choose this if:** You're using Kotlin/Java/Spring Boot and want high performance with type safety.
 
 ## Architecture
 
@@ -400,14 +387,6 @@ kafka:
 - No dropped messages during restart
 - Clean resource cleanup
 
-### Comparison
-
-| Sidecar | Transport | Latency | Cross-pod | Language | Client | Pipelining |
-|---------|-----------|---------|-----------|----------|--------|------------|
-| **Native TCP** | TCP binary | 500µs-1ms | Yes | Kotlin/Java | Type-safe lib | Yes |
-| REST/Socket | Unix socket | 10-50µs | No | Any | HTTP lib | No |
-| REST/TCP | TCP HTTP | 1-5ms | Yes | Any | HTTP lib | No |
-
 ## Monitoring
 
 **Metrics Server (HTTP port 9090):**
@@ -541,25 +520,15 @@ This sidecar has been extensively optimized for production use:
 
 **Result**: 5-10x throughput improvement, 2-4x latency reduction
 
-## When to Use
+## When to Use This Sidecar
 
-**Use kafka-sidecar-kotlin-native-tcp when:**
-- Team uses Kotlin/Java/Spring Boot exclusively
-- Need high performance with type safety (500µs-1ms latency)
-- Want compile-time safety and IDE support
-- Need cross-pod communication capability
-- Need request pipelining or client-side batching
-- Willing to use client library
-
-**Use kafka-sidecar-kotlin-rest-socket when:**
-- Need absolute maximum performance (~10-50µs)
-- Same-pod only is acceptable (Unix socket limitation)
-- Want language-agnostic REST API
-
-**Use kafka-sidecar-rest (Go) when:**
-- Need language-agnostic REST API
-- Multiple language clients (Python, Node.js, etc.)
-- Lower memory footprint critical (~50MB)
+**Ideal for:**
+- Kotlin/Java/Spring Boot applications
+- Teams wanting high performance with type safety (500µs-1ms latency)
+- Applications requiring compile-time safety and IDE support
+- Cross-pod communication in Kubernetes
+- High-throughput scenarios with request pipelining or client-side batching
+- Production deployments requiring graceful shutdown and reliable offset management
 
 ## License
 
@@ -580,20 +549,6 @@ See root project LICENSE file.
 6. **[DEPLOYMENT.md](docs/DEPLOYMENT.md)** - Kubernetes deployment guide
 7. **[CLAUDE.md](docs/ARCHITECTURE.md)** - Implementation details and protocol spec
 8. **[FILES.md](docs/FILES.md)** - Project file structure
-
-## Decision Tree: Should I Use This?
-
-```
-Are you using Kotlin/Java/Spring Boot?
-├─ No → Use kafka-sidecar-rest (Go) for language-agnostic REST API
-└─ Yes
-   │
-   ├─ Need <100µs latency?
-   │  └─ Yes → Use kafka-sidecar-kotlin-rest-socket (Unix socket)
-   │
-   └─ Need cross-pod communication OR type safety OR >10K msg/s?
-      └─ Yes → Use kafka-sidecar-kotlin-native-tcp (this one!)
-```
 
 ## FAQ
 

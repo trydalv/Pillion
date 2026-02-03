@@ -19,10 +19,6 @@ This document provides implementation details for the Kotlin-based Kafka sidecar
 - **Transport**: TCP sockets on port 7000 (custom binary protocol)
 - **Serialization**: ProtoBuf binary (2-5x faster than JSON)
 
-**Trade-offs vs REST/Socket versions**:
-- **Pros**: High performance for Kotlin/Java, type-safe API, can communicate cross-pod, request pipelining, client-side batching
-- **Cons**: Kotlin/Java only (not language-agnostic), requires client library, higher memory (~300MB JVM)
-
 **Recent Optimizations** (January 2025):
 - Async I/O throughout (removed all blocking operations)
 - Request pipelining support (concurrent request processing)
@@ -79,9 +75,8 @@ All contributors must follow this guideline when creating or updating documentat
 
 **When NOT to Use This Sidecar**:
 - Need to create/delete topics (use Terraform, Ansible, or Kafka CLI)
-- Need language-agnostic REST API (use kafka-sidecar-rest)
-- Need maximum performance ~10-50µs (use kafka-sidecar-kotlin-rest-socket)
 - Need to manage ACLs or cluster configs (use Kafka admin tools)
+- Need non-JVM language support (this sidecar is designed for Kotlin/Java applications)
 
 ## Architecture
 
@@ -961,20 +956,24 @@ The topic isolation approach was chosen for test reliability and clarity.
 - Server: ~300-400MB (JVM with metrics, consumers, producers)
 - Client library: ~50-100MB overhead per app (includes connection pool)
 
-### Performance Comparison
+### Performance Characteristics
 
-| Metric | REST/TCP (Go) | REST/Socket (Kotlin) | Native TCP (This) |
-|--------|---------------|----------------------|-------------------|
-| **Latency (same-pod)** | ~1-5ms | ~10-50µs | ~500µs-1ms |
-| **Latency (cross-pod)** | ~2-10ms | N/A | ~1-2ms |
-| **Throughput (basic)** | ~10K msg/s | ~50K+ msg/s | ~10K msg/s |
-| **Throughput (optimized)** | ~10K msg/s | ~50K+ msg/s | ~100K+ msg/s |
-| **Pipelining** | No | No | Yes |
-| **Client batching** | No | No | Yes |
-| **Payload size** | JSON (large) | JSON (large) | ProtoBuf (small) |
-| **Cross-pod** | Yes | No | Yes |
-| **Language support** | Any | Any | Kotlin/Java only |
-| **Memory (server)** | ~50MB | ~300MB | ~300-400MB |
+**Latency**:
+- Same-pod: ~500µs-1ms
+- Cross-pod: ~1-2ms
+
+**Throughput**:
+- Basic (single connection): ~10K msg/s
+- With pipelining: ~50K+ msg/s
+- With client-side batching: ~100K+ msg/s
+
+**Features**:
+- Request pipelining: Yes
+- Client batching: Yes
+- Payload format: ProtoBuf (compact binary)
+- Cross-pod communication: Yes
+- Language support: Kotlin/Java
+- Memory footprint: ~300-400MB (JVM)
 
 ### Optimizations Implemented
 
@@ -1128,59 +1127,6 @@ kubectl exec -it pod/my-app-xxx -c app -- telnet localhost 7000
 - Increase connection pool size
 - Tune JVM heap settings
 - Enable request pipelining
-
-## Comparison Matrix
-
-### vs kafka-sidecar-rest (Go/TCP)
-
-| Aspect | Go REST | Kotlin Native TCP |
-|--------|---------|-------------------|
-| Protocol | HTTP/REST | Custom binary |
-| Serialization | JSON | ProtoBuf |
-| Language Support | Any | Kotlin/Java |
-| Client | Any HTTP lib | Type-safe library |
-| Latency | ~1-5ms | ~150-300µs |
-| Throughput | ~10K msg/s | ~100K+ msg/s |
-| Cross-pod | Yes | Yes |
-| Memory | ~50MB | ~300MB |
-
-### vs kafka-sidecar-kotlin-rest-socket
-
-| Aspect | REST/Socket | Native TCP |
-|--------|-------------|------------|
-| Protocol | HTTP/REST | Custom binary |
-| Transport | Unix socket | TCP socket |
-| Serialization | JSON | ProtoBuf |
-| Language Support | Any | Kotlin/Java |
-| Latency | ~10-50µs | ~150-300µs |
-| Cross-pod | No | Yes |
-| Use Case | Max perf, same-pod | High perf, flexibility |
-
-## Decision Matrix
-
-**Use kafka-sidecar-kotlin-native-tcp (this) when**:
-- Team uses Kotlin/Java/Spring Boot exclusively
-- Need high performance with type safety (500µs-1ms latency)
-- Need cross-pod communication capability
-- Want compile-time safety and IDE support
-- Need request pipelining for high throughput
-- Want client-side batching for high-volume producers
-- Willing to use client library
-- Can accept JVM memory overhead (~300-400MB)
-
-**Use kafka-sidecar-kotlin-rest-socket when**:
-- Need absolute maximum performance (~10-50µs)
-- Same-pod only is acceptable (Unix socket limitation)
-- Team uses Kotlin/Spring Boot
-- Memory overhead (~300MB) acceptable
-- No need for cross-pod communication
-
-**Use kafka-sidecar-rest (Go) when**:
-- Need language-agnostic REST API
-- Multiple language clients (Python, Node.js, Go, etc.)
-- Lower memory footprint critical (~50MB)
-- Standard HTTP debugging tools needed
-- Basic throughput requirements (~10K msg/s)
 
 ## Recent Improvements (January 2025)
 
