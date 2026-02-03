@@ -143,25 +143,14 @@ A high-performance Kafka sidecar for Kubernetes using a custom binary TCP protoc
 - Run standalone example: `./gradlew :examples:kotlin-standalone:run` or `make run-standalone`
 - Run Spring Boot example: `./gradlew :examples:spring-boot-example:bootRun` or `make run-example`
 
-**Docker Commands**:
-- Build image: `make docker-build` (builds with docker-compose)
-- Start sidecar locally: `make sidecar-up` (requires .env with KAFKA_BOOTSTRAP_SERVERS)
-- Stop sidecar: `make sidecar-down`
-- View logs: `make sidecar-logs`
-- Check health: `make health`
-- View metrics: `make metrics`
-
 **Kubernetes Commands**:
 - Deploy sidecar: `./scripts/deploy-sidecar.sh` or `make k8s-deploy`
 - Deploy test client: `./scripts/deploy-test-client.sh`
 - Deploy both test clients: `DEPLOY_BOTH=true ./scripts/deploy-test-client.sh`
 - View logs: `make k8s-logs`
 - Clean up: `make k8s-clean`
-
-**Environment Variables** (for local development):
-- KAFKA_BOOTSTRAP_SERVERS: Kafka broker addresses (required)
-- TCP_PORT: Sidecar TCP port (default: 7000)
-- METRICS_PORT: HTTP metrics port (default: 9090)
+- Check health: `make health` (requires port-forward to pod)
+- View metrics: `make metrics` (requires port-forward to pod)
 
 **Gradle**:
 - Version: 8.10
@@ -171,11 +160,11 @@ A high-performance Kafka sidecar for Kubernetes using a custom binary TCP protoc
 ## External Services & APIs
 
 **Apache Kafka Cluster** (Required):
-- Bootstrap servers: Configured via KAFKA_BOOTSTRAP_SERVERS env var
+- Bootstrap servers: Configured via ConfigMap in Kubernetes deployment
 - Topics: Must be created beforehand (infrastructure concern, not sidecar responsibility)
 - Access: Sidecar needs produce/consume permissions (not admin)
-- Configuration: See kafka-sidecar-server/src/main/resources/application.yml
-- Testing: Use docker-compose.yml for local Kafka instance
+- Configuration: See deployment/kubernetes/base/configmap.yaml
+- Testing: Deploy in Kubernetes test environment with access to Kafka broker
 
 **Prometheus** (Optional, for monitoring):
 - Metrics endpoint: http://localhost:9090/actuator/prometheus

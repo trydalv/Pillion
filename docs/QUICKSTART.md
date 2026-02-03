@@ -1,124 +1,118 @@
-# Quick Start Guide - Get Started in 10 Minutes
+# Quick Start Guide - Kubernetes Deployment
 
-This guide will get you from zero to sending your first Kafka message through the sidecar in about 10 minutes.
+This guide will get you from zero to sending your first Kafka message through the sidecar in Kubernetes.
 
 ## Prerequisites
 
 Before you start, make sure you have:
 - Java 17+ installed (`java -version`)
-- Docker Desktop running (`docker ps`)
-- **Access to a Kafka broker** (see [Kafka Setup](#kafka-setup) below if you don't have one)
+- kubectl configured to access your Kubernetes cluster
+- **Access to a Kafka broker in your Kubernetes cluster**
 - Basic Kotlin/Spring Boot knowledge
 - A code editor (IntelliJ IDEA recommended)
 
 ## What You'll Build
 
 By the end of this guide, you'll have:
-1. The Kafka sidecar running and connected to your Kafka broker
-2. A simple Spring Boot app that uses the sidecar client
+1. The Kafka sidecar deployed in Kubernetes
+2. A test client application using the sidecar
 3. Successfully sent and received messages through the sidecar
 
-## Kafka Setup
+## Important Note
 
-**Important:** This sidecar requires an existing Kafka broker. It does NOT create or manage Kafka infrastructure.
+**This sidecar requires an existing Kafka broker.** It does NOT create or manage Kafka infrastructure.
 
-### Option 1: Use Your Organization's Kafka Cluster
+Ask your platform team for:
+- Kafka bootstrap servers address (e.g., `kafka.confluent-operator.svc.cluster.local:9071`)
+- Namespace where Kafka is running
+- Any authentication credentials if required
 
-If your organization already has a Kafka cluster:
+## Step 1: Configure Kafka Connection
+
+Edit the ConfigMap in `deployment/kubernetes/base/configmap.yaml`:
 
 ```yaml
-# You'll need:
-KAFKA_BOOTSTRAP_SERVERS: kafka-broker.yourcompany.com:9092
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kafka-sidecar-config
+data:
+  application.yml: |
+    kafka:
+      bootstrap-servers: YOUR_KAFKA_BROKER:9092  # Update this!
+      producer:
+        compression-type: LZ4
+        acks: ALL
+        enable-idempotence: true
+      consumer:
+        enable-auto-commit: false
+        isolation-level: READ_COMMITTED
+        auto-offset-reset: earliest
 ```
 
-Ask your platform team for the broker address.
-
-### Option 2: Run Kafka Locally (For Testing Only)
-
-If you need a local Kafka broker for testing:
+## Step 2: Deploy the Sidecar
 
 ```bash
-# Quick Kafka setup using Confluent Docker image
-docker run -d \
-  --name kafka-broker \
-  -p 9092:9092 \
-  -e KAFKA_NODE_ID=1 \
-  -e KAFKA_PROCESS_ROLES=broker,controller \
-  -e KAFKA_LISTENERS=PLAINTEXT://localhost:9092,CONTROLLER://localhost:9093 \
-  -e KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://localhost:9092 \
-  -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER \
-  -e KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT \
-  -e KAFKA_CONTROLLER_QUORUM_VOTERS=1@localhost:9093 \
-  -e KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1 \
-  -e KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1 \
-  -e KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1 \
-  -e CLUSTER_ID=MkU3OEVBNTcwNTJENDM2Qk \
-  confluentinc/confluent-local:latest
+# Deploy all Kubernetes resources
+make k8s-deploy
 
-# Verify Kafka is running
-docker logs kafka-broker | grep "started"
-```
+# Or manually:
+kubectl apply -f deployment/kubernetes/base/
 
-Note: This is for local development only. In production, your platform team manages Kafka.
-
-## Step 1: Configure Sidecar to Connect to Kafka
-
-Create a `.env` file in the project root:
-
-```bash
-# Point to your Kafka broker
-KAFKA_BOOTSTRAP_SERVERS=localhost:9092
-
-# Or for remote Kafka:
-# KAFKA_BOOTSTRAP_SERVERS=kafka-broker.yourcompany.com:9092
-```
-
-## Step 2: Start the Kafka Sidecar
-
-```bash
-# Start the sidecar
-docker-compose up -d
-
-# Check sidecar is running
-docker-compose ps
-
-# Check sidecar logs
-docker-compose logs -f kafka-sidecar
+# Check deployment status
+kubectl get pods -n confluent-operator -l app=kafka-sidecar
 ```
 
 You should see:
 ```
-Started KafkaSidecarApplication
-TCP server listening on port 7000
-Metrics server started on port 9090
+NAME                                  READY   STATUS    RESTARTS   AGE
+kafka-sidecar-test-xxxxxxxxxx-xxxxx   2/2     Running   0          30s
 ```
 
 ## Step 3: Verify Sidecar Connectivity
 
 ```bash
-# Check sidecar health
+# View sidecar logs
+make k8s-logs
+
+# Or:
+kubectl logs -f -l app=kafka-sidecar -c kafka-sidecar -n confluent-operator
+
+# Check for successful startup
+# You should see:
+# "Started KafkaSidecarApplication"
+# "TCP server listening on port 7000"
+# "Metrics server started on port 9090"
+```
+
+## Step 4: Port-Forward to Access Sidecar
+
+```bash
+# Forward ports to your local machine
+kubectl port-forward svc/kafka-sidecar-test 7000:7000 9090:9090 -n confluent-operator
+
+# In another terminal, check health
 curl http://localhost:9090/health
 
 # Should return:
 # {"status":"UP","uptime":12345}
-
-# Verify connection to Kafka works
-# (Check sidecar logs - should show successful connection to broker)
-docker-compose logs kafka-sidecar | grep -i "kafka"
 ```
 
-## Step 4: Run the Example App
+## Step 5: Run the Example Client Locally
 
-We have a ready-to-run example that demonstrates the client library:
+The example client will connect to the sidecar running in Kubernetes:
 
 ```bash
-# Run the Spring Boot example
+# Run the Spring Boot example (connects via port-forward)
 ./gradlew :examples:spring-boot-example:bootRun
+
+# Or run the standalone Kotlin example
+./gradlew :examples:kotlin-standalone:run
 ```
 
 Wait for the app to start (you'll see "Started Application in X seconds").
 
-## Step 5: Send Your First Message
+## Step 6: Send Your First Message
 
 Open a new terminal and send a message:
 
@@ -138,7 +132,7 @@ You should see:
 }
 ```
 
-## Step 6: Verify the Message
+## Step 7: Verify the Message
 
 Check the application logs to see your message was consumed:
 
@@ -153,20 +147,50 @@ Check the application logs to see your message was consumed:
 
 Let's break down what happened:
 
-1. **You sent HTTP POST** → Your Spring Boot app (port 8080)
-2. **App used sidecar client** → Connected to sidecar via TCP on port 7000
-3. **Sidecar sent to Kafka** → Binary protocol (ProtoBuf) to your Kafka broker
+1. **You sent HTTP POST** → Your local Spring Boot app (port 8080)
+2. **App used sidecar client** → Connected via port-forward to sidecar in K8s (TCP port 7000)
+3. **Sidecar sent to Kafka** → Binary protocol (ProtoBuf) to your Kafka broker in K8s
 4. **Kafka stored message** → In the `orders` topic
 5. **Sidecar consumed message** → Same sidecar polling Kafka
 6. **App received message** → Via the consumeFlow() API
 
 ```
-You (curl) → [Spring Boot App] → [Kafka Sidecar] → [Your Kafka Broker]
-                   ↓ TCP 7000           ↓ Kafka Protocol
-                HTTP REST              (ProtoBuf)
+You (curl) → [Spring Boot App] → [Port Forward] → [Kafka Sidecar Pod] → [Kafka Broker]
+              (localhost:8080)    (localhost:7000)   (K8s Service)        (K8s)
+                   ↓                    ↓                    ↓
+                HTTP REST           TCP Binary          Kafka Protocol
 ```
 
-The key point: **The sidecar sits between your app and Kafka, handling all Kafka complexity.**
+The key point: **The sidecar runs in Kubernetes alongside your app, handling all Kafka complexity.**
+
+## Understanding the Deployment
+
+### Deployment Architecture
+
+The sidecar uses the Kubernetes sidecar pattern:
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+spec:
+  template:
+    spec:
+      containers:
+      - name: test-client  # Your application container
+        env:
+        - name: KAFKA_SIDECAR_HOST
+          value: "localhost"  # Same pod!
+        - name: KAFKA_SIDECAR_PORT
+          value: "7000"
+
+      - name: kafka-sidecar  # Sidecar container
+        image: kafka-sidecar-kotlin-native-tcp:latest
+        ports:
+        - containerPort: 7000  # TCP binary protocol
+        - containerPort: 9090  # HTTP metrics
+```
+
+Both containers run in the same pod and communicate via `localhost`.
 
 ## Next Steps
 
@@ -174,18 +198,18 @@ The key point: **The sidecar sits between your app and Kafka, handling all Kafka
 
 Open `examples/spring-boot-example/src/main/kotlin/` and check out:
 
-**1. KafkaConfig.kt** - How the client is configured:
+**1. Configuration** - How the client connects:
 ```kotlin
 @Bean
 fun kafkaSidecarClient(): KafkaSidecarClient {
     return KafkaSidecarClient(
-        host = "localhost",  // Sidecar running in Docker
+        host = "localhost",  # Sidecar in same pod
         port = 7000
     )
 }
 ```
 
-**2. OrderService.kt** - How to produce messages:
+**2. Producing Messages**:
 ```kotlin
 suspend fun sendOrder(order: Order) {
     client.produce("orders", listOf(
@@ -197,7 +221,7 @@ suspend fun sendOrder(order: Order) {
 }
 ```
 
-**3. OrderConsumer.kt** - How to consume messages:
+**3. Consuming Messages**:
 ```kotlin
 @PostConstruct
 fun startConsuming() {
@@ -211,37 +235,24 @@ fun startConsuming() {
 }
 ```
 
-### Try Different Operations
+### Check Sidecar Metrics
 
-**Check sidecar metrics:**
 ```bash
-# See how many messages were sent/received
+# With port-forward active, check metrics
 curl http://localhost:9090/actuator/prometheus | grep kafka_producer
 curl http://localhost:9090/actuator/prometheus | grep kafka_consumer
+curl http://localhost:9090/actuator/prometheus | grep tcp_
 ```
 
-**Modify the Example:**
+### Deploy Your Own Application
 
-**1. Change the topic name:**
-```kotlin
-// In OrderService.kt, change "orders" to "my-orders"
-client.produce("my-orders", ...)
+To deploy your application with the sidecar:
 
-// Don't forget to update the consumer too!
-```
+1. Add the sidecar container to your deployment YAML
+2. Configure your app to connect to `localhost:7000`
+3. Deploy: `kubectl apply -f your-deployment.yaml`
 
-**2. Add message headers:**
-```kotlin
-ProducerMessage(
-    key = order.orderId,
-    value = json,
-    headers = mapOf(
-        "source" to "my-app",
-        "version" to "1.0",
-        "timestamp" to System.currentTimeMillis().toString()
-    )
-)
-```
+See [DEPLOYMENT.md](DEPLOYMENT.md) for complete deployment guide.
 
 ## Understanding Consumer Groups
 
@@ -265,35 +276,22 @@ client.consumeFlow(listOf("orders"), "analytics-service")
 - Use one consumer group per application/microservice
 - Use descriptive names: `{service-name}-consumer` (e.g., `order-service-consumer`)
 
-## Cleanup
-
-When you're done experimenting:
-
-```bash
-# Stop the Spring Boot app (Ctrl+C in its terminal)
-
-# Stop sidecar
-docker-compose down
-
-# If you started a local Kafka broker for testing:
-docker stop kafka-broker
-docker rm kafka-broker
-```
-
 ## Common Issues
 
 ### Sidecar Can't Connect to Kafka
 
-**Error:** `Connection to node -1 could not be established`
+**Error in logs:** `Connection to node -1 could not be established`
 
-**Fix:** Verify KAFKA_BOOTSTRAP_SERVERS is correct:
+**Fix:** Verify Kafka bootstrap servers in ConfigMap:
 ```bash
-# Check your .env file
-cat .env
+# Check current config
+kubectl get configmap kafka-sidecar-config -n confluent-operator -o yaml
 
-# Test connectivity to Kafka directly
-docker run --rm confluentinc/cp-kafka:7.5.0 \
-  kafka-broker-api-versions --bootstrap-server YOUR_BROKER:9092
+# Update if needed
+kubectl edit configmap kafka-sidecar-config -n confluent-operator
+
+# Restart pods to pick up changes
+kubectl rollout restart deployment kafka-sidecar-test -n confluent-operator
 ```
 
 ### Connection Refused to Sidecar
@@ -302,14 +300,29 @@ docker run --rm confluentinc/cp-kafka:7.5.0 \
 
 **Fix:**
 ```bash
-# Check sidecar is running
-docker-compose ps kafka-sidecar
+# Check sidecar pod is running
+kubectl get pods -n confluent-operator -l app=kafka-sidecar
 
-# Check sidecar logs
-docker-compose logs kafka-sidecar
+# Check sidecar container logs
+kubectl logs -f POD_NAME -c kafka-sidecar -n confluent-operator
 
-# Restart sidecar if needed
-docker-compose restart kafka-sidecar
+# Restart if needed
+kubectl delete pod POD_NAME -n confluent-operator
+```
+
+### Port-Forward Not Working
+
+**Error:** `Unable to listen on port 7000`
+
+**Fix:**
+```bash
+# Check if port is already in use
+lsof -i :7000
+
+# Kill the process or use different local port
+kubectl port-forward svc/kafka-sidecar-test 7001:7000 9091:9090 -n confluent-operator
+
+# Update your app config to use 7001
 ```
 
 ### Topic Doesn't Exist
@@ -320,45 +333,40 @@ docker-compose restart kafka-sidecar
 - Topics must exist before you can produce/consume
 - Ask your platform team to create the topic
 - See [TOPICS.md](TOPICS.md) for topic request workflow
-- For local testing only, you can create manually (see below)
 
-**Create topic for local testing:**
+## Cleanup
+
+When you're done experimenting:
+
 ```bash
-docker exec kafka-broker kafka-topics \
-  --create \
-  --topic orders \
-  --bootstrap-server localhost:9092 \
-  --partitions 3 \
-  --replication-factor 1
-```
+# Stop port-forward (Ctrl+C in its terminal)
 
-Note: Topic creation is handled by platform teams in production.
+# Stop the Spring Boot app (Ctrl+C in its terminal)
+
+# Delete Kubernetes resources (optional)
+make k8s-clean
+
+# Or:
+kubectl delete -f deployment/kubernetes/base/ -n confluent-operator
+```
 
 ## Configuration Reference
 
-### Sidecar Configuration
-
-Edit `docker-compose.yml` or set environment variables:
+### Sidecar Configuration (ConfigMap)
 
 ```yaml
-environ
-ment:
-  # Required: Your Kafka broker address
-  KAFKA_BOOTSTRAP_SERVERS: localhost:9092
+kafka:
+  bootstrap-servers: kafka-broker:9092  # Your Kafka broker
 
-  # Sidecar ports (usually don't change)
-  TCP_PORT: 7000
-  METRICS_PORT: 9090
+  producer:
+    compression-type: LZ4       # Compression for messages
+    acks: ALL                   # Wait for all replicas
+    enable-idempotence: true    # Exactly-once semantics
 
-  # Producer settings
-  KAFKA_PRODUCER_COMPRESSION_TYPE: LZ4
-  KAFKA_PRODUCER_ACKS: all
-  KAFKA_PRODUCER_ENABLE_IDEMPOTENCE: 'true'
-
-  # Consumer settings
-  KAFKA_CONSUMER_ENABLE_AUTO_COMMIT: 'false'
-  KAFKA_CONSUMER_ISOLATION_LEVEL: READ_COMMITTED
-  KAFKA_CONSUMER_AUTO_OFFSET_RESET: earliest
+  consumer:
+    enable-auto-commit: false         # Manual commit for control
+    isolation-level: READ_COMMITTED   # Read only committed messages
+    auto-offset-reset: earliest       # Start from beginning if no offset
 ```
 
 ### Client Configuration
@@ -368,7 +376,7 @@ In your application (`application.yml`):
 ```yaml
 kafka:
   sidecar:
-    host: localhost  # Where sidecar is running
+    host: localhost  # Same pod in Kubernetes
     port: 7000       # Sidecar TCP port
 ```
 
@@ -376,11 +384,11 @@ kafka:
 
 Ready for more? Check out:
 
+- **[DEPLOYMENT.md](DEPLOYMENT.md)** - Complete Kubernetes deployment guide
 - **[TOPICS.md](TOPICS.md)** - How to work with Kafka topics
 - **[TROUBLESHOOTING.md](TROUBLESHOOTING.md)** - Common errors and fixes
 - **[MONITORING.md](MONITORING.md)** - Production monitoring guide
 - **[Complete Spring Boot Example](../examples/spring-boot-example/)** - Full application code
-- **[DEPLOYMENT.md](DEPLOYMENT.md)** - Deploy to Kubernetes
 
 ## Questions?
 
@@ -388,13 +396,16 @@ Ready for more? Check out:
 A: No! The client library handles all serialization. You just work with Kotlin data classes.
 
 **Q: Can I use this in production?**
-A: Yes! Deploy it as a sidecar in Kubernetes. See [DEPLOYMENT.md](DEPLOYMENT.md).
+A: Yes! Just deploy the sidecar pattern in your application's deployment. See [DEPLOYMENT.md](DEPLOYMENT.md).
 
 **Q: How do I create Kafka topics?**
 A: You don't! Topics are managed by your platform team. See [TOPICS.md](TOPICS.md) for the workflow.
 
-**Q: What if I don't have a Kafka broker?**
-A: For local testing, use the Kafka setup in Option 2 above. For production, your organization should provide a Kafka cluster.
+**Q: What if I don't have a Kafka broker in Kubernetes?**
+A: Your organization should provide a Kafka cluster. Talk to your platform team.
 
 **Q: Can the sidecar manage Kafka infrastructure?**
-A: No. The sidecar only handles message production/consumption. Kafka cluster management is done by platform teams using dedicated tools (Terraform, Ansible, Kafka CLI, etc.).
+A: No. The sidecar only handles message production/consumption. Kafka cluster management is done by platform teams using dedicated tools.
+
+**Q: How do I monitor the sidecar in production?**
+A: Use Prometheus to scrape metrics from port 9090. See [MONITORING.md](MONITORING.md) for details.

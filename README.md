@@ -17,21 +17,23 @@ This is a **Kafka sidecar** - a helper service that runs alongside your applicat
 - Creating/deleting topics (use infrastructure tools)
 - Kafka cluster administration
 
-## Quick Start - Get Running in 5 Minutes
+## Quick Start - Kubernetes Deployment
 
 **Want to jump right in?** → See **[QUICKSTART.md](docs/QUICKSTART.md)** for a complete tutorial.
 
-**Prerequisites:** You need access to a Kafka broker (your organization's cluster or local Kafka for testing).
+**Prerequisites:**
+- Access to a Kubernetes cluster with Kafka broker
+- kubectl configured to access your cluster
 
 ```bash
-# 1. Configure sidecar to connect to your Kafka broker
-echo "KAFKA_BOOTSTRAP_SERVERS=localhost:9092" > .env
+# 1. Deploy the sidecar to Kubernetes
+make k8s-deploy
 
-# 2. Start the sidecar
-make sidecar-up
+# 2. View logs
+make k8s-logs
 
-# 3. Run the example app
-make run-example
+# 3. Test the deployment
+kubectl port-forward svc/kafka-sidecar-test 7000:7000 9090:9090
 
 # 4. Send a test message through the sidecar
 curl -X POST http://localhost:8080/orders \
@@ -305,13 +307,6 @@ Shows how to integrate the Kafka Sidecar TCP client into a Spring Boot REST API 
 **See**: [examples/spring-boot-example/](examples/spring-boot-example/) for full documentation.
 
 ## Deployment
-
-### Docker Build
-
-```bash
-make docker-build        # Build image
-make docker-load         # Load into Kubernetes
-```
 
 ### Kubernetes Deployment
 
@@ -618,10 +613,10 @@ Check the [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) guide. TL;DR: Check metr
 **You don't!** Topics are managed by your platform team. See [TOPICS.md](docs/TOPICS.md) for the workflow.
 
 ### What if I need to create topics for local testing?
-Use the provided `docker-compose.yml` which has auto-create enabled, or use the `make create-test-topic` command.
+Use your Kafka broker's auto-create feature or create topics manually using Kafka tools. See [TOPICS.md](docs/TOPICS.md) for details.
 
 ### How do I test my code that uses this?
-Use the same `docker-compose.yml` in your CI/CD, or use embedded Kafka for unit tests.
+Deploy the sidecar in your Kubernetes test environment, or use embedded Kafka for unit tests.
 
 ## Support
 
