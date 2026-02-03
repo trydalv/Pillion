@@ -1,5 +1,7 @@
 # Junior Developer Improvements Summary
 
+> **Note:** This is a historical document describing improvements made to the project. References to docker-compose and local Docker development are outdated. The project now uses Kubernetes-only deployment. See [QUICKSTART.md](QUICKSTART.md) for current setup instructions.
+
 This document summarizes all the improvements made to make the Kafka Sidecar project more accessible to junior developers.
 
 ## What Was the Problem?

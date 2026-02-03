@@ -41,24 +41,26 @@ The Kafka Sidecar is designed for **data operations** (produce, consume), not **
 
 ### Development Environment
 
-For **local development** with docker-compose, auto-creation is enabled for convenience:
+For **local development** in Kubernetes, you can manually create topics if you have admin access:
 
 ```bash
-# Just start producing to a topic - it's created automatically
-docker-compose up -d
+# Deploy sidecar to Kubernetes
+make k8s-deploy
 
-# Produce to non-existent topic
-./gradlew :examples:spring-boot-example:bootRun
+# Find a Kafka pod
+KAFKA_POD=$(kubectl get pods -n confluent-operator -l app=kafka -o jsonpath='{.items[0].metadata.name}')
 
-# Topic is auto-created with defaults:
-# - 1 partition
-# - Replication factor: 1
-# - Retention: 7 days
+# Create a topic for testing
+kubectl exec -it $KAFKA_POD -n confluent-operator -- kafka-topics \
+  --create --topic orders \
+  --bootstrap-server localhost:9092 \
+  --partitions 3 \
+  --replication-factor 3
 ```
 
-**Verify auto-created topic:**
+**Verify topic creation:**
 ```bash
-docker-compose exec kafka kafka-topics \
+kubectl exec -it $KAFKA_POD -n confluent-operator -- kafka-topics \
   --list \
   --bootstrap-server localhost:9092
 ```
@@ -307,23 +309,21 @@ Reason: Throughput increased from 1K to 10K msg/s
 
 **Goal:** Quick iteration without waiting for approvals.
 
-**Solution:** Use docker-compose with auto-create enabled:
+**Solution:** Create topics manually in your Kubernetes test environment:
 ```bash
-# Auto-create is enabled in local docker-compose.yml
-docker-compose up -d
+# Deploy sidecar to Kubernetes
+make k8s-deploy
 
-# Just start producing - topic is created automatically
-./gradlew :examples:spring-boot-example:bootRun
-```
+# Find a Kafka pod
+KAFKA_POD=$(kubectl get pods -n confluent-operator -l app=kafka -o jsonpath='{.items[0].metadata.name}')
 
-**Create topic with specific settings:**
-```bash
-docker-compose exec kafka kafka-topics \
+# Create topic for testing
+kubectl exec -it $KAFKA_POD -n confluent-operator -- kafka-topics \
   --create \
   --topic test.orders.v1 \
   --bootstrap-server localhost:9092 \
   --partitions 3 \
-  --replication-factor 1 \
+  --replication-factor 3 \
   --config retention.ms=86400000  # 1 day
 ```
 

@@ -26,18 +26,18 @@ The Kafka Sidecar exposes metrics on port **9090** via HTTP endpoints:
 | `/ready` | Readiness probe | JSON |
 | `/alive` | Liveness probe | JSON |
 
-### Accessing Metrics Locally
+### Accessing Metrics
 
 ```bash
-# Using docker-compose
+# In Kubernetes (port-forward to local machine)
+kubectl port-forward svc/kafka-sidecar-test 9090:9090 -n confluent-operator
 curl http://localhost:9090/actuator/prometheus
 
-# In Kubernetes (port-forward)
-kubectl port-forward pod/<pod-name> 9090:9090
-curl http://localhost:9090/actuator/prometheus
-
-# Using make command
+# Or using make command (requires port-forward first)
 make metrics
+
+# Health check
+curl http://localhost:9090/health
 ```
 
 ---

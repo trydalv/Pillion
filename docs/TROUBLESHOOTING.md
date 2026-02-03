@@ -27,22 +27,7 @@ java.net.ConnectException: Connection refused (Connection refused)
 
 **Solution:**
 
-**Local Development (Docker):**
-```bash
-# Check if sidecar container is running
-docker-compose ps kafka-sidecar
-
-# If not running, start it
-docker-compose up -d kafka-sidecar
-
-# Check sidecar logs for errors
-docker-compose logs kafka-sidecar
-
-# Verify port is listening
-docker-compose exec kafka-sidecar netstat -tln | grep 7000
-```
-
-**Kubernetes:**
+**Kubernetes Deployment:**
 ```bash
 # Check if sidecar pod is running
 kubectl get pods -l app=my-app
@@ -61,14 +46,15 @@ kubectl get pod <pod-name> -o jsonpath='{.status.containerStatuses[?(@.name=="ka
 ```kotlin
 // Make sure host and port match your environment
 
-// Local development (Docker)
-KafkaSidecarClient(host = "localhost", port = 7000)
-
-// Kubernetes (same pod)
+// Kubernetes (same pod - sidecar pattern)
 KafkaSidecarClient(host = "localhost", port = 7000)
 
 // Kubernetes (cross-pod via service)
 KafkaSidecarClient(host = "kafka-sidecar.default.svc.cluster.local", port = 7000)
+
+// Local testing via port-forward
+// kubectl port-forward svc/kafka-sidecar-test 7000:7000 -n confluent-operator
+KafkaSidecarClient(host = "localhost", port = 7000)
 ```
 
 ### 2. Connection Timeout
@@ -164,7 +150,8 @@ This server does not host this topic-partition
 # Just wait a moment and try again
 
 # Verify topic was created
-docker-compose exec kafka kafka-topics --list --bootstrap-server localhost:9092
+KAFKA_POD=$(kubectl get pods -n confluent-operator -l app=kafka -o jsonpath='{.items[0].metadata.name}')
+kubectl exec -it $KAFKA_POD -n confluent-operator -- kafka-topics --list --bootstrap-server localhost:9092
 ```
 
 **Production (auto-create disabled):**
@@ -172,16 +159,11 @@ You need to request topic creation from the platform team. See [TOPICS.md](TOPIC
 
 **Manually create for testing:**
 ```bash
-# Local
-docker-compose exec kafka kafka-topics \
-  --create \
-  --topic my-topic \
-  --bootstrap-server localhost:9092 \
-  --partitions 3 \
-  --replication-factor 1
+# Find Kafka pod
+KAFKA_POD=$(kubectl get pods -n confluent-operator -l app=kafka -o jsonpath='{.items[0].metadata.name}')
 
-# Kubernetes
-kubectl exec -it <kafka-pod> -- kafka-topics \
+# Create topic
+kubectl exec -it $KAFKA_POD -n confluent-operator -- kafka-topics \
   --create \
   --topic my-topic \
   --bootstrap-server localhost:9092 \
@@ -197,14 +179,17 @@ kubectl exec -it <kafka-pod> -- kafka-topics \
 
 **A. Wrong consumer group offset:**
 ```bash
+# Find Kafka pod
+KAFKA_POD=$(kubectl get pods -n confluent-operator -l app=kafka -o jsonpath='{.items[0].metadata.name}')
+
 # Check consumer group status
-docker-compose exec kafka kafka-consumer-groups \
+kubectl exec -it $KAFKA_POD -n confluent-operator -- kafka-consumer-groups \
   --bootstrap-server localhost:9092 \
   --describe \
   --group my-consumer-group
 
 # Reset offsets to beginning (CAREFUL: reads all messages)
-docker-compose exec kafka kafka-consumer-groups \
+kubectl exec -it $KAFKA_POD -n confluent-operator -- kafka-consumer-groups \
   --bootstrap-server localhost:9092 \
   --group my-consumer-group \
   --reset-offsets \
@@ -256,7 +241,7 @@ kafka:
 **Verify in Kafka directly:**
 ```bash
 # Consume from beginning to see all messages
-docker-compose exec kafka kafka-console-consumer \
+kubectl exec -it $KAFKA_POD -n confluent-operator -- kafka-console-consumer \
   --bootstrap-server localhost:9092 \
   --topic my-topic \
   --from-beginning \
@@ -266,7 +251,7 @@ docker-compose exec kafka kafka-console-consumer \
 **Check broker health:**
 ```bash
 # Check broker logs for errors
-docker-compose logs kafka | tail -n 50
+kubectl logs -l app=kafka -n confluent-operator | tail -n 50
 
 # Or in Kubernetes
 kubectl logs <kafka-pod> | tail -n 50
@@ -333,7 +318,7 @@ curl http://localhost:9090/metrics | grep tcp_request_duration_seconds
 curl http://localhost:9090/metrics | grep connection_pool_active
 
 # Check Kafka broker lag
-docker-compose exec kafka kafka-consumer-groups \
+kubectl exec -it $KAFKA_POD -n confluent-operator -- kafka-consumer-groups \
   --bootstrap-server localhost:9092 \
   --describe \
   --group my-group
@@ -366,9 +351,9 @@ repeat(1000) {
 **C. Check JVM heap:**
 ```bash
 # Sidecar might be GC thrashing
-docker-compose logs kafka-sidecar | grep "GC"
+kubectl logs -l app=kafka-sidecar -c kafka-sidecar -n confluent-operator | grep "GC"
 
-# Increase heap if needed (in docker-compose.yml or K8s deployment)
+# Increase heap if needed (in K8s deployment)
 environment:
   JAVA_OPTS: "-Xmx512m -Xms512m"
 ```
@@ -377,7 +362,7 @@ environment:
 ```bash
 # Measure ping time to Kafka broker
 # Local
-docker-compose exec kafka-sidecar ping -c 5 kafka
+kubectl exec -it $SIDECAR_POD -n confluent-operator -c kafka-sidecar -- ping -c 5 kafka
 
 # Kubernetes
 kubectl exec <sidecar-pod> -c kafka-sidecar -- ping -c 5 kafka-broker-service
@@ -433,7 +418,7 @@ kubectl top pod <pod-name> --containers
 
 **A. Limit JVM heap:**
 ```yaml
-# In docker-compose.yml or K8s deployment
+# In Kubernetes deployment
 environment:
   JAVA_OPTS: "-Xmx512m -Xms256m"
 ```
@@ -578,12 +563,12 @@ client.consumeFlow(listOf("orders"), "analytics-consumer")      // App 2
 
 **Check active consumer groups:**
 ```bash
-docker-compose exec kafka kafka-consumer-groups \
+kubectl exec -it $KAFKA_POD -n confluent-operator -- kafka-consumer-groups \
   --bootstrap-server localhost:9092 \
   --list
 
 # Describe a specific group
-docker-compose exec kafka kafka-consumer-groups \
+kubectl exec -it $KAFKA_POD -n confluent-operator -- kafka-consumer-groups \
   --bootstrap-server localhost:9092 \
   --describe \
   --group my-group
@@ -609,7 +594,7 @@ dependencies {
 
 // Must match server version
 // Check server version:
-docker-compose exec kafka-sidecar cat /app/VERSION
+kubectl exec -it $SIDECAR_POD -n confluent-operator -c kafka-sidecar -- cat /app/VERSION
 ```
 
 **B. Validate message format:**
@@ -625,7 +610,7 @@ val message = ProducerMessage(
 **C. Check for corrupted frames:**
 ```bash
 # Enable debug logging
-docker-compose exec kafka-sidecar tail -f /var/log/sidecar.log | grep ERROR
+kubectl exec -it $SIDECAR_POD -n confluent-operator -c kafka-sidecar -- tail -f /var/log/sidecar.log | grep ERROR
 ```
 
 ---
@@ -636,7 +621,7 @@ docker-compose exec kafka-sidecar tail -f /var/log/sidecar.log | grep ERROR
 
 **Sidecar (Docker):**
 ```yaml
-# In docker-compose.yml
+# In Kubernetes ConfigMap
 environment:
   LOG_LEVEL: DEBUG
 ```
@@ -694,19 +679,19 @@ kubectl exec <pod> -c kafka-sidecar -- netstat -tln | grep 7000
 
 ```bash
 # Check broker logs
-docker-compose logs kafka | grep ERROR
+kubectl logs -l app=kafka -n confluent-operator | grep ERROR
 
 # Check broker status
-docker-compose exec kafka kafka-broker-api-versions --bootstrap-server localhost:9092
+kubectl exec -it $KAFKA_POD -n confluent-operator -- kafka-broker-api-versions --bootstrap-server localhost:9092
 
 # Check topic details
-docker-compose exec kafka kafka-topics \
+kubectl exec -it $KAFKA_POD -n confluent-operator -- kafka-topics \
   --describe \
   --topic my-topic \
   --bootstrap-server localhost:9092
 
 # Check consumer lag
-docker-compose exec kafka kafka-consumer-groups \
+kubectl exec -it $KAFKA_POD -n confluent-operator -- kafka-consumer-groups \
   --bootstrap-server localhost:9092 \
   --describe \
   --group my-group

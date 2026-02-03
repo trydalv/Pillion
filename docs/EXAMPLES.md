@@ -64,57 +64,51 @@ curl http://localhost:8080/api/orders?limit=10
 All examples require:
 
 1. **Java 17+** installed (`java -version`)
-2. **Docker Desktop** running (`docker ps`)
+2. **kubectl** configured to access your Kubernetes cluster
+3. **Kafka broker** running in Kubernetes (ask your platform team for the address)
 
-That's it! The examples use `docker-compose` to start Kafka and the sidecar automatically.
+## Quick Start
 
-## Quick Start (Easiest Way)
-
-**Start Kafka + Sidecar with one command:**
+**Deploy Sidecar to Kubernetes:**
 
 ```bash
 # From project root
-make docker-up
+make k8s-deploy
 
-# Or manually
-docker-compose up -d
+# Check deployment status
+kubectl get pods -n confluent-operator -l app=kafka-sidecar
 ```
 
-This starts:
-- Zookeeper (required by Kafka)
-- Kafka broker on `localhost:9092`
-- Kafka Sidecar on `localhost:7000` (TCP) and `localhost:9090` (metrics)
-
-**Now run any example** - they'll automatically connect to the sidecar on `localhost:7000`.
-
-## Alternative: Run Sidecar from Source
-
-If you want to develop/debug the sidecar itself:
+**Port-forward to access sidecar locally:**
 
 ```bash
-# From project root (make sure Kafka is running first)
-./gradlew :kafka-sidecar-server:run
+# Forward sidecar ports to localhost
+kubectl port-forward svc/kafka-sidecar-test 7000:7000 9090:9090 -n confluent-operator
 ```
 
-The sidecar will start on:
-- **Port 7000**: Custom binary TCP protocol
-- **Port 9090**: HTTP metrics endpoint
+This gives you:
+- Kafka Sidecar on `localhost:7000` (TCP binary protocol)
+- Metrics endpoint on `localhost:9090` (HTTP)
 
-## Creating Test Topics (Optional)
+**Now run any example** - they'll connect to the sidecar via port-forward on `localhost:7000`.
 
-Topics are auto-created in the docker-compose setup. To create manually:
+## Creating Test Topics
+
+Topics must be created in your Kafka cluster before use. Ask your platform team to create topics, or if you have admin access:
 
 ```bash
-# Using Makefile
-make create-test-topic
+# Find a Kafka pod
+KAFKA_POD=$(kubectl get pods -n confluent-operator -l app=kafka -o jsonpath='{.items[0].metadata.name}')
 
-# Or directly
-docker-compose exec kafka kafka-topics \
+# Create a topic
+kubectl exec -it $KAFKA_POD -n confluent-operator -- kafka-topics \
   --create --topic orders \
   --bootstrap-server localhost:9092 \
   --partitions 3 \
-  --replication-factor 1
+  --replication-factor 3
 ```
+
+See [TOPICS.md](TOPICS.md) for the complete topic management workflow.
 
 ## Common Patterns
 
