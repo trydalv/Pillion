@@ -5,7 +5,7 @@ Update this file when Claude makes mistakes - those corrections become permanent
 
 ## Project Overview
 
-A high-performance Kafka sidecar for Kubernetes using a custom binary TCP protocol with ProtoBuf serialization. Designed for Kotlin/Java/Spring Boot applications running in Kubernetes with the sidecar pattern.
+A high-performance Kafka sidecar for Kubernetes using a custom binary TCP protocol with ProtoBuf serialization. Designed for Kotlin/Java applications with coroutines running in Kubernetes with the sidecar pattern.
 
 **Key Features**:
 - Custom binary protocol over TCP (port 7000) for high performance
@@ -25,9 +25,7 @@ A high-performance Kafka sidecar for Kubernetes using a custom binary TCP protoc
 - `modules/kafka-protocol/` - Shared ProtoBuf protocol definitions (MessageType, Messages, Framing, Serialization)
 - `modules/kafka-client-library/` - Type-safe Kotlin/Java client library (KafkaSidecarClient, ConnectionPool, TcpConnection)
 - `modules/kafka-sidecar-server/` - TCP server implementation (TcpServer, ClientHandler, RequestRouter, handlers)
-- `modules/kafka-sidecar-spring-boot-starter/` - Spring Boot auto-configuration starter
-- `examples/kotlin-standalone/` - Standalone Kotlin example
-- `examples/spring-boot-example/` - Full Spring Boot REST API example
+- `examples/kotlin-standalone/` - Standalone Kotlin example with coroutines
 - `deployment/` - Dockerfiles and Kubernetes manifests
 - `scripts/` - Deployment and testing scripts
 - `docs/` - Comprehensive documentation
@@ -46,7 +44,6 @@ A high-performance Kafka sidecar for Kubernetes using a custom binary TCP protoc
 - Apache Kafka clients 3.9.0
 - ProtoBuf for serialization
 - Micrometer 1.12.0 for metrics
-- Spring Boot 3.4.1 (examples only)
 
 ## Code Style & Conventions
 
@@ -142,7 +139,6 @@ A high-performance Kafka sidecar for Kubernetes using a custom binary TCP protoc
 - Clean: `./gradlew clean` or `make clean`
 - Build module: `./gradlew :kafka-sidecar-server:build`
 - Run standalone example: `./gradlew :examples:kotlin-standalone:run` or `make run-standalone`
-- Run Spring Boot example: `./gradlew :examples:spring-boot-example:bootRun` or `make run-example`
 
 **Kubernetes Commands**:
 - Deploy sidecar: `./scripts/deploy-sidecar.sh` or `make k8s-deploy`

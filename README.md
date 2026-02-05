@@ -1,16 +1,16 @@
 # Kafka TCP Sidecar
 
-> A simplified way to produce and consume Kafka messages from your Kotlin/Spring Boot applications.
+> A high-performance Kafka sidecar for Kotlin applications using coroutines and binary TCP protocol.
 
 ## What is This?
 
 This is a **Kafka sidecar** - a helper service that runs alongside your application and handles all Kafka complexity for you. Instead of managing Kafka clients, connection pools, and error handling yourself, you just send simple requests to the sidecar.
 
 **Perfect for:**
-- Kotlin/Java/Spring Boot applications
+- Kotlin/Java applications with coroutines
 - Kubernetes deployments (sidecar pattern)
 - Teams wanting type-safe, high-performance Kafka access
-- Developers new to Kafka who want a simple API
+- Developers who want a simple, native Kotlin API
 
 **Not for:**
 - Creating/deleting topics (use infrastructure tools)
@@ -279,20 +279,6 @@ fun main() = runBlocking {
 
 **See**: [examples/kotlin-standalone/](examples/kotlin-standalone/) for full documentation.
 
-### Spring Boot Example
-
-**Spring Boot application with REST API wrapping the TCP client:**
-
-Shows how to integrate the Kafka Sidecar TCP client into a Spring Boot REST API for web applications.
-
-**Quick Start:**
-
-```bash
-./gradlew :examples:spring-boot-example:bootRun
-```
-
-**See**: [examples/spring-boot-example/](examples/spring-boot-example/) for full documentation.
-
 ## Deployment
 
 ### Kubernetes Deployment
@@ -467,7 +453,6 @@ make test              # Run tests
 **Run Examples:**
 ```bash
 make run-standalone    # Run Kotlin standalone example
-make run-spring-boot   # Run Spring Boot example
 ```
 
 **Clean:**
@@ -479,11 +464,12 @@ make clean             # Clean build artifacts
 
 ```
 kafka-tcp-sidecar/
-├── kafka-protocol/              # Shared protocol (ProtoBuf)
-├── kafka-client-library/        # Client library for apps
-├── kafka-sidecar-server/        # TCP server (sidecar)
+├── modules/
+│   ├── kafka-protocol/          # Shared protocol (ProtoBuf)
+│   ├── kafka-client-library/    # Client library for apps
+│   └── kafka-sidecar-server/    # TCP server (sidecar)
 ├── docs/                        # Documentation
-│   ├── CLAUDE.md                # Implementation guide
+│   ├── ARCHITECTURE.md          # Implementation guide
 │   ├── DEPLOYMENT.md            # Kubernetes deployment guide
 │   └── FILES.md                 # File structure
 ├── deployment/                  # Deployment & infrastructure
@@ -492,8 +478,7 @@ kafka-tcp-sidecar/
 │   ├── kubernetes/              # K8s manifests
 │   └── scripts/                 # Build/deploy scripts
 ├── examples/
-│   ├── kotlin-spring-boot/      # Spring Boot example
-│   └── kotlin-standalone/       # Standalone example
+│   └── kotlin-standalone/       # Standalone Kotlin example
 ├── Makefile
 └── README.md
 ```
@@ -523,12 +508,14 @@ This sidecar has been extensively optimized for production use:
 ## When to Use This Sidecar
 
 **Ideal for:**
-- Kotlin/Java/Spring Boot applications
+- Kotlin applications with coroutines
 - Teams wanting high performance with type safety (500µs-1ms latency)
 - Applications requiring compile-time safety and IDE support
 - Cross-pod communication in Kubernetes
 - High-throughput scenarios with request pipelining or client-side batching
 - Production deployments requiring graceful shutdown and reliable offset management
+
+**Note:** This is a pure Kotlin/coroutines project. If you need Spring Boot integration, you can manually configure the client bean (see examples)
 
 ## License
 

@@ -28,37 +28,6 @@ A **pure Kotlin application** demonstrating direct usage of the `KafkaSidecarCli
 
 **See**: [Kotlin Standalone Example README](kotlin-standalone/README.md)
 
-### 2. Complete Spring Boot Example
-
-**Location**: `complete-spring-boot-example/`
-
-A production-ready Spring Boot application that demonstrates:
-
-- REST API endpoints for producing and consuming messages
-- Proper error handling and logging
-- Configuration management with Spring Boot
-- Health checks and monitoring
-- Message serialization with Jackson
-- Partition keys for ordering guarantees
-- Custom headers for metadata tracking
-- Offset management best practices
-
-**Quick Start:**
-
-```bash
-# Build and run
-./gradlew :examples:spring-boot-example:bootRun
-
-# Test the API
-curl -X POST http://localhost:8080/api/orders \
-  -H "Content-Type: application/json" \
-  -d '{"id":"order-001","customerId":"customer-123","amount":99.99,"items":[]}'
-
-curl http://localhost:8080/api/orders?limit=10
-```
-
-**See**: [Complete Spring Boot Example README](complete-spring-boot-example/README.md)
-
 ## Prerequisites
 
 All examples require:
@@ -158,10 +127,10 @@ All examples demonstrate these common patterns:
 
 ## Next Steps
 
-1. Review the [Complete Spring Boot Example](complete-spring-boot-example/README.md)
+1. Review the [Kotlin Standalone Example](kotlin-standalone/README.md) for a complete working example
 2. Read the [Main README](../README.md) for architecture overview
-3. Check [CLAUDE.md](../CLAUDE.md) for protocol specification
-4. Explore the [client library source](../kafka-client-library/) for advanced usage
+3. Check [ARCHITECTURE.md](ARCHITECTURE.md) for protocol specification and implementation details
+4. Explore the [client library source](../modules/kafka-client-library/) for advanced usage
 
 ## Need Help?
 

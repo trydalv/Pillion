@@ -11,12 +11,12 @@ K8s Job (test client) → K8s Service → K8s Pod (sidecar) → Kafka
 ```
 
 **Benefits:**
-- ✅ True production scenario
-- ✅ Tests Kubernetes Service DNS resolution
-- ✅ Tests pod-to-pod networking
-- ✅ No port-forward needed
-- ✅ Perfect for CI/CD pipelines
-- ✅ Separate infrastructure and application concerns
+- True production scenario
+- Tests Kubernetes Service DNS resolution
+- Tests pod-to-pod networking
+- No port-forward needed
+- Perfect for CI/CD pipelines
+- Separate infrastructure and application concerns
 
 ---
 

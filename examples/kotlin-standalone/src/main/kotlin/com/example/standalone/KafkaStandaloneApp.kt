@@ -98,8 +98,8 @@ suspend fun produceMessages(client: KafkaSidecarClient) {
 
     val result = client.produce(topic, messages)
 
-    logger.info { "✓ Success: ${result.success} messages" }
-    logger.info { "✗ Failed: ${result.failed} messages" }
+    logger.info { "Success: ${result.success} messages" }
+    logger.info { "Failed: ${result.failed} messages" }
 
     if (result.errors.isNotEmpty()) {
         logger.error { "Errors: ${result.errors}" }

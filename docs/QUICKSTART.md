@@ -5,10 +5,10 @@ This guide will get you from zero to sending your first Kafka message through th
 ## Prerequisites
 
 Before you start, make sure you have:
-- Java 17+ installed (`java -version`)
+- Java 21+ installed (`java -version`)
 - kubectl configured to access your Kubernetes cluster
 - **Access to a Kafka broker in your Kubernetes cluster**
-- Basic Kotlin/Spring Boot knowledge
+- Basic Kotlin knowledge (coroutines helpful but not required)
 - A code editor (IntelliJ IDEA recommended)
 
 ## What You'll Build
@@ -103,42 +103,41 @@ curl http://localhost:9090/health
 The example client will connect to the sidecar running in Kubernetes:
 
 ```bash
-# Run the Spring Boot example (connects via port-forward)
-./gradlew :examples:spring-boot-example:bootRun
-
-# Or run the standalone Kotlin example
+# Run the standalone Kotlin example (connects via port-forward)
 ./gradlew :examples:kotlin-standalone:run
 ```
 
-Wait for the app to start (you'll see "Started Application in X seconds").
+Wait for the app to start. You should see output like:
 
-## Step 6: Send Your First Message
-
-Open a new terminal and send a message:
-
-```bash
-# Send a message through the sidecar
-curl -X POST http://localhost:8080/orders \
-  -H "Content-Type: application/json" \
-  -d '{"orderId":"order-001","amount":99.99,"customer":"Alice"}'
+```
+Connecting to Kafka Sidecar at localhost:7000
+Health check: Status=UP, Uptime=123456ms
+Producing message to orders topic...
+Message sent successfully: success=1, failed=0
+Starting consumer flow...
 ```
 
-You should see:
-```json
-{
-  "success": 1,
-  "failed": 0,
-  "message": "Message sent successfully"
-}
+## Step 6: Watch Messages Flow
+
+The Kotlin standalone example will:
+
+1. **Send a test message** to the `orders` topic via the sidecar
+2. **Start consuming** from the same topic
+3. **Display received messages** in the console
+4. **Commit offsets** after processing
+
+You should see output like:
+
 ```
+Received message:
+  Topic: orders
+  Partition: 0
+  Offset: 42
+  Key: customer-001
+  Value: {"orderId":"order-001","amount":99.99}
+  Headers: {source=kotlin-example}
 
-## Step 7: Verify the Message
-
-Check the application logs to see your message was consumed:
-
-```bash
-# In the terminal running the Spring Boot app, you should see:
-# Received message: {"orderId":"order-001","amount":99.99,"customer":"Alice"}
+Committed offsets for group: kotlin-example-group
 ```
 
 **Congratulations!** You just sent and received your first Kafka message through the sidecar!
@@ -147,16 +146,16 @@ Check the application logs to see your message was consumed:
 
 Let's break down what happened:
 
-1. **You sent HTTP POST** → Your local Spring Boot app (port 8080)
-2. **App used sidecar client** → Connected via port-forward to sidecar in K8s (TCP port 7000)
-3. **Sidecar sent to Kafka** → Binary protocol (ProtoBuf) to your Kafka broker in K8s
+1. **Kotlin client connected** → To sidecar via port-forward (TCP port 7000)
+2. **Client produced message** → Binary protocol (ProtoBuf) to sidecar
+3. **Sidecar sent to Kafka** → Your Kafka broker in Kubernetes
 4. **Kafka stored message** → In the `orders` topic
-5. **Sidecar consumed message** → Same sidecar polling Kafka
-6. **App received message** → Via the consumeFlow() API
+5. **Sidecar consumed message** → Polling Kafka with consumer group
+6. **Client received message** → Via the consumeFlow() API with coroutines
 
 ```
-You (curl) → [Spring Boot App] → [Port Forward] → [Kafka Sidecar Pod] → [Kafka Broker]
-              (localhost:8080)    (localhost:7000)   (K8s Service)        (K8s)
+[Kotlin Client] → [Port Forward] → [Kafka Sidecar Pod] → [Kafka Broker]
+  (localhost)       (localhost:7000)   (K8s Service)        (K8s)
                    ↓                    ↓                    ↓
                 HTTP REST           TCP Binary          Kafka Protocol
 ```
@@ -196,14 +195,13 @@ Both containers run in the same pod and communicate via `localhost`.
 
 ### Explore the Code
 
-Open `examples/spring-boot-example/src/main/kotlin/` and check out:
+Open `examples/kotlin-standalone/src/main/kotlin/` and check out:
 
 **1. Configuration** - How the client connects:
 ```kotlin
-@Bean
-fun kafkaSidecarClient(): KafkaSidecarClient {
-    return KafkaSidecarClient(
-        host = "localhost",  # Sidecar in same pod
+fun main() = runBlocking {
+    val client = KafkaSidecarClient(
+        host = "localhost",  // Sidecar via port-forward
         port = 7000
     )
 }
@@ -211,27 +209,26 @@ fun kafkaSidecarClient(): KafkaSidecarClient {
 
 **2. Producing Messages**:
 ```kotlin
-suspend fun sendOrder(order: Order) {
-    client.produce("orders", listOf(
+suspend fun produceMessages(client: KafkaSidecarClient) {
+    val result = client.produce("orders", listOf(
         ProducerMessage(
-            key = order.orderId,
-            value = objectMapper.writeValueAsString(order)
+            key = "customer-001",
+            value = """{"orderId":"order-001","amount":99.99}""",
+            headers = mapOf("source" to "kotlin-example")
         )
     ))
+    println("Sent: success=${result.success}, failed=${result.failed}")
 }
 ```
 
 **3. Consuming Messages**:
 ```kotlin
-@PostConstruct
-fun startConsuming() {
-    lifecycleScope.launch {
-        client.consumeFlow(listOf("orders"), "order-consumer-group")
-            .collect { message ->
-                logger.info { "Received: ${message.value}" }
-                client.commit("order-consumer-group", listOf("orders"))
-            }
-    }
+suspend fun consumeMessages(client: KafkaSidecarClient) {
+    client.consumeFlow(listOf("orders"), "kotlin-example-group")
+        .collect { message ->
+            println("Received: ${message.value}")
+            client.commit("kotlin-example-group", listOf("orders"))
+        }
 }
 ```
 
@@ -341,7 +338,7 @@ When you're done experimenting:
 ```bash
 # Stop port-forward (Ctrl+C in its terminal)
 
-# Stop the Spring Boot app (Ctrl+C in its terminal)
+# Stop the Kotlin example (Ctrl+C in its terminal)
 
 # Delete Kubernetes resources (optional)
 make k8s-clean
@@ -371,13 +368,13 @@ kafka:
 
 ### Client Configuration
 
-In your application (`application.yml`):
+In your Kotlin application:
 
-```yaml
-kafka:
-  sidecar:
-    host: localhost  # Same pod in Kubernetes
-    port: 7000       # Sidecar TCP port
+```kotlin
+val client = KafkaSidecarClient(
+    host = "localhost",  // Same pod in Kubernetes
+    port = 7000          // Sidecar TCP port
+)
 ```
 
 ## Next: Deep Dive
@@ -388,7 +385,7 @@ Ready for more? Check out:
 - **[TOPICS.md](TOPICS.md)** - How to work with Kafka topics
 - **[TROUBLESHOOTING.md](TROUBLESHOOTING.md)** - Common errors and fixes
 - **[MONITORING.md](MONITORING.md)** - Production monitoring guide
-- **[Complete Spring Boot Example](../examples/spring-boot-example/)** - Full application code
+- **[Kotlin Standalone Example](../examples/kotlin-standalone/)** - Full working code
 
 ## Questions?
 

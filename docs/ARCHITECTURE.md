@@ -4,7 +4,7 @@ This document provides implementation details for the Kotlin-based Kafka sidecar
 
 ## Overview
 
-**Purpose**: High-performance Kafka sidecar for Kubernetes using **custom binary protocol over TCP sockets**, built specifically for Kotlin/Java/Spring Boot applications.
+**Purpose**: High-performance Kafka sidecar for Kubernetes using **custom binary protocol over TCP sockets**, built specifically for Kotlin/Java applications with coroutines.
 
 **Key Differentiators**:
 - **Native TCP Protocol**: Custom binary protocol
@@ -27,7 +27,7 @@ This document provides implementation details for the Kotlin-based Kafka sidecar
 - Per-groupId consumer management
 - Graceful shutdown with configurable grace period
 - HTTP metrics server on port 9090
-- Library updates: Kotlin 2.1.0, Ktor 3.0.1, Spring Boot 3.4.1, Kafka clients 3.9.0, and other dependencies
+- Library updates: Kotlin 2.1.0, Ktor 3.0.1, Kafka clients 3.9.0, and other dependencies
 
 ## Documentation Standards
 
@@ -70,7 +70,7 @@ All contributors must follow this guideline when creating or updating documentat
 **When to Use This Sidecar**:
 - Application needs to produce/consume Kafka messages
 - Running in Kubernetes with sidecar pattern
-- Using Kotlin/Java/Spring Boot stack
+- Using Kotlin/Java with coroutines
 - Need high performance with type safety
 
 **When NOT to Use This Sidecar**:
@@ -142,7 +142,7 @@ kafka-tcp-sidecar/
 │
 ├── examples/                               # Client usage examples
 │   ├── kotlin-standalone/                  # Simple Kotlin example
-│   ├── complete-spring-boot-example/       # Full Spring Boot example
+│   └── kotlin-standalone/                  # Pure Kotlin standalone example
 │   └── README.md                           # Examples documentation
 │
 ├── README.md                               # Main readme
@@ -661,12 +661,12 @@ kafka:
 
 **Key Differences from REST version**:
 - `tcp-port` instead of `socket-path`
-- No Spring Boot web server (using Ktor for TCP)
+- No web server for TCP (Ktor handles raw TCP sockets)
 - Metrics still on separate HTTP port 9090
 
 ### Client Configuration
 
-**Kotlin (Spring Boot)**:
+**Kotlin**:
 ```kotlin
 @Configuration
 class KafkaClientConfiguration {
@@ -993,7 +993,7 @@ For comparison, Unix socket version achieves ~10-50µs because it eliminates TCP
 The sidecar runs a separate HTTP server on port 9090 for metrics and health checks using Ktor embedded server.
 
 **Endpoints**:
-- `/actuator/prometheus` - Prometheus metrics (Spring Boot Actuator compatible path)
+- `/actuator/prometheus` - Prometheus metrics (Actuator-compatible path for familiarity)
 - `/metrics` - Alternative metrics endpoint
 - `/health` - Health check with uptime (`{"status":"UP","uptime":123456}`)
 - `/ready` - Readiness probe (`{"status":"READY"}`)
@@ -1032,7 +1032,7 @@ class MetricsServer(port: Int, meterRegistry: PrometheusMeterRegistry) {
 **Why HTTP for metrics?**
 - Prometheus requires HTTP endpoint for scraping
 - Separate port (9090) avoids mixing with custom TCP protocol port (7000)
-- Standard format compatible with Spring Boot Actuator
+- Standard Prometheus format, Actuator-compatible paths
 - Health endpoints for Kubernetes probes
 
 **Key metrics**:
@@ -1155,7 +1155,7 @@ kubectl exec -it pod/my-app-xxx -c app -- telnet localhost 7000
 ### Library Updates
 13. **Kotlin 2.1.0** - Updated from 1.9.22, improved type inference and performance
 14. **Ktor 3.0.1** - Major version upgrade from 2.3.7, breaking API changes handled (EmbeddedServer type, IOException import)
-15. **Spring Boot 3.4.1** - Updated from 3.2.1 in examples
+15. **Library dependencies** - Updated all major dependencies to latest stable versions
 16. **Kafka Clients 3.9.0** - Updated from 3.6.1, latest stable release
 17. **Coroutines 1.9.0** - Updated from 1.7.3 across all modules
 18. **Serialization 1.7.3** - Updated from 1.6.2
@@ -1211,7 +1211,7 @@ kubectl exec -it pod/my-app-xxx -c app -- telnet localhost 7000
 - Connection pooling (semaphore-based)
 - Protocol versioning (future-proof)
 
-**Target**: Kotlin/Java/Spring Boot applications only
+**Target**: Kotlin/Java applications with coroutines
 
 **Deployment Commands**:
 ```bash

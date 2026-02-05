@@ -31,16 +31,16 @@ This is a **pure Kotlin application** that demonstrates direct usage of the `Kaf
 
 ## What This Example Demonstrates
 
-- ✅ **Direct TCP client usage** - No REST, no HTTP, pure binary protocol
-- ✅ **KafkaSidecarClient API** - Type-safe Kotlin client library
-- ✅ **Health checks** - Verify sidecar connectivity
-- ✅ **Producing messages** - Send messages to Kafka topics
-- ✅ **Batch consumption** - Poll for messages in batches
-- ✅ **Streaming consumption** - Use Kotlin Flow for continuous processing
-- ✅ **Offset management** - Commit offsets after processing
-- ✅ **Partition keys** - Control message routing with keys
-- ✅ **Message headers** - Add metadata to messages
-- ✅ **Error handling** - Proper exception handling
+- [INCLUDED] **Direct TCP client usage** - No REST, no HTTP, pure binary protocol
+- [INCLUDED] **KafkaSidecarClient API** - Type-safe Kotlin client library
+- [INCLUDED] **Health checks** - Verify sidecar connectivity
+- [INCLUDED] **Producing messages** - Send messages to Kafka topics
+- [INCLUDED] **Batch consumption** - Poll for messages in batches
+- [INCLUDED] **Streaming consumption** - Use Kotlin Flow for continuous processing
+- [INCLUDED] **Offset management** - Commit offsets after processing
+- [INCLUDED] **Partition keys** - Control message routing with keys
+- [INCLUDED] **Message headers** - Add metadata to messages
+- [INCLUDED] **Error handling** - Proper exception handling
 
 ## Prerequisites
 
@@ -173,8 +173,8 @@ client.consumeFlow(listOf("orders"), "streaming-group")
 
 [main] INFO  - === Producing Messages ===
 [main] INFO  - Producing 3 messages to topic: orders
-[main] INFO  - ✓ Success: 3 messages
-[main] INFO  - ✗ Failed: 0 messages
+[main] INFO  - [SUCCESS] Success: 3 messages
+[main] INFO  - [FAILED] Failed: 0 messages
 
 [main] INFO  - === Consuming Messages ===
 [main] INFO  - Consuming from topics: [orders]
