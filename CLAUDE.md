@@ -25,10 +25,8 @@ A high-performance Kafka sidecar for Kubernetes using a custom binary TCP protoc
 - `modules/kafka-protocol/` - Shared ProtoBuf protocol definitions (MessageType, Messages, Framing, Serialization)
 - `modules/kafka-client-library/` - Type-safe Kotlin/Java client library (KafkaSidecarClient, ConnectionPool, TcpConnection)
 - `modules/kafka-sidecar-server/` - TCP server implementation (TcpServer, ClientHandler, RequestRouter, handlers)
-- `examples/kotlin-standalone/` - Standalone Kotlin example with coroutines
 - `deployment/` - Dockerfiles and Kubernetes manifests
-- `scripts/` - Deployment and testing scripts
-- `docs/` - Comprehensive documentation
+- `docs/` - Documentation
 
 **Key Architectural Patterns**:
 - **Sidecar Pattern**: Runs alongside application in same Kubernetes pod
@@ -79,26 +77,14 @@ A high-performance Kafka sidecar for Kubernetes using a custom binary TCP protoc
 
 **Test Organization**:
 - Unit tests: src/test/kotlin in each module
-- Integration tests: Kubernetes Jobs (test-job.yaml, test-job-2.yaml)
-- E2E tests: scripts/test-e2e.sh
 
 **Testing Tools**:
 - JUnit 5 (Jupiter) for test framework
 - MockK for mocking (Kotlin-friendly)
 - kotlinx-coroutines-test for testing suspending functions
-- Kubernetes Jobs for in-cluster testing
 
 **Running Tests**:
 - Unit tests: `./gradlew test`
-- All tests: `make test`
-- E2E test (single client): `./scripts/test-e2e.sh`
-- E2E test (multi-client): `DEPLOY_BOTH=true ./scripts/test-e2e.sh`
-
-**Multi-Client Testing**:
-- Use different topics (orders-1, orders-2) to prevent consumer group conflicts
-- Use different consumer groups per test client
-- Test concurrent connections to validate thread safety and isolation
-- See docs/ARCHITECTURE.md section "Multi-Client Architecture & Testing" for details
 
 ## Common Mistakes to Avoid
 
@@ -134,20 +120,10 @@ A high-performance Kafka sidecar for Kubernetes using a custom binary TCP protoc
 ## Build & Deploy
 
 **Build Commands**:
-- Build all: `./gradlew build` or `make build`
-- Test all: `./gradlew test` or `make test`
-- Clean: `./gradlew clean` or `make clean`
-- Build module: `./gradlew :kafka-sidecar-server:build`
-- Run standalone example: `./gradlew :examples:kotlin-standalone:run` or `make run-standalone`
-
-**Kubernetes Commands**:
-- Deploy sidecar: `./scripts/deploy-sidecar.sh` or `make k8s-deploy`
-- Deploy test client: `./scripts/deploy-test-client.sh`
-- Deploy both test clients: `DEPLOY_BOTH=true ./scripts/deploy-test-client.sh`
-- View logs: `make k8s-logs`
-- Clean up: `make k8s-clean`
-- Check health: `make health` (requires port-forward to pod)
-- View metrics: `make metrics` (requires port-forward to pod)
+- Build all: `./gradlew build`
+- Test all: `./gradlew test`
+- Clean: `./gradlew clean`
+- Build module: `./gradlew :modules:kafka-sidecar-server:build`
 
 **Gradle**:
 - Version: 8.10
@@ -225,23 +201,12 @@ A high-performance Kafka sidecar for Kubernetes using a custom binary TCP protoc
 
 **Deployment** (`deployment/`):
 - docker/Dockerfile: Multi-stage build for sidecar server
-- docker/Dockerfile.test-client: Test client Docker image
 - kubernetes/base/: Production manifests (ConfigMap, Deployment, Service)
-- kubernetes/test/: Test manifests (test-job.yaml, test-job-2.yaml)
-
-**Scripts** (`scripts/`):
-- deploy-sidecar.sh: Deploy sidecar to Kubernetes
-- deploy-test-client.sh: Deploy test client to Kubernetes
-- test-e2e.sh: End-to-end testing script
 
 **Documentation** (`docs/`):
-- ARCHITECTURE.md: Full implementation guide (formerly CLAUDE.md)
-- QUICKSTART.md: Kubernetes deployment tutorial
-- TOPICS.md: Topic management workflow
-- TROUBLESHOOTING.md: Common errors and fixes
-- MONITORING.md: Production monitoring guide
+- ARCHITECTURE.md: Full implementation guide
 - DEPLOYMENT.md: Kubernetes deployment guide
-- EXAMPLES.md: Example applications guide
+- FILES.md: Project file structure
 
 ## Dependencies
 
@@ -262,10 +227,10 @@ A high-performance Kafka sidecar for Kubernetes using a custom binary TCP protoc
 - opentelemetry-api (1.44.1): Distributed tracing support
 
 **Test Dependencies**:
-- kotlin-test (2.1.0): Kotlin test assertions
-- junit-jupiter (5.11.4): JUnit 5 test framework
-- mockk (1.13.14): Mocking library for Kotlin
-- kotlinx-coroutines-test (1.9.0): Test utilities for coroutines
+- kotlin-test: Kotlin test assertions
+- junit-jupiter: JUnit 5 test framework
+- mockk: Mocking library for Kotlin
+- kotlinx-coroutines-test: Test utilities for coroutines
 
 **Version Constraints**:
 - Micrometer: Stay on 1.12.x (1.13+ has Kotlin 2.x compatibility issues)

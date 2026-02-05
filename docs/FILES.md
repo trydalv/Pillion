@@ -16,11 +16,11 @@ This document provides a comprehensive inventory of all files and directories in
 | File | Type | Description |
 |------|------|-------------|
 | **build.gradle.kts** | [IMPORTED] | Root Gradle build configuration. Defines Kotlin version (2.1.0), JVM target (21), and applies common settings to all subprojects. Updated January 2025. |
-| **settings.gradle.kts** | [IMPORTED] | Gradle settings file. Defines project name and includes all modules (kafka-protocol, kafka-client-library, kafka-sidecar-server, examples). |
+| **settings.gradle.kts** | [IMPORTED] | Gradle settings file. Defines project name and includes all modules (kafka-protocol, kafka-client-library, kafka-sidecar-server). |
 | **gradlew** | [IMPORTED] | Gradle wrapper script for Unix/Linux/macOS. Ensures consistent Gradle version across environments. |
 | **gradlew.bat** | [IMPORTED] | Gradle wrapper script for Windows. |
 | **Makefile** | [IMPORTED] | Build automation shortcuts. Provides convenient targets for common tasks (build, run, docker). |
-| **README.md** | [CUSTOM] | Main project documentation. Overview, quick start, features, and usage examples. |
+| **README.md** | [CUSTOM] | Main project documentation. Overview, quick start, and features. |
 
 ### Documentation Directory (docs/)
 
@@ -41,11 +41,6 @@ This document provides a comprehensive inventory of all files and directories in
 | **deployment/kubernetes/base/configmap.yaml** | [CUSTOM] | Kafka configuration for production deployment. Includes producer/consumer settings, bootstrap servers, and rack awareness. |
 | **deployment/kubernetes/base/deployment.yaml** | [CUSTOM] | Production sidecar deployment manifest. Defines container specs, resource limits, health probes, and volume mounts. |
 | **deployment/kubernetes/base/service.yaml** | [CUSTOM] | Kubernetes service for sidecar. Exposes ports 7000 (TCP protocol) and 9092 (metrics). |
-| **test/integration/** | [DIR] | Test deployment manifests. |
-| **test/integration/test-deployment.yaml** | [CUSTOM] | All-in-one test deployment. Includes ConfigMap, Deployment with sidecar + test-client containers, and Service. Used for integration testing. |
-| **scripts/** | [DIR] | Deployment automation scripts. |
-| **scripts/build-and-deploy.sh** | [CUSTOM] | Automated build and deploy script. Builds Docker image, loads into local K8s cluster (minikube/kind/rancher), creates namespace, deploys manifests, and waits for readiness. |
-| **scripts/test.sh** | [CUSTOM] | Test script for running integration tests. |
 
 ### Gradle Wrapper Directory
 
@@ -229,50 +224,14 @@ This document provides a comprehensive inventory of all files and directories in
 
 ---
 
-## Module 4: examples
-
-**Purpose**: Example applications demonstrating how to use the kafka-sidecar-client-library.
-
-**Location**: `examples/`
-
-### Examples Overview
-
-| File | Type | Description |
-|------|------|-------------|
-| **README.md** | [CUSTOM] | Examples documentation. Describes the example app and how to run it. |
-
-### Example: kotlin-standalone
-
-**Purpose**: Pure Kotlin application demonstrating coroutine-based sidecar usage.
-
-**Location**: `examples/kotlin-standalone/`
-
-| Path | Type | Lines | Description |
-|------|------|-------|-------------|
-| **build.gradle.kts** | [IMPORTED] | Standalone application build config. Dependencies: kafka-client-library (project), coroutines, logging (logback). Application plugin for runnable JAR. |
-| **README.md** | [CUSTOM] | - | Standalone example documentation. |
-| **src/main/kotlin/com/example/standalone/** | [DIR] | - | Standalone app package. |
-| **KafkaStandaloneApp.kt** | [CUSTOM] | ~150 | Simple Kotlin main() function demonstrating sidecar usage. Shows produce, consume, commit, admin operations (listTopics, describeTopic). Uses runBlocking for demo purposes. Demonstrates minimal setup without framework. |
-| **src/main/resources/logback.xml** | [IMPORTED] | Logback logging configuration. Console appender with pattern layout. Standard logging setup for standalone apps. |
-
-**Key Patterns Demonstrated**:
-- Direct client instantiation without DI framework
-- runBlocking for synchronous demo flow
-- Admin operations for topic discovery
-- Simple, framework-free usage
-
----
-
 ## Build Output Directories
 
 | Path | Type | Description |
 |------|------|-------------|
 | **build/** | [DIR] | Root build output directory (excluded from Git). |
-| **kafka-protocol/build/** | [DIR] | Protocol module build artifacts. Contains compiled classes, JARs. |
-| **kafka-client-library/build/** | [DIR] | Client library build artifacts. Contains compiled classes, JARs. |
-| **kafka-sidecar-server/build/** | [DIR] | Server build artifacts. Contains compiled classes, distribution ZIPs/TARs, startup scripts. |
-| **examples/build/** | [DIR] | Examples build output. |
-| **examples/kotlin-standalone/build/** | [DIR] | Standalone example build output. Contains distribution. |
+| **modules/kafka-protocol/build/** | [DIR] | Protocol module build artifacts. Contains compiled classes, JARs. |
+| **modules/kafka-client-library/build/** | [DIR] | Client library build artifacts. Contains compiled classes, JARs. |
+| **modules/kafka-sidecar-server/build/** | [DIR] | Server build artifacts. Contains compiled classes, distribution ZIPs/TARs, startup scripts. |
 
 ---
 
@@ -283,9 +242,9 @@ This document provides a comprehensive inventory of all files and directories in
 | Category | Count | Description |
 |----------|-------|-------------|
 | **Kotlin Source Files** | 28 | Custom business logic and framework code |
-| **Build Files** | 7 | Gradle build configuration |
+| **Build Files** | 4 | Gradle build configuration |
 | **Configuration Files** | 4 | YAML config, Dockerfile, Makefile |
-| **Documentation** | 5 | README, CLAUDE.md, FILES.md, example docs |
+| **Documentation** | 4 | README, CLAUDE.md, ARCHITECTURE.md, FILES.md |
 | **Kubernetes Manifests** | 3 | Deployment, Service, ConfigMap |
 | **Total Custom Files** | ~35 | Created specifically for this project |
 | **Total Imported Files** | ~10 | Standard tooling (Gradle wrapper, Docker) |
@@ -297,8 +256,7 @@ This document provides a comprehensive inventory of all files and directories in
 | **kafka-protocol** | ~500 | Protocol definitions, framing, serialization |
 | **kafka-client-library** | ~750 | Client API, connection management, batching |
 | **kafka-sidecar-server** | ~1,500 | Server, handlers, Kafka wrappers, metrics |
-| **examples** | ~350 | Demo applications |
-| **Total** | ~3,100 | Approximate total Kotlin LOC |
+| **Total** | ~2,750 | Approximate total Kotlin LOC |
 
 ---
 
@@ -319,7 +277,7 @@ This document provides a comprehensive inventory of all files and directories in
 - **Separation of concerns**: TCP layer, business handlers, Kafka abstractions isolated
 - **Minimal dependencies**: Only essential libraries (Ktor, Kafka clients, Prometheus)
 - **Production-ready**: Metrics, health checks, graceful shutdown, connection pooling
-- **Developer-friendly**: Pure Kotlin examples with coroutines
+- **Developer-friendly**: Pure Kotlin with coroutines
 
 ---
 

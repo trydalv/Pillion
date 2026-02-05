@@ -16,31 +16,12 @@ This is a **Kafka sidecar** - a helper service that runs alongside your applicat
 - Creating/deleting topics (use infrastructure tools)
 - Kafka cluster administration
 
-## Quick Start - Kubernetes Deployment
-
-**Want to jump right in?** → See **[QUICKSTART.md](docs/QUICKSTART.md)** for a complete tutorial.
+## Quick Start
 
 **Prerequisites:**
-- Access to a Kubernetes cluster with Kafka broker
-- kubectl configured to access your cluster
-
-```bash
-# 1. Deploy the sidecar to Kubernetes
-make k8s-deploy
-
-# 2. View logs
-make k8s-logs
-
-# 3. Test the deployment
-kubectl port-forward svc/kafka-sidecar-test 7000:7000 9090:9090
-
-# 4. Send a test message through the sidecar
-curl -X POST http://localhost:8080/orders \
-  -H "Content-Type: application/json" \
-  -d '{"orderId":"order-001","amount":99.99}'
-
-# You just sent your first Kafka message through the sidecar!
-```
+- Java 21+ installed
+- Access to a Kafka cluster
+- Kotlin knowledge (coroutines helpful)
 
 ## Why Use This Sidecar?
 
@@ -238,15 +219,12 @@ batchingProducer.flush()
 batchingProducer.close()
 ```
 
-## Examples
-
-### Kotlin Standalone Example (Recommended)
-
-**Pure Kotlin application demonstrating direct TCP client usage:**
+## Usage Example
 
 ```kotlin
 import com.kafka.sidecar.client.KafkaSidecarClient
 import com.kafka.sidecar.protocol.ProducerMessage
+import kotlinx.coroutines.runBlocking
 
 fun main() = runBlocking {
     // Create TCP client (port 7000)
@@ -261,23 +239,15 @@ fun main() = runBlocking {
         )
     ))
 
-    // Consume messages
+    println("Sent: success=${result.success}, failed=${result.failed}")
+
+    // Consume messages with Flow
     client.consumeFlow(listOf("orders"), "my-group")
         .collect { message ->
             println("Received: ${message.value}")
             client.commit("my-group", listOf("orders"))
         }
 }
-```
-
-**Quick Start:**
-
-```bash
-# Run the standalone example
-./gradlew :examples:kotlin-standalone:run
-```
-
-**See**: [examples/kotlin-standalone/](examples/kotlin-standalone/) for full documentation.
 
 ## Deployment
 
@@ -446,18 +416,8 @@ val client = KafkaSidecarClient(
 
 **Build:**
 ```bash
-make build             # Build all modules
-make test              # Run tests
-```
-
-**Run Examples:**
-```bash
-make run-standalone    # Run Kotlin standalone example
-```
-
-**Clean:**
-```bash
-make clean             # Clean build artifacts
+./gradlew build        # Build all modules
+./gradlew clean        # Clean build artifacts
 ```
 
 ## Project Structure
@@ -475,11 +435,7 @@ kafka-tcp-sidecar/
 ├── deployment/                  # Deployment & infrastructure
 │   ├── docker/
 │   │   └── Dockerfile           # Docker image build
-│   ├── kubernetes/              # K8s manifests
-│   └── scripts/                 # Build/deploy scripts
-├── examples/
-│   └── kotlin-standalone/       # Standalone Kotlin example
-├── Makefile
+│   └── kubernetes/              # K8s manifests
 └── README.md
 ```
 
@@ -515,7 +471,7 @@ This sidecar has been extensively optimized for production use:
 - High-throughput scenarios with request pipelining or client-side batching
 - Production deployments requiring graceful shutdown and reliable offset management
 
-**Note:** This is a pure Kotlin/coroutines project. If you need Spring Boot integration, you can manually configure the client bean (see examples)
+**Note:** This is a pure Kotlin/coroutines project
 
 ## License
 
@@ -523,19 +479,9 @@ See root project LICENSE file.
 
 ## Documentation
 
-### Getting Started (New to Kafka or this sidecar?)
-1. **[QUICKSTART.md](docs/QUICKSTART.md)** - Start here! Get running in 10 minutes
-2. **[examples/](examples/)** - Complete working code examples
-3. **[TOPICS.md](docs/TOPICS.md)** - How to create and manage Kafka topics
-
-### Troubleshooting & Monitoring (Having issues?)
-4. **[TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)** - Common errors and fixes
-5. **[MONITORING.md](docs/MONITORING.md)** - Production monitoring guide
-
-### Advanced (Deep dive)
-6. **[DEPLOYMENT.md](docs/DEPLOYMENT.md)** - Kubernetes deployment guide
-7. **[CLAUDE.md](docs/ARCHITECTURE.md)** - Implementation details and protocol spec
-8. **[FILES.md](docs/FILES.md)** - Project file structure
+- **[ARCHITECTURE.md](docs/ARCHITECTURE.md)** - Implementation details and protocol specification
+- **[DEPLOYMENT.md](docs/DEPLOYMENT.md)** - Kubernetes deployment guide
+- **[FILES.md](docs/FILES.md)** - Project file structure
 
 ## FAQ
 
@@ -545,23 +491,8 @@ See root project LICENSE file.
 ### Can I use this in production?
 **Yes!** Deploy it as a sidecar in Kubernetes. See [DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
-### How do I debug if something goes wrong?
-Check the [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) guide. TL;DR: Check metrics at `http://localhost:9090/metrics` and logs.
-
 ### Can I use this with Java instead of Kotlin?
 **Yes!** The client library works with Java. It has blocking APIs for Java compatibility.
 
 ### How do I create Kafka topics?
-**You don't!** Topics are managed by your platform team. See [TOPICS.md](docs/TOPICS.md) for the workflow.
-
-### What if I need to create topics for local testing?
-Use your Kafka broker's auto-create feature or create topics manually using Kafka tools. See [TOPICS.md](docs/TOPICS.md) for details.
-
-### How do I test my code that uses this?
-Deploy the sidecar in your Kubernetes test environment, or use embedded Kafka for unit tests.
-
-## Support
-
-- **Issues:** Check [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) first
-- **Questions:** See [QUICKSTART.md](docs/QUICKSTART.md) FAQ section
-- **Bugs:** File an issue in the repository
+Topics are managed by your platform team or via infrastructure tools (Terraform, kubectl, etc.).
