@@ -41,7 +41,7 @@ A high-performance Kafka sidecar for Kubernetes using a custom binary TCP protoc
 - Ktor 3.0.1 for TCP server
 - Apache Kafka clients 3.9.0
 - ProtoBuf for serialization
-- Micrometer 1.12.0 for metrics
+- SimpleMetricsRegistry for Prometheus metrics
 
 ## Code Style & Conventions
 
@@ -114,7 +114,6 @@ A high-performance Kafka sidecar for Kubernetes using a custom binary TCP protoc
 - ALWAYS verify package declaration matches file location
 
 **Library Updates**:
-- Micrometer 1.13+ has Kotlin 2.x compatibility issues with prometheus registry (stay on 1.12.x)
 - Ktor 3.x has breaking API changes (EmbeddedServer type, IOException import from io.ktor.utils.io.errors)
 
 ## Build & Deploy
@@ -214,17 +213,15 @@ A high-performance Kafka sidecar for Kubernetes using a custom binary TCP protoc
 - kotlin-stdlib (2.1.0): Kotlin language features
 - kotlinx-coroutines-core (1.9.0): Async/await, Flow, structured concurrency
 - kotlinx-serialization-protobuf (1.7.3): ProtoBuf serialization (fast, compact)
+- kotlinx-serialization-json (1.7.3): JSON configuration loading
 - ktor-network (3.0.1): High-performance TCP server and client (async I/O)
 - kafka-clients (3.9.0): Apache Kafka producer/consumer APIs
-- micrometer-core (1.12.0): Metrics abstraction (Prometheus compatible)
-- kotlin-logging-jvm (7.0.0): Structured logging with Kotlin-friendly API
+- resilience4j (2.2.0): Circuit breaker for fault tolerance
 
 **Supporting Libraries**:
 - snappy-java (1.1.10.7): Snappy compression for Kafka messages
 - lz4-java (1.8.0): LZ4 compression for Kafka messages
-- hoplite-core (2.8.2): Type-safe configuration loading (YAML)
-- logback-classic (1.5.12): SLF4J logging implementation
-- opentelemetry-api (1.44.1): Distributed tracing support
+- java.util.logging (JUL): Native JVM logging backend
 
 **Test Dependencies**:
 - kotlin-test: Kotlin test assertions
@@ -233,7 +230,6 @@ A high-performance Kafka sidecar for Kubernetes using a custom binary TCP protoc
 - kotlinx-coroutines-test: Test utilities for coroutines
 
 **Version Constraints**:
-- Micrometer: Stay on 1.12.x (1.13+ has Kotlin 2.x compatibility issues)
 - Java: 21 (required for JVM target)
 
 ## Team Conventions

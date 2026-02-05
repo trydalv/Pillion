@@ -466,7 +466,7 @@ class ConsumerManager<K, V>(config, deserializers, meterRegistry) {
 
 **Metrics Server** (HTTP on port 9090):
 ```kotlin
-class MetricsServer(port: Int, meterRegistry: MeterRegistry) {
+class MetricsServer(port: Int, metricsRegistry: SimpleMetricsRegistry) {
     fun start() {
         embeddedServer(Netty, port = port) {
             routing {
@@ -629,34 +629,37 @@ var consumed = client.consumeBlocking(
 
 ## Configuration
 
-### Server Configuration (application.yml)
+### Server Configuration (application.json)
 
-```yaml
-server:
-  tcp-port: 7000          # Custom binary TCP protocol
-  metrics-port: 9090      # HTTP metrics endpoint for Prometheus
-
-kafka:
-  bootstrap-servers: cluster1.confluent-operator.svc.cluster.local:9071
-
-  producer:
-    compression-type: LZ4
-    acks: ALL
-    enable-idempotence: true
-    linger-ms: 10
-    batch-size: 16384
-
-  consumer:
-    enable-auto-commit: false
-    isolation-level: READ_COMMITTED
-    auto-offset-reset: EARLIEST
-    session-timeout-ms: 10000
-    max-poll-records: 500
-
-  rack:
-    enabled: true
-    source: ENV
-    env-var: POD_ZONE
+```json
+{
+  "server": {
+    "tcp-port": 7000,
+    "metrics-port": 9090
+  },
+  "kafka": {
+    "bootstrap-servers": "cluster1.confluent-operator.svc.cluster.local:9071",
+    "producer": {
+      "compression-type": "LZ4",
+      "acks": "ALL",
+      "enable-idempotence": true,
+      "linger-ms": 10,
+      "batch-size": 16384
+    },
+    "consumer": {
+      "enable-auto-commit": false,
+      "isolation-level": "READ_COMMITTED",
+      "auto-offset-reset": "EARLIEST",
+      "session-timeout-ms": 10000,
+      "max-poll-records": 500
+    },
+    "rack": {
+      "enabled": true,
+      "source": "ENV",
+      "env-var": "POD_ZONE"
+    }
+  }
+}
 ```
 
 **Key Differences from REST version**:
@@ -680,12 +683,16 @@ class KafkaClientConfiguration {
 }
 ```
 
-**application.yml** (app):
-```yaml
-kafka:
-  sidecar:
-    host: localhost  # Same pod: localhost, Cross-pod: service DNS
-    port: 7000  # Custom binary TCP protocol
+**application.json** (app):
+```json
+{
+  "kafka": {
+    "sidecar": {
+      "host": "localhost",
+      "port": 7000
+    }
+  }
+}
 ```
 
 ## Deployment
@@ -1032,7 +1039,7 @@ class MetricsServer(port: Int, meterRegistry: PrometheusMeterRegistry) {
 **Why HTTP for metrics?**
 - Prometheus requires HTTP endpoint for scraping
 - Separate port (9090) avoids mixing with custom TCP protocol port (7000)
-- Standard Prometheus format, Actuator-compatible paths
+- Native Prometheus text format via SimpleMetricsRegistry
 - Health endpoints for Kubernetes probes
 
 **Key metrics**:
@@ -1159,9 +1166,8 @@ kubectl exec -it pod/my-app-xxx -c app -- telnet localhost 7000
 16. **Kafka Clients 3.9.0** - Updated from 3.6.1, latest stable release
 17. **Coroutines 1.9.0** - Updated from 1.7.3 across all modules
 18. **Serialization 1.7.3** - Updated from 1.6.2
-19. **kotlin-logging 7.0.0** - Updated from 5.1.0
-20. **Micrometer 1.12.0** - Kept at this version due to Kotlin 2.x compatibility issues with prometheus registry in 1.13+
-21. **Other Libraries** - Hoplite (2.8.2), Logback (1.5.12), OpenTelemetry (1.44.1), snappy-java (1.1.10.7), JUnit (5.11.4), MockK (1.13.14)
+19. **Resilience4j 2.2.0** - Added for circuit breaker pattern
+20. **Other Libraries** - snappy-java (1.1.10.7), lz4-java (1.8.0), JUnit (5.11.4), MockK (1.13.14)
 
 ### Performance Impact
 - **Before**: 2-5ms latency, 5-10K msg/s, busy-wait CPU waste
@@ -1176,8 +1182,7 @@ kubectl exec -it pod/my-app-xxx -c app -- telnet localhost 7000
 - **Frame compression**: Optional frame-level compression (gzip, lz4)
 - **Authentication**: mTLS, SASL, token-based auth
 - **Rate limiting**: Per-connection and global rate limits
-- **Circuit breaker**: Automatic failover when Kafka brokers down
-- **Distributed tracing**: OpenTelemetry/Zipkin integration
+- **Distributed tracing**: Custom tracing integration
 
 **Will NOT Be Added** (By Design):
 - **Topic creation/deletion** - Infrastructure's responsibility via CI/CD

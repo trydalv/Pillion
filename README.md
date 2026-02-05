@@ -98,12 +98,16 @@ dependencies {
 
 ### 2. Configure Connection
 
-**application.yml:**
-```yaml
-kafka:
-  sidecar:
-    host: localhost  # Same pod
-    port: 7000  # Custom binary TCP protocol
+**application.json:**
+```json
+{
+  "kafka": {
+    "sidecar": {
+      "host": "localhost",
+      "port": 7000
+    }
+  }
+}
 ```
 
 ### 3. Use Client
@@ -313,16 +317,21 @@ kubectl apply -f deployment/kubernetes/base/
 ### Configuration
 
 **ConfigMap (kafka-sidecar-server/deployments/configmap.yaml):**
-```yaml
-kafka:
-  bootstrap-servers: cluster1.confluent-operator.svc.cluster.local:9071
-  producer:
-    compression-type: LZ4
-    acks: ALL
-    enable-idempotence: true
-  consumer:
-    enable-auto-commit: false
-    isolation-level: READ_COMMITTED
+```json
+{
+  "kafka": {
+    "bootstrap-servers": "cluster1.confluent-operator.svc.cluster.local:9071",
+    "producer": {
+      "compression-type": "LZ4",
+      "acks": "ALL",
+      "enable-idempotence": true
+    },
+    "consumer": {
+      "enable-auto-commit": false,
+      "isolation-level": "READ_COMMITTED"
+    }
+  }
+}
 ```
 
 ## Performance

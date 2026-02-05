@@ -101,7 +101,7 @@ This document provides a comprehensive inventory of all files and directories in
 
 | File | Type | Description |
 |------|------|-------------|
-| **build.gradle.kts** | [IMPORTED] | Module build configuration. Dependencies: kafka-protocol (project), Ktor network client (3.0.1), coroutines (1.9.0), micrometer metrics (1.12.0). Updated January 2025. |
+| **build.gradle.kts** | [IMPORTED] | Module build configuration. Dependencies: kafka-protocol (project), Ktor network client (3.0.1), coroutines (1.9.0). Updated January 2025. |
 
 ### Source Files
 
@@ -132,14 +132,14 @@ This document provides a comprehensive inventory of all files and directories in
 
 | File | Type | Description |
 |------|------|-------------|
-| **build.gradle.kts** | [IMPORTED] | Server build configuration. Dependencies: Ktor server (3.0.1), Kafka clients (3.9.0), Prometheus metrics (Micrometer 1.12.0), configuration (Hoplite 2.8.2), Resilience4j circuit breaker (2.2.0). Note: Micrometer kept at 1.12.0 due to Kotlin 2.x compatibility issues with newer versions. Updated January 2025. |
+| **build.gradle.kts** | [IMPORTED] | Server build configuration. Dependencies: Ktor server (3.0.1), Kafka clients (3.9.0), kotlinx-serialization-json (1.7.3) for JSON configuration loading, Resilience4j circuit breaker (2.2.0), snappy-java and lz4-java for compression. Uses java.util.logging (JUL) for native logging. Updated January 2025. |
 
 ### Application Entry Point
 
 | Path | Type | Lines | Description |
 |------|------|-------|-------------|
 | **src/main/kotlin/com/kafka/sidecar/server/** | [DIR] | - | Server package root. |
-| **KafkaSidecarApplication.kt** | [CUSTOM] | 99 | Main application entry point. Loads configuration (application.yml), creates handlers and admin handlers, wires up request router, starts TCP server (port 7000) and metrics server (port 9090). Registers shutdown hook for graceful cleanup. |
+| **KafkaSidecarApplication.kt** | [CUSTOM] | 99 | Main application entry point. Loads configuration (application.json), creates handlers and admin handlers, wires up request router, starts TCP server (port 7000) and metrics server (port 9090). Registers shutdown hook for graceful cleanup. |
 
 ### Configuration
 
@@ -147,7 +147,7 @@ This document provides a comprehensive inventory of all files and directories in
 |------|------|-------|-------------|
 | **config/** | [DIR] | - | Configuration package. |
 | **config/KafkaConfig.kt** | [CUSTOM] | 144 | Type-safe Kafka configuration using @Serializable data classes. Defines ProducerConfig (acks, idempotence, linger, batch size), ConsumerConfig (auto-commit disabled, isolation level), RackConfig (rack awareness). Includes enums for compression types, ack levels, offset reset policies. |
-| **src/main/resources/application.yml** | [CUSTOM] | ~50 | Server configuration file. Specifies TCP port (7000), metrics port (9090), Kafka bootstrap servers, producer/consumer settings, rack awareness configuration. |
+| **src/main/resources/application.json** | [CUSTOM] | ~50 | Server configuration file (JSON format). Specifies TCP port (7000), metrics port (9090), Kafka bootstrap servers, producer/consumer settings, rack awareness configuration. |
 
 ### TCP Server Layer
 
@@ -198,13 +198,13 @@ This document provides a comprehensive inventory of all files and directories in
 | Path | Type | Lines | Description |
 |------|------|-------|-------------|
 | **metrics/** | [DIR] | - | Metrics server package. |
-| **metrics/MetricsServer.kt** | [CUSTOM] | 95 | HTTP metrics server on port 9090 (separate from TCP protocol port). Exposes Prometheus scrape endpoint (/actuator/prometheus, /metrics), health checks (/health, /ready, /alive). Uses Ktor embedded Netty server. Required for Kubernetes integration (readiness/liveness probes). Actuator-compatible paths for familiarity. |
+| **metrics/MetricsServer.kt** | [CUSTOM] | 95 | HTTP metrics server on port 9090 (separate from TCP protocol port). Exposes Prometheus scrape endpoint (/actuator/prometheus, /metrics) using native SimpleMetricsRegistry, health checks (/health, /ready, /alive). Uses Ktor embedded Netty server. Required for Kubernetes integration (readiness/liveness probes). Prometheus text format exported directly. |
 
 **Key Design Decisions**:
 - Separate HTTP port for metrics (9090) keeps concerns separated
-- Prometheus format is de-facto standard for Kubernetes monitoring
+- Native Prometheus text format via SimpleMetricsRegistry (no external dependencies)
 - Health endpoints enable proper Kubernetes pod lifecycle management
-- Actuator-compatible paths for familiarity
+- Lightweight metrics implementation
 
 ### Unused Directories
 
@@ -220,7 +220,7 @@ This document provides a comprehensive inventory of all files and directories in
 | **deployments/** | [DIR] | Kubernetes manifests. |
 | **deployments/deployment-sidecar.yaml** | [CUSTOM] | Kubernetes Deployment manifest. Defines sidecar pattern with app container + kafka-sidecar container. Includes TCP port (7000), metrics port (9090), environment variables, readiness/liveness probes. No volume mounts needed (TCP, not Unix socket). |
 | **deployments/service.yaml** | [CUSTOM] | Kubernetes Service manifest. Exposes TCP port (7000) and metrics port (9090). Enables cross-pod access via service DNS. ClusterIP type for internal cluster communication. |
-| **deployments/configmap.yaml** | [CUSTOM] | Kubernetes ConfigMap for application.yml. Allows externalized configuration without rebuilding image. Contains Kafka bootstrap servers, producer/consumer configs, rack awareness settings. |
+| **deployments/configmap.yaml** | [CUSTOM] | Kubernetes ConfigMap for application.json. Allows externalized configuration without rebuilding image. Contains Kafka bootstrap servers, producer/consumer configs, rack awareness settings. |
 
 ---
 

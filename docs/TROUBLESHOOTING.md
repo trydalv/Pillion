@@ -230,12 +230,16 @@ val messages = client.consume(
 **Solution:**
 
 **Check producer configuration:**
-```yaml
-# In sidecar application.yml, ensure:
-kafka:
-  producer:
-    acks: ALL  # Wait for all replicas (most reliable)
-    enable-idempotence: true  # Prevents duplicates
+```json
+// In sidecar application.json, ensure:
+{
+  "kafka": {
+    "producer": {
+      "acks": "ALL",
+      "enable-idempotence": true
+    }
+  }
+}
 ```
 
 **Verify in Kafka directly:**
@@ -351,7 +355,8 @@ repeat(1000) {
 **C. Check JVM heap:**
 ```bash
 # Sidecar might be GC thrashing
-kubectl logs -l app=kafka-sidecar -c kafka-sidecar -n confluent-operator | grep "GC"
+# Check pod memory usage
+kubectl top pod <pod-name> --containers
 
 # Increase heap if needed (in K8s deployment)
 environment:
@@ -609,8 +614,8 @@ val message = ProducerMessage(
 
 **C. Check for corrupted frames:**
 ```bash
-# Enable debug logging
-kubectl exec -it $SIDECAR_POD -n confluent-operator -c kafka-sidecar -- tail -f /var/log/sidecar.log | grep ERROR
+# Enable debug logging and check logs
+kubectl logs $SIDECAR_POD -n confluent-operator -c kafka-sidecar | grep ERROR
 ```
 
 ---
@@ -619,28 +624,19 @@ kubectl exec -it $SIDECAR_POD -n confluent-operator -c kafka-sidecar -- tail -f 
 
 ### Enable Debug Logging
 
-**Sidecar (Docker):**
+**Sidecar (Docker/Kubernetes):**
 ```yaml
-# In Kubernetes ConfigMap
+# In Kubernetes ConfigMap or environment variables
 environment:
   LOG_LEVEL: DEBUG
 ```
 
-**Sidecar (Kubernetes):**
-```yaml
-# In ConfigMap
-logging:
-  level:
-    com.kafka.sidecar: DEBUG
-    org.apache.kafka: INFO
-```
-
 **Client Library:**
 ```kotlin
-// In application.yml or logback.xml
-logging:
-  level:
-    com.kafka.sidecar.client: DEBUG
+// Configure java.util.logging (JUL)
+// In logging.properties or via System property
+.level=INFO
+com.kafka.sidecar.level=DEBUG
 ```
 
 ### Check Metrics
