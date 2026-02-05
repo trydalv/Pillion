@@ -58,7 +58,7 @@ This is a comprehensive example demonstrating how to build a production-ready Sp
 ### 1. Build the Application
 
 ```bash
-cd /path/to/kafka-sidecar-kotlin-native-tcp
+cd /path/to/kafka-tcp-sidecar
 ./gradlew :examples:spring-boot-example:build
 ```
 
@@ -271,7 +271,7 @@ spec:
 
       # Kafka Sidecar
       - name: kafka-sidecar
-        image: kafka-sidecar-kotlin-native-tcp:latest
+        image: kafka-tcp-sidecar:latest
         ports:
         - containerPort: 7000
         - containerPort: 9091

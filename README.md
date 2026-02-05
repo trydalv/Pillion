@@ -1,4 +1,4 @@
-# Kafka Sidecar Kotlin Native TCP
+# Kafka TCP Sidecar
 
 > A simplified way to produce and consume Kafka messages from your Kotlin/Spring Boot applications.
 
@@ -313,7 +313,7 @@ spec:
           value: "7000"  # Custom binary TCP protocol
 
       - name: kafka-sidecar
-        image: kafka-sidecar-kotlin-native-tcp:latest
+        image: kafka-tcp-sidecar:latest
         ports:
         - containerPort: 7000  # Custom binary TCP protocol
         - containerPort: 9090  # HTTP metrics endpoint
@@ -478,7 +478,7 @@ make clean             # Clean build artifacts
 ## Project Structure
 
 ```
-kafka-sidecar-kotlin-native-tcp/
+kafka-tcp-sidecar/
 ├── kafka-protocol/              # Shared protocol (ProtoBuf)
 ├── kafka-client-library/        # Client library for apps
 ├── kafka-sidecar-server/        # TCP server (sidecar)

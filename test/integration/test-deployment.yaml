@@ -11,7 +11,7 @@ data:
       metrics-port: 9090
 
     kafka:
-      bootstrap-servers: cluster1-0.cluster1.confluent-operator.svc.cluster.local:9071
+      bootstrap-servers: cluster1.confluent-operator.svc.cluster.local:9071
 
       producer:
         enabled: true
@@ -67,7 +67,7 @@ spec:
 
       # Kafka sidecar container
       - name: kafka-sidecar
-        image: kafka-sidecar-kotlin-native-tcp:latest
+        image: kafka-tcp-sidecar:latest
         imagePullPolicy: Never  # For local testing with Minikube/Kind - change to IfNotPresent for prod
         ports:
         - containerPort: 7000
@@ -79,6 +79,8 @@ spec:
         env:
         - name: JAVA_OPTS
           value: "-Xms256m -Xmx512m -XX:+UseG1GC"
+        - name: KAFKA_BOOTSTRAP_SERVERS
+          value: "cluster1.confluent-operator.svc.cluster.local:9071"
         volumeMounts:
         - name: config
           mountPath: /app/config

@@ -276,7 +276,7 @@ class OrderService(
 
 **After:** 10 minutes
 ```bash
-cd kafka-sidecar-kotlin-native-tcp
+cd kafka-tcp-sidecar
 make docker-up
 make run-example
 curl -X POST http://localhost:8080/orders -d '{"id":"test"}'

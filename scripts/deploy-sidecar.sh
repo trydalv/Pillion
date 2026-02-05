@@ -9,7 +9,7 @@ PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$PROJECT_ROOT"
 
 # Configuration
-IMAGE_NAME="${IMAGE_NAME:-kafka-sidecar-kotlin-native-tcp}"
+IMAGE_NAME="${IMAGE_NAME:-kafka-tcp-sidecar}"
 IMAGE_TAG="${IMAGE_TAG:-latest}"
 NAMESPACE="${NAMESPACE:-confluent-operator}"
 SKIP_BUILD="${SKIP_BUILD:-false}"

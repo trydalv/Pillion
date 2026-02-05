@@ -184,7 +184,7 @@ spec:
           value: "7000"
 
       - name: kafka-sidecar  # Sidecar container
-        image: kafka-sidecar-kotlin-native-tcp:latest
+        image: kafka-tcp-sidecar:latest
         ports:
         - containerPort: 7000  # TCP binary protocol
         - containerPort: 9090  # HTTP metrics

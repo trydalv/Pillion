@@ -1,4 +1,4 @@
-# Kafka Sidecar Kotlin Native TCP - Implementation Guide
+# Kafka TCP Sidecar - Implementation Guide
 
 This document provides implementation details for the Kotlin-based Kafka sidecar using a **custom binary protocol over TCP**. This is NOT a REST/HTTP implementation - it uses a native TCP protocol with ProtoBuf serialization for maximum performance with Kotlin/Java clients.
 
@@ -81,7 +81,7 @@ All contributors must follow this guideline when creating or updating documentat
 ## Architecture
 
 ```
-kafka-sidecar-kotlin-native-tcp/
+kafka-tcp-sidecar/
 ├── docs/                                   # Documentation
 │   ├── CLAUDE.md                           # Implementation guide (this file)
 │   ├── DEPLOYMENT.md                       # Kubernetes deployment guide
@@ -481,14 +481,6 @@ class MetricsServer(port: Int, meterRegistry: MeterRegistry) {
 }
 ```
 
-**Reused Components** (from kafka-sidecar-kotlin-rest-socket):
-- `producer/KafkaProducer.kt` (223 lines) - Coroutines-based producer
-- `consumer/KafkaConsumer.kt` (256 lines) - Flow-based consumer
-- `config/KafkaConfig.kt` (144 lines) - Type-safe configuration
-- `serialization/KafkaSerializer.kt` (94 lines) - Kafka serializers
-
-These components are copied with minor package name updates - the TCP layer is a protocol adapter on top of existing Kafka logic.
-
 ### kafka-client-library Module
 
 **Purpose**: Type-safe Kotlin/Java client library for applications.
@@ -727,7 +719,7 @@ spec:
 
       # Kafka sidecar container
       - name: kafka-sidecar
-        image: kafka-sidecar-kotlin-native-tcp:latest
+        image: kafka-tcp-sidecar:latest
         ports:
         - containerPort: 7000   # Custom binary TCP protocol
           name: kafka-tcp

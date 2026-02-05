@@ -1,6 +1,6 @@
 # Project File Inventory
 
-This document provides a comprehensive inventory of all files and directories in the kafka-sidecar-kotlin-native-tcp project, describing their purpose and origin.
+This document provides a comprehensive inventory of all files and directories in the kafka-tcp-sidecar project, describing their purpose and origin.
 
 **Legend**:
 - 🟢 **CUSTOM** - Created specifically for this project

@@ -246,7 +246,7 @@ kubectl logs -n confluent-operator -l app=kafka-sidecar-test -c kafka-sidecar
 nerdctl -n k8s.io images | grep kafka-sidecar
 
 # If missing, load them
-docker save kafka-sidecar-kotlin-native-tcp:latest | nerdctl -n k8s.io load
+docker save kafka-tcp-sidecar:latest | nerdctl -n k8s.io load
 docker save kafka-sidecar-test-client:latest | nerdctl -n k8s.io load
 ```
 

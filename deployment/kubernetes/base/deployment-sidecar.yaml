@@ -31,7 +31,7 @@ spec:
 
       # Kafka sidecar container (Kotlin/JVM - Native TCP)
       - name: kafka-sidecar
-        image: kafka-sidecar-kotlin-native-tcp:latest
+        image: kafka-tcp-sidecar:latest
         ports:
         - containerPort: 7000  # Custom binary TCP protocol
           name: kafka-tcp

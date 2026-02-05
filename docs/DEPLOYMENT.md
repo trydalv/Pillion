@@ -115,24 +115,24 @@ If you prefer to deploy manually:
 ### 1. Build Docker Image
 
 ```bash
-docker build -t kafka-sidecar-kotlin-native-tcp:latest .
+docker build -t kafka-tcp-sidecar:latest .
 ```
 
 ### 2. Load Image into Cluster
 
 **For Minikube:**
 ```bash
-minikube image load kafka-sidecar-kotlin-native-tcp:latest
+minikube image load kafka-tcp-sidecar:latest
 ```
 
 **For Kind:**
 ```bash
-kind load docker-image kafka-sidecar-kotlin-native-tcp:latest
+kind load docker-image kafka-tcp-sidecar:latest
 ```
 
 **For Remote Registry:**
 ```bash
-docker tag kafka-sidecar-kotlin-native-tcp:latest your-registry.com/kafka-sidecar:latest
+docker tag kafka-tcp-sidecar:latest your-registry.com/kafka-sidecar:latest
 docker push your-registry.com/kafka-sidecar:latest
 # Update image in test/integration/test-deployment.yaml
 ```
@@ -249,7 +249,7 @@ spec:
 
       # Kafka sidecar
       - name: kafka-sidecar
-        image: kafka-sidecar-kotlin-native-tcp:latest
+        image: kafka-tcp-sidecar:latest
         ports:
         - containerPort: 7000
         - containerPort: 9092
@@ -361,7 +361,7 @@ kubectl delete -f test/integration/test-deployment.yaml -n confluent-operator
 Remove the Docker image:
 
 ```bash
-docker rmi kafka-sidecar-kotlin-native-tcp:latest
+docker rmi kafka-tcp-sidecar:latest
 ```
 
 ## Production Considerations
