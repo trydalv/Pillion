@@ -58,6 +58,13 @@ spec:
         env:
         - name: CONFIG_PATH
           value: /app/config/application.yml
+        {{- if and .Values.kafka.rack.awareness.enabled (not .Values.kafka.rack.awareness.rackId) }}
+        # Auto-detect rack ID from Kubernetes node topology
+        - name: RACK_ID
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.annotations['topology.kubernetes.io/zone']
+        {{- end }}
         {{- with .Values.extraEnv }}
         {{- toYaml . | nindent 8 }}
         {{- end }}

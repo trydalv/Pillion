@@ -25,11 +25,13 @@ kafka:
     sessionTimeoutMs: 30000         # Consumer session timeout
     heartbeatIntervalMs: 3000       # Heartbeat interval
 
-  # Optional: Rack awareness for latency optimization
+  # Rack awareness for latency optimization (enabled by default)
+  # Automatically detects availability zone from Kubernetes node topology
   rack:
     awareness:
-      enabled: false
-      rackId: "us-west-2a"
+      enabled: true
+      # Leave empty for auto-detection, or set explicitly for testing
+      rackId: ""
 
 # TCP server configuration
 server:

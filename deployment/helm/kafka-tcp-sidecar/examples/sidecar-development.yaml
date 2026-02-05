@@ -25,6 +25,12 @@ kafka:
     sessionTimeoutMs: 10000
     heartbeatIntervalMs: 3000
 
+  # Rack awareness (enabled by default)
+  rack:
+    awareness:
+      enabled: true
+      rackId: ""  # Auto-detected from node topology
+
 # Lower resources for development
 resources:
   requests:

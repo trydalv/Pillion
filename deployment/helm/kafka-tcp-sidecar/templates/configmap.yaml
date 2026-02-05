@@ -35,5 +35,10 @@ data:
       rack:
         awareness:
           enabled: true
+          {{- if .Values.kafka.rack.awareness.rackId }}
           rack-id: {{ .Values.kafka.rack.awareness.rackId | quote }}
+          {{- else }}
+          # Rack ID will be injected via environment variable from downward API
+          rack-id: "${RACK_ID}"
+          {{- end }}
       {{- end }}

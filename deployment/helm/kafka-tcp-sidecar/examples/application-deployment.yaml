@@ -90,6 +90,11 @@ spec:
         env:
         - name: CONFIG_PATH
           value: /app/config/application.yml
+        # Auto-detect rack ID from Kubernetes node zone
+        - name: RACK_ID
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.annotations['topology.kubernetes.io/zone']
 
         volumeMounts:
         - name: sidecar-config

@@ -28,6 +28,12 @@ kafka:
     sessionTimeoutMs: 30000
     heartbeatIntervalMs: 3000
 
+  # Rack awareness for optimal consumer assignments
+  rack:
+    awareness:
+      enabled: true
+      rackId: ""  # Auto-detected from node topology
+
 # Higher resources for centralized service
 resources:
   requests:
