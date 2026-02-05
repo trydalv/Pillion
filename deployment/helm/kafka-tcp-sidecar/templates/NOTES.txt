@@ -1,0 +1,68 @@
+Thank you for installing {{ .Chart.Name }}!
+
+Your release is named {{ .Release.Name }}.
+
+{{- if eq .Values.deploymentMode "standalone" }}
+
+The Kafka TCP Sidecar has been deployed in STANDALONE mode.
+
+To access the sidecar from within the cluster:
+
+  TCP Protocol: {{ include "kafka-tcp-sidecar.fullname" . }}:{{ .Values.service.tcp.port }}
+  Metrics:      {{ include "kafka-tcp-sidecar.fullname" . }}:{{ .Values.service.metrics.port }}
+
+To access from outside the cluster:
+
+1. Port forward the service:
+
+   kubectl port-forward svc/{{ include "kafka-tcp-sidecar.fullname" . }} \
+     {{ .Values.service.tcp.port }}:{{ .Values.service.tcp.port }} \
+     {{ .Values.service.metrics.port }}:{{ .Values.service.metrics.port }}
+
+2. Connect your application:
+
+   val client = KafkaSidecarClient("localhost", {{ .Values.service.tcp.port }})
+
+3. Check metrics:
+
+   curl http://localhost:{{ .Values.service.metrics.port }}/actuator/prometheus
+   curl http://localhost:{{ .Values.service.metrics.port }}/health
+
+{{- else }}
+
+The Kafka TCP Sidecar has been deployed in SIDECAR mode.
+
+Only the ConfigMap and Service have been created.
+
+To use the sidecar, add it to your application deployment:
+
+  containers:
+  - name: kafka-sidecar
+    image: {{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}
+    ports:
+    - containerPort: {{ .Values.server.tcp.port }}
+    - containerPort: {{ .Values.server.metrics.port }}
+    volumeMounts:
+    - name: config
+      mountPath: /app/config
+  volumes:
+  - name: config
+    configMap:
+      name: {{ include "kafka-tcp-sidecar.fullname" . }}
+
+{{- end }}
+
+Kafka Configuration:
+  Bootstrap Servers: {{ .Values.kafka.bootstrapServers }}
+  Compression:       {{ .Values.kafka.producer.compressionType }}
+  Idempotence:       {{ .Values.kafka.producer.enableIdempotence }}
+
+{{- if .Values.autoscaling.enabled }}
+
+Autoscaling is ENABLED:
+  Min Replicas: {{ .Values.autoscaling.minReplicas }}
+  Max Replicas: {{ .Values.autoscaling.maxReplicas }}
+{{- end }}
+
+For more information, visit:
+  https://github.com/trydalv/kafka-tcp-sidecar

@@ -251,9 +251,26 @@ fun main() = runBlocking {
 
 ## Deployment
 
-### Kubernetes Deployment
+### Helm Chart (Recommended)
 
-**Sidecar Pattern (Recommended):**
+```bash
+# Quick install
+helm install kafka-sidecar ./deployment/helm/kafka-tcp-sidecar \
+  --set kafka.bootstrapServers="kafka-broker:9092"
+
+# Production deployment with autoscaling
+helm install kafka-sidecar ./deployment/helm/kafka-tcp-sidecar \
+  --set replicaCount=3 \
+  --set autoscaling.enabled=true \
+  --set autoscaling.maxReplicas=20 \
+  --set kafka.bootstrapServers="kafka-1:9092,kafka-2:9092,kafka-3:9092"
+```
+
+See [Helm README](deployment/helm/README.md) for complete documentation.
+
+### Kubernetes Manifests
+
+**Sidecar Pattern:**
 ```yaml
 apiVersion: apps/v1
 kind: Deployment
@@ -266,19 +283,18 @@ spec:
         - name: KAFKA_SIDECAR_HOST
           value: "localhost"
         - name: KAFKA_SIDECAR_PORT
-          value: "7000"  # Custom binary TCP protocol
+          value: "7000"
 
       - name: kafka-sidecar
         image: kafka-tcp-sidecar:latest
         ports:
-        - containerPort: 7000  # Custom binary TCP protocol
-        - containerPort: 9090  # HTTP metrics endpoint
+        - containerPort: 7000
+        - containerPort: 9090
 ```
 
-**Deploy:**
+**Manual deployment:**
 ```bash
-make k8s-deploy    # Deploy to Kubernetes
-make k8s-logs      # View logs
+kubectl apply -f deployment/kubernetes/base/
 ```
 
 ### Configuration
@@ -479,6 +495,7 @@ See root project LICENSE file.
 
 ## Documentation
 
+- **[Helm Chart](deployment/helm/README.md)** - Helm deployment guide
 - **[ARCHITECTURE.md](docs/ARCHITECTURE.md)** - Implementation details and protocol specification
 - **[DEPLOYMENT.md](docs/DEPLOYMENT.md)** - Kubernetes deployment guide
 - **[FILES.md](docs/FILES.md)** - Project file structure

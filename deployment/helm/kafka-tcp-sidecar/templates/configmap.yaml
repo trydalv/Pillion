@@ -1,0 +1,39 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "kafka-tcp-sidecar.fullname" . }}
+  labels:
+    {{- include "kafka-tcp-sidecar.labels" . | nindent 4 }}
+data:
+  application.yml: |
+    server:
+      tcp:
+        port: {{ .Values.server.tcp.port }}
+        max-connections: {{ .Values.server.tcp.maxConnections }}
+        request-timeout: {{ .Values.server.tcp.requestTimeout }}
+        graceful-shutdown-timeout: {{ .Values.server.tcp.gracefulShutdownTimeout }}
+      metrics:
+        port: {{ .Values.server.metrics.port }}
+
+    kafka:
+      bootstrap-servers: {{ .Values.kafka.bootstrapServers | quote }}
+      producer:
+        compression-type: {{ .Values.kafka.producer.compressionType }}
+        acks: {{ .Values.kafka.producer.acks }}
+        enable-idempotence: {{ .Values.kafka.producer.enableIdempotence }}
+        linger-ms: {{ .Values.kafka.producer.lingerMs }}
+        batch-size: {{ .Values.kafka.producer.batchSize }}
+        max-in-flight-requests: {{ .Values.kafka.producer.maxInFlightRequests }}
+      consumer:
+        enable-auto-commit: {{ .Values.kafka.consumer.enableAutoCommit }}
+        isolation-level: {{ .Values.kafka.consumer.isolationLevel }}
+        auto-offset-reset: {{ .Values.kafka.consumer.autoOffsetReset }}
+        max-poll-records: {{ .Values.kafka.consumer.maxPollRecords }}
+        session-timeout-ms: {{ .Values.kafka.consumer.sessionTimeoutMs }}
+        heartbeat-interval-ms: {{ .Values.kafka.consumer.heartbeatIntervalMs }}
+      {{- if .Values.kafka.rack.awareness.enabled }}
+      rack:
+        awareness:
+          enabled: true
+          rack-id: {{ .Values.kafka.rack.awareness.rackId | quote }}
+      {{- end }}

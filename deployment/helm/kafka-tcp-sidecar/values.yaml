@@ -1,0 +1,149 @@
+# Default values for kafka-tcp-sidecar
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+
+# Deployment mode: "standalone" or "sidecar"
+# - standalone: Deploy as a standalone service (creates Deployment)
+# - sidecar: Deploy as sidecar container (no Deployment, only ConfigMap/Service)
+deploymentMode: standalone
+
+replicaCount: 2
+
+image:
+  repository: kafka-tcp-sidecar
+  pullPolicy: IfNotPresent
+  tag: "latest"
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  fsGroup: 1000
+
+securityContext:
+  capabilities:
+    drop:
+    - ALL
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+
+service:
+  type: ClusterIP
+  tcp:
+    port: 7000
+    targetPort: 7000
+  metrics:
+    port: 9090
+    targetPort: 9090
+  annotations: {}
+
+resources:
+  limits:
+    cpu: 1000m
+    memory: 1Gi
+  requests:
+    cpu: 500m
+    memory: 512Mi
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 80
+  targetMemoryUtilizationPercentage: 80
+
+nodeSelector: {}
+
+tolerations: []
+
+affinity: {}
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+# Kafka configuration
+kafka:
+  bootstrapServers: "kafka-broker:9092"
+  producer:
+    compressionType: "LZ4"
+    acks: "ALL"
+    enableIdempotence: true
+    lingerMs: 10
+    batchSize: 16384
+    maxInFlightRequests: 5
+  consumer:
+    enableAutoCommit: false
+    isolationLevel: "READ_COMMITTED"
+    autoOffsetReset: "earliest"
+    maxPollRecords: 500
+    sessionTimeoutMs: 30000
+    heartbeatIntervalMs: 3000
+  rack:
+    awareness:
+      enabled: false
+      rackId: ""
+
+# TCP server configuration
+server:
+  tcp:
+    port: 7000
+    maxConnections: 1000
+    requestTimeout: 30s
+    gracefulShutdownTimeout: 30s
+  metrics:
+    port: 9090
+
+# Health checks
+livenessProbe:
+  httpGet:
+    path: /alive
+    port: metrics
+  initialDelaySeconds: 30
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3
+
+readinessProbe:
+  httpGet:
+    path: /ready
+    port: metrics
+  initialDelaySeconds: 10
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 3
+
+# Monitoring
+serviceMonitor:
+  enabled: false
+  interval: 15s
+  scrapeTimeout: 10s
+  labels: {}
+  annotations: {}
+
+# Additional environment variables
+extraEnv: []
+# - name: JAVA_OPTS
+#   value: "-Xmx768m -Xms512m"
+
+# Additional volumes
+extraVolumes: []
+# - name: config
+#   configMap:
+#     name: my-config
+
+# Additional volume mounts
+extraVolumeMounts: []
+# - name: config
+#   mountPath: /config
+#   readOnly: true
