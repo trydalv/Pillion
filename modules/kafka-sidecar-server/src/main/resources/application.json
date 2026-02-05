@@ -1,6 +1,7 @@
 {
   "server": {
-    "tcpPort": 7000,
+    "grpcHost": "127.0.0.1",
+    "grpcPort": 7000,
     "metricsPort": 9090
   },
   "kafka": {

@@ -7,64 +7,6 @@ import kotlin.test.assertTrue
 
 class MessagesValidationTest {
 
-    // CompressionType tests
-
-    @Test
-    fun `CompressionType fromByte should return correct type`() {
-        assertEquals(CompressionType.NONE, CompressionType.fromByte(0x00))
-        assertEquals(CompressionType.GZIP, CompressionType.fromByte(0x01))
-        assertEquals(CompressionType.SNAPPY, CompressionType.fromByte(0x02))
-        assertEquals(CompressionType.LZ4, CompressionType.fromByte(0x03))
-    }
-
-    @Test
-    fun `CompressionType fromByte should default to NONE for invalid values`() {
-        assertEquals(CompressionType.NONE, CompressionType.fromByte(0x99.toByte()))
-        assertEquals(CompressionType.NONE, CompressionType.fromByte(0xFF.toByte()))
-    }
-
-    // Message tests
-
-    @Test
-    fun `Message should use default protocol version`() {
-        val message = Message(
-            type = MessageType.HEALTH_REQUEST.value,
-            requestId = 1,
-            payload = byteArrayOf()
-        )
-        assertEquals(0x01, message.version)
-    }
-
-    @Test
-    fun `Message equals should compare payload content`() {
-        val message1 = Message(
-            type = MessageType.HEALTH_REQUEST.value,
-            requestId = 1,
-            payload = byteArrayOf(1, 2, 3)
-        )
-        val message2 = Message(
-            type = MessageType.HEALTH_REQUEST.value,
-            requestId = 1,
-            payload = byteArrayOf(1, 2, 3)
-        )
-        assertEquals(message1, message2)
-    }
-
-    @Test
-    fun `Message hashCode should be consistent with equals`() {
-        val message1 = Message(
-            type = MessageType.HEALTH_REQUEST.value,
-            requestId = 1,
-            payload = byteArrayOf(1, 2, 3)
-        )
-        val message2 = Message(
-            type = MessageType.HEALTH_REQUEST.value,
-            requestId = 1,
-            payload = byteArrayOf(1, 2, 3)
-        )
-        assertEquals(message1.hashCode(), message2.hashCode())
-    }
-
     // ProducerMessage tests
 
     @Test

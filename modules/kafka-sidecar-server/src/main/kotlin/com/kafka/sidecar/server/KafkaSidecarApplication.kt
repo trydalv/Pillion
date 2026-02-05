@@ -10,8 +10,8 @@ import com.kafka.sidecar.server.handlers.TopicAdminHandler
 import com.kafka.sidecar.server.producer.KafkaProducer
 import com.kafka.sidecar.server.serialization.StringKafkaDeserializer
 import com.kafka.sidecar.server.serialization.StringKafkaSerializer
-import com.kafka.sidecar.server.tcp.RequestRouter
-import com.kafka.sidecar.server.tcp.TcpServer
+import com.kafka.sidecar.server.grpc.KafkaSidecarGrpcService
+import com.kafka.sidecar.server.grpc.GrpcServer
 import com.kafka.sidecar.server.metrics.MetricsServer
 import com.kafka.sidecar.server.metrics.SimpleMetricsRegistry
 import kotlinx.coroutines.runBlocking
@@ -25,7 +25,8 @@ private val logger = Logger.getLogger("com.kafka.sidecar.server.KafkaSidecarAppl
 
 @Serializable
 data class ServerConfig(
-    val tcpPort: Int = 7000,  // Custom binary TCP protocol
+    val grpcHost: String = "127.0.0.1",  // CRITICAL: localhost only for sidecar pattern
+    val grpcPort: Int = 7000,  // gRPC server port
     val metricsPort: Int = 9090  // HTTP metrics endpoint
 )
 
@@ -36,7 +37,7 @@ data class AppConfig(
 )
 
 fun main() = runBlocking {
-    logger.info("Starting Kafka Sidecar Kotlin Native TCP")
+    logger.info("Starting Kafka Sidecar with gRPC")
 
     // JSON configuration parser with lenient settings
     val json = Json {
@@ -59,13 +60,20 @@ fun main() = runBlocking {
     var config = json.decodeFromString<AppConfig>(configJson)
 
     // Environment variable overrides
+    val grpcHost = System.getenv("GRPC_HOST") ?: config.server.grpcHost
+    val grpcPort = System.getenv("GRPC_PORT")?.toIntOrNull() ?: config.server.grpcPort
+
     config = config.copy(
+        server = config.server.copy(
+            grpcHost = grpcHost,
+            grpcPort = grpcPort
+        ),
         kafka = config.kafka.copy(
             bootstrapServers = System.getenv("KAFKA_BOOTSTRAP_SERVERS") ?: config.kafka.bootstrapServers
         )
     )
 
-    logger.info("Loaded configuration: tcpPort=${config.server.tcpPort}, metricsPort=${config.server.metricsPort}, kafka=${config.kafka.bootstrapServers}")
+    logger.info("Loaded configuration: grpcHost=${config.server.grpcHost}, grpcPort=${config.server.grpcPort}, metricsPort=${config.server.metricsPort}, kafka=${config.kafka.bootstrapServers}")
 
     // Create simple metrics registry
     val metricsRegistry = SimpleMetricsRegistry()
@@ -95,11 +103,20 @@ fun main() = runBlocking {
     val topicAdminHandler = TopicAdminHandler(config.kafka)
     val consumerGroupAdminHandler = ConsumerGroupAdminHandler(config.kafka)
 
-    // Create request router
-    val router = RequestRouter(produceHandler, consumeHandler, commitHandler, topicAdminHandler, consumerGroupAdminHandler)
+    // Create gRPC service
+    val grpcService = KafkaSidecarGrpcService(
+        produceHandler = produceHandler,
+        consumeHandler = consumeHandler,
+        commitHandler = commitHandler,
+        topicAdminHandler = topicAdminHandler,
+        consumerGroupAdminHandler = consumerGroupAdminHandler
+    )
 
-    // Create TCP server
-    val tcpServer = TcpServer(config.server.tcpPort, router)
+    // Create gRPC server
+    val grpcServer = GrpcServer(config.server.grpcHost, config.server.grpcPort, grpcService)
+
+    // Verify localhost binding (security check)
+    grpcServer.verifyLocalhostBinding()
 
     // Create and start metrics server
     val metricsServer = MetricsServer(config.server.metricsPort, metricsRegistry)
@@ -109,19 +126,19 @@ fun main() = runBlocking {
     Runtime.getRuntime().addShutdownHook(Thread {
         logger.info("Shutting down Kafka Sidecar")
         metricsServer.stop()
-        tcpServer.stop()
+        grpcServer.stop()
         producer.close()
         consumerManager.close()
         topicAdminHandler.close()
         consumerGroupAdminHandler.close()
     })
 
-    // Start TCP server (blocks)
+    // Start gRPC server (blocks)
     try {
         logger.info("All services started successfully")
-        tcpServer.start()
+        grpcServer.start()
     } catch (e: Exception) {
-        logger.log(Level.SEVERE, "Error starting TCP server", e)
+        logger.log(Level.SEVERE, "Error starting gRPC server", e)
         metricsServer.stop()
         throw e
     }

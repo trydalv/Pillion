@@ -8,8 +8,13 @@ dependencies {
     // Internal modules
     implementation(project(":modules:kafka-protocol"))
 
-    // Ktor for TCP server
-    implementation("io.ktor:ktor-network:3.0.1")
+    // gRPC server
+    implementation("io.grpc:grpc-kotlin-stub:1.4.1")
+    implementation("io.grpc:grpc-netty:1.60.1")
+    implementation("io.grpc:grpc-protobuf:1.60.1")
+    implementation("io.grpc:grpc-services:1.60.1") // For health checks and reflection
+
+    // Ktor for metrics HTTP server (still needed)
     implementation("io.ktor:ktor-server-core:3.0.1")
     implementation("io.ktor:ktor-server-netty:3.0.1")
 

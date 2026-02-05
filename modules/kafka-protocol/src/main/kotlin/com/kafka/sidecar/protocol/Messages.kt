@@ -3,63 +3,11 @@ package com.kafka.sidecar.protocol
 import kotlinx.serialization.Serializable
 
 /**
- * Compression types for message payloads
- */
-@Serializable
-enum class CompressionType(val value: Byte) {
-    NONE(0x00),
-    GZIP(0x01),
-    SNAPPY(0x02),
-    LZ4(0x03);
-
-    companion object {
-        private val byValue = values().associateBy { it.value }
-        fun fromByte(value: Byte): CompressionType = byValue[value] ?: NONE
-    }
-}
-
-/**
- * Base message wrapper for all protocol messages
+ * Protocol messages for Kafka sidecar
  *
- * @param version Protocol version (default: 1)
- * @param type Message type byte
- * @param requestId Unique request ID for correlation
- * @param compression Compression type for payload (default: NONE)
- * @param payload Serialized request/response payload (potentially compressed)
+ * These messages are used internally by handlers.
+ * External API uses gRPC-generated messages (see kafka_sidecar.proto)
  */
-@Serializable
-data class Message(
-    val version: Byte = PROTOCOL_VERSION,
-    val type: Byte,
-    val requestId: Int,
-    val compression: Byte = CompressionType.NONE.value,
-    val payload: ByteArray
-) {
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (javaClass != other?.javaClass) return false
-        other as Message
-        if (version != other.version) return false
-        if (type != other.type) return false
-        if (requestId != other.requestId) return false
-        if (compression != other.compression) return false
-        if (!payload.contentEquals(other.payload)) return false
-        return true
-    }
-
-    override fun hashCode(): Int {
-        var result = version.toInt()
-        result = 31 * result + type.toInt()
-        result = 31 * result + requestId
-        result = 31 * result + compression.toInt()
-        result = 31 * result + payload.contentHashCode()
-        return result
-    }
-
-    companion object {
-        const val PROTOCOL_VERSION: Byte = 0x01
-    }
-}
 
 // Produce Request/Response
 

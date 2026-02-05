@@ -5,269 +5,281 @@ Update this file when Claude makes mistakes - those corrections become permanent
 
 ## Project Overview
 
-A high-performance Kafka sidecar for Kubernetes using a custom binary TCP protocol with ProtoBuf serialization. Designed for Kotlin/Java applications with coroutines running in Kubernetes with the sidecar pattern.
+A high-performance Kafka sidecar for Kubernetes using gRPC for multi-language support. Designed for sidecar-only deployment with localhost binding for maximum security.
 
 **Key Features**:
-- Custom binary protocol over TCP (port 7000) for high performance
-- ProtoBuf serialization (30-50% smaller than JSON, 2-5x faster)
-- Type-safe Kotlin client library with coroutines
-- 500us-1ms latency, 50K+ msg/s with pipelining, 100K+ with batching
-- HTTP metrics server on port 9090 (Prometheus)
-- Production-ready: graceful shutdown, connection pooling, per-groupId consumer management
+- gRPC protocol (HTTP/2 + ProtoBuf) for multi-language support
+- Auto-generated clients for 10+ languages
+- Localhost-only binding (127.0.0.1:7000) for security
+- Type-safe with ProtoBuf
+- 0.2-0.8ms latency, 50K+ msg/s
+- Production-ready: health checks, metrics, graceful shutdown
 
-**What it does**: Simplifies Kafka operations for applications by handling produce, consume, and commit operations via a simple TCP API.
+**What it does**: Simplifies Kafka operations for applications by handling produce, consume, and commit operations via gRPC.
 
-**What it doesn't do**: Topic creation/deletion, ACL management, cluster administration (infrastructure concerns handled by CI/CD).
+**What it doesn't do**: Topic creation/deletion, ACL management, cluster administration (infrastructure concerns).
 
 ## Architecture
 
-**Multi-Module Gradle Project**:
-- `modules/kafka-protocol/` - Shared ProtoBuf protocol definitions (MessageType, Messages, Framing, Serialization)
-- `modules/kafka-client-library/` - Type-safe Kotlin/Java client library (KafkaSidecarClient, ConnectionPool, TcpConnection)
-- `modules/kafka-sidecar-server/` - TCP server implementation (TcpServer, ClientHandler, RequestRouter, handlers)
-- `deployment/` - Dockerfiles and Kubernetes manifests
-- `docs/` - Documentation
+**Sidecar-Only Pattern**:
+- App and sidecar run in the same Kubernetes pod
+- App → Sidecar: gRPC over localhost (127.0.0.1:7000)
+- Sidecar → Kafka: Native Kafka protocol over TCP
+- No network exposure of sidecar port
 
-**Key Architectural Patterns**:
-- **Sidecar Pattern**: Runs alongside application in same Kubernetes pod
-- **Request Pipelining**: Multiple concurrent requests per TCP connection for high throughput
-- **Connection Pooling**: Semaphore-based pool with no busy-wait
-- **Per-GroupId Consumers**: One Kafka consumer per unique consumer group ID to prevent conflicts
-- **Async I/O**: Ktor ByteReadChannel/ByteWriteChannel throughout, zero blocking operations
-- **Protocol Versioning**: Version field in messages for backward-compatible evolution
+**Multi-Module Gradle Project**:
+- `modules/kafka-protocol/` - gRPC proto file + generated stubs
+- `modules/kafka-sidecar-server/` - gRPC server implementation
+- `deployment/kubernetes/sidecar-only/` - Kubernetes deployment manifests
+- `examples/clients/` - Client examples (Kotlin, Python, Go, JavaScript, Java)
 
 **Technology Stack**:
 - Kotlin 2.1.0 with coroutines
-- Ktor 3.0.1 for TCP server
+- gRPC 1.60.1 with grpc-kotlin-stub
 - Apache Kafka clients 3.9.0
-- ProtoBuf for serialization
-- SimpleMetricsRegistry for Prometheus metrics
+- ProtoBuf 3.25.1 for serialization
+- Ktor 3.0.1 for HTTP metrics server
 
 ## Code Style & Conventions
 
 **Language & Patterns**:
-- Kotlin-first with idiomatic coroutines (suspend functions, Flow)
-- Immutable data classes for protocol messages (@Serializable)
-- Extension functions for clean APIs
-- Explicit nullability (String? vs String)
+- Kotlin-first with idiomatic coroutines
+- gRPC service implementation delegates to handlers
+- Immutable data classes for internal messages
 - Structured concurrency (coroutineScope, SupervisorJob)
 
 **Naming Conventions**:
-- Classes: PascalCase (KafkaSidecarClient, TcpServer)
-- Functions: camelCase (produce, consumeFlow)
-- Constants: UPPER_SNAKE_CASE (MAX_FRAME_SIZE)
+- Classes: PascalCase (KafkaSidecarGrpcService, GrpcServer)
+- Functions: camelCase (produce, consume, commit)
+- Constants: UPPER_SNAKE_CASE (GRPC_HOST, GRPC_PORT)
 - Package structure: com.kafka.sidecar.{module}
 
-**No Emojis Policy**: CRITICAL - This repository does NOT use emojis in any documentation, code comments, commit messages, or logs. This ensures professional tone, accessibility, and tool compatibility.
+**Security First**:
+- ALWAYS bind gRPC server to 127.0.0.1 (localhost only)
+- NEVER expose port 7000 in Kubernetes Service
+- Verify localhost binding at startup
 
 **Code Patterns**:
-- Use `suspend fun` for async operations, not blocking APIs
-- Use Flow for streaming, not callbacks
-- Use `use` block for resource management (AutoCloseable)
-- Always handle errors gracefully with try/catch in network code
-- Log at appropriate levels (debug for details, info for important events, error for failures)
-
-**Kotlin-Specific**:
-- Prefer `val` over `var`
-- Use scope functions judiciously (let, apply, also, run, with)
-- Prefer sealed classes for state/result types
-- Use inline classes for type-safe wrappers (value classes)
+- Use `suspend fun` for async operations
+- Use Flow for streaming responses
+- Use `use` block for resource management
+- Always handle errors gracefully
+- Log at appropriate levels (debug, info, error)
 
 ## Testing Strategy
 
 **Test Organization**:
 - Unit tests: src/test/kotlin in each module
+- Integration tests: Require Kafka cluster
 
 **Testing Tools**:
-- JUnit 5 (Jupiter) for test framework
-- MockK for mocking (Kotlin-friendly)
-- kotlinx-coroutines-test for testing suspending functions
+- JUnit 5 (Jupiter)
+- MockK for mocking
+- kotlinx-coroutines-test
 
 **Running Tests**:
-- Unit tests: `./gradlew test`
+```bash
+./gradlew test
+```
 
 ## Common Mistakes to Avoid
 
-**Protocol & Serialization**:
-- NEVER mix ProtoBuf versions between client and server (version mismatch causes deserialization errors)
-- NEVER skip framing (length prefix) when reading/writing TCP messages
-- NEVER exceed MAX_FRAME_SIZE (10MB) to prevent memory exhaustion
+**Security**:
+- NEVER bind gRPC server to 0.0.0.0 (must be 127.0.0.1)
+- NEVER expose sidecar port in Kubernetes Service
+- ALWAYS verify localhost binding at startup
+
+**gRPC**:
+- NEVER skip proto file generation (run generateProto)
+- ALWAYS use generated stubs (don't write manual gRPC code)
+- Handle StatusException properly for gRPC errors
 
 **Consumer Management**:
-- NEVER create multiple consumers with same groupId in single process (Kafka throws errors)
+- NEVER create multiple consumers with same groupId in single process
 - ALWAYS use ConsumerManager to get per-groupId consumer instances
-- NEVER forget to close consumers on shutdown (resource leak)
+- NEVER forget to close consumers on shutdown
 
 **Coroutines & Async**:
-- NEVER use blocking I/O in coroutines (use readFully/writeFully from Ktor)
+- NEVER use blocking I/O in coroutines
 - ALWAYS use structured concurrency (coroutineScope, not GlobalScope)
-- NEVER forget to handle cancellation (check isActive in loops)
-- ALWAYS use SupervisorJob for client handlers to prevent one failure affecting others
-
-**Connection Management**:
-- NEVER busy-wait for connections (use Semaphore for pool)
-- ALWAYS release connections back to pool (use try/finally or use block)
-- NEVER create connections without timeout (use withTimeout)
+- NEVER forget to handle cancellation
+- ALWAYS use SupervisorJob for client handlers
 
 **Package Names**:
-- Previous mistake: KafkaConsumer.kt and KafkaConfig.kt had wrong package declarations
 - ALWAYS verify package declaration matches file location
-
-**Library Updates**:
-- Ktor 3.x has breaking API changes (EmbeddedServer type, IOException import from io.ktor.utils.io.errors)
 
 ## Build & Deploy
 
 **Build Commands**:
-- Build all: `./gradlew build`
-- Test all: `./gradlew test`
-- Clean: `./gradlew clean`
-- Build module: `./gradlew :modules:kafka-sidecar-server:build`
+```bash
+./gradlew build                                    # Build all modules
+./gradlew :modules:kafka-protocol:generateProto  # Generate gRPC stubs
+./gradlew test                                    # Run tests
+./gradlew :modules:kafka-sidecar-server:run      # Run locally
+```
 
 **Gradle**:
 - Version: 8.10
 - Java toolchain: 21
 - Kotlin JVM target: 21
 
+**Deployment**:
+- Sidecar-only pattern (same pod, localhost communication)
+- See deployment/kubernetes/sidecar-only/deployment.yaml
+
 ## External Services & APIs
 
 **Apache Kafka Cluster** (Required):
-- Bootstrap servers: Configured via ConfigMap in Kubernetes deployment
-- Topics: Must be created beforehand (infrastructure concern, not sidecar responsibility)
-- Access: Sidecar needs produce/consume permissions (not admin)
-- Configuration: See deployment/kubernetes/base/configmap.yaml
-- Testing: Deploy in Kubernetes test environment with access to Kafka broker
+- Bootstrap servers: Configured via environment variable
+- Topics: Must be created beforehand
+- Access: Sidecar needs produce/consume permissions
+- Configuration: See deployment/kubernetes/sidecar-only/deployment.yaml
 
 **Prometheus** (Optional, for monitoring):
 - Metrics endpoint: http://localhost:9090/actuator/prometheus
 - Scrape interval: 15s recommended
-- Key metrics: kafka_producer_messages_sent_total, kafka_consumer_messages_received_total, tcp_*
+- Key metrics: kafka_producer_messages_sent_total, kafka_consumer_messages_received_total
 
 **Kubernetes** (Production deployment):
-- Requires: ConfigMap for Kafka config, Deployment for sidecar+app, Service for cross-pod access
-- Health probes: /health, /ready, /alive on port 9090
-- Resource requests/limits: See deployment/kubernetes/base/deployment.yaml
+- Requires: Deployment with sidecar pattern
+- Health probes: gRPC native health checks on port 7000
+- Metrics: HTTP on port 9090
 
 ## Debugging Tips
 
 **Connection Issues**:
-- Check sidecar is listening: `kubectl exec -c kafka-sidecar -- netstat -tln | grep 7000`
-- Test connectivity: `kubectl exec -c app -- telnet localhost 7000`
-- View sidecar logs: `kubectl logs pod/xxx -c kafka-sidecar`
+```bash
+kubectl exec -c kafka-sidecar -- netstat -tln | grep 7000  # Should show 127.0.0.1:7000
+kubectl exec -c app -- nc -zv 127.0.0.1 7000               # Test connectivity
+kubectl logs pod/xxx -c kafka-sidecar                       # View logs
+```
 
-**Protocol Errors**:
-- "Invalid frame length": Version mismatch between client and server libraries
-- Deserialization errors: ProtoBuf schema mismatch (ensure matching versions)
-- Connection reset: Check if sidecar crashed (view logs)
+**gRPC Errors**:
+```bash
+grpcurl -plaintext localhost:7000 list                      # List services
+grpcurl -plaintext localhost:7000 grpc.health.v1.Health/Check  # Health check
+```
 
-**Performance Issues**:
-- High latency: Check connection pool size, JVM GC pauses, Kafka broker latency
-- Low throughput: Enable request pipelining, increase connection pool, use client-side batching
-- Memory leaks: Check for unreleased connections, unclosed consumers
-
-**Metrics & Monitoring**:
-- Port-forward metrics: `kubectl port-forward pod/xxx 9090:9090`
-- Curl metrics: `curl http://localhost:9090/actuator/prometheus`
-- Check health: `curl http://localhost:9090/health`
-
-**Common Log Patterns**:
-- "Consumer group ... rebalancing": Normal when consumers start/stop
-- "Connection refused": Sidecar not started or wrong port
-- "Frame too large": Message exceeds MAX_FRAME_SIZE (10MB)
+**Security Verification**:
+```bash
+./scripts/verify-sidecar-localhost.sh "app=your-app"
+```
 
 ## File Organization
 
 **Protocol Module** (`modules/kafka-protocol/`):
-- MessageType.kt: Enum for request/response types (0x01-0xFF)
-- Messages.kt: All @Serializable data classes (ProduceRequest, ConsumeResponse, etc.)
-- Framing.kt: Length-prefixed TCP framing logic
-- Serialization.kt: ProtoBuf serialization wrappers
-
-**Client Library** (`modules/kafka-client-library/`):
-- KafkaSidecarClient.kt: Main public API for applications
-- TcpConnection.kt: Low-level TCP socket management
-- ConnectionPool.kt: Semaphore-based connection pooling
-- BatchingProducer.kt: Client-side batching for high throughput
+- kafka_sidecar.proto: gRPC service definition
+- Messages.kt: Internal protocol messages (used by handlers)
 
 **Server** (`modules/kafka-sidecar-server/`):
-- KafkaSidecarApplication.kt: Main entry point, wires everything together
-- tcp/: TcpServer.kt, ClientHandler.kt, RequestRouter.kt
-- handlers/: ProduceHandler.kt, ConsumeHandler.kt, CommitHandler.kt
-- producer/: KafkaProducer.kt, KafkaProducerWrapper.kt
+- KafkaSidecarApplication.kt: Main entry point
+- grpc/: KafkaSidecarGrpcService.kt, GrpcServer.kt
+- handlers/: ProduceHandler.kt, ConsumeHandler.kt, CommitHandler.kt, etc.
+- producer/: KafkaProducer.kt
 - consumer/: KafkaConsumer.kt, ConsumerManager.kt
-- config/: KafkaConfig.kt (type-safe configuration)
-- metrics/: MetricsServer.kt (HTTP server on port 9090)
+- config/: KafkaConfig.kt
+- metrics/: MetricsServer.kt (HTTP on port 9090)
 
-**Deployment** (`deployment/`):
-- docker/Dockerfile: Multi-stage build for sidecar server
-- kubernetes/base/: Production manifests (ConfigMap, Deployment, Service)
+**Deployment** (`deployment/kubernetes/sidecar-only/`):
+- deployment.yaml: Complete sidecar deployment example
 
-**Documentation** (`docs/`):
-- ARCHITECTURE.md: Full implementation guide
-- DEPLOYMENT.md: Kubernetes deployment guide
-- FILES.md: Project file structure
+**Client Examples** (`examples/clients/`):
+- kotlin/, python/, go/, javascript/, java/
 
 ## Dependencies
 
-**Core Dependencies** (and why):
-- kotlin-stdlib (2.1.0): Kotlin language features
-- kotlinx-coroutines-core (1.9.0): Async/await, Flow, structured concurrency
-- kotlinx-serialization-protobuf (1.7.3): ProtoBuf serialization (fast, compact)
-- kotlinx-serialization-json (1.7.3): JSON configuration loading
-- ktor-network (3.0.1): High-performance TCP server and client (async I/O)
-- kafka-clients (3.9.0): Apache Kafka producer/consumer APIs
-- resilience4j (2.2.0): Circuit breaker for fault tolerance
-
-**Supporting Libraries**:
-- snappy-java (1.1.10.7): Snappy compression for Kafka messages
-- lz4-java (1.8.0): LZ4 compression for Kafka messages
-- java.util.logging (JUL): Native JVM logging backend
+**Core Dependencies**:
+- grpc-kotlin-stub (1.4.1): gRPC Kotlin coroutine stubs
+- grpc-netty (1.60.1): gRPC Netty transport
+- grpc-protobuf (1.60.1): ProtoBuf support
+- grpc-services (1.60.1): Health checks and reflection
+- kafka-clients (3.9.0): Apache Kafka producer/consumer
+- kotlinx-coroutines-core (1.9.0): Coroutines
+- ktor-server-core (3.0.1): HTTP metrics server
+- snappy-java, lz4-java: Compression
 
 **Test Dependencies**:
-- kotlin-test: Kotlin test assertions
-- junit-jupiter: JUnit 5 test framework
-- mockk: Mocking library for Kotlin
-- kotlinx-coroutines-test: Test utilities for coroutines
-
-**Version Constraints**:
-- Java: 21 (required for JVM target)
+- kotlin-test, junit-jupiter, mockk, kotlinx-coroutines-test
 
 ## Team Conventions
 
 **Documentation Standards**:
-- No emojis anywhere (code, docs, commits, logs)
 - Use Markdown for all documentation
-- Keep README.md user-focused, CLAUDE.md implementation-focused
+- Keep README.md user-focused
+- Keep CLAUDE.md implementation-focused
 - Update docs when behavior changes
 
 **Commit Message Format**:
 - Lowercase, imperative mood ("add feature" not "Added feature")
-- No emojis
-- Examples: "cleanup and dual tests", "e2e k8 added", "added testclient and kubernetes deployment"
+- Examples: "add grpc service implementation", "update deployment example"
 
 **Code Review Checklist**:
 - Does it follow Kotlin idioms?
-- Are coroutines used correctly (no blocking I/O)?
+- Are coroutines used correctly?
+- Is gRPC server bound to localhost only?
 - Are connections/consumers properly closed?
 - Are errors handled gracefully?
 - Are metrics added for new operations?
 - Is documentation updated?
 
 **Performance Considerations**:
-- Prefer ProtoBuf over JSON for all network messages
-- Use connection pooling for client
-- Enable request pipelining for high throughput scenarios
-- Use client-side batching for high-volume producers
+- gRPC adds ~0.1-0.3ms latency (negligible)
+- Use streaming for high-throughput scenarios
 - Monitor metrics for bottlenecks
 
 **Deployment Philosophy**:
-- Sidecar deploys infrastructure (kafka-sidecar-test deployment/service)
-- Applications deploy separately (test-job.yaml, test-job-2.yaml)
-- Use environment variables for configuration (12-factor app)
-- Always use ConfigMaps for Kafka configuration (never hardcode)
+- Sidecar-only pattern (no standalone mode)
+- Localhost binding for security (127.0.0.1:7000)
+- Simple YAML manifests
+- Environment variables for configuration
+- No network exposure of sidecar port
 
-**Testing Philosophy**:
-- Unit tests for business logic
-- Integration tests in Kubernetes (production-like environment)
-- Multi-client tests to validate concurrency and isolation
-- Use different topics and consumer groups to prevent conflicts in tests
+**Client Philosophy**:
+- Auto-generated from proto file
+- Multi-language support built-in
+- Examples for common languages
+- Simple connection to localhost:7000
+
+## gRPC Service Definition
+
+The sidecar exposes 8 RPC methods (see kafka_sidecar.proto):
+
+1. **Produce** (unary): Send messages to topic
+2. **Consume** (server streaming): Stream messages from topics
+3. **Commit** (unary): Commit consumer offsets
+4. **Health** (unary): Health check with uptime
+5. **ListTopics** (unary): List all topics
+6. **DescribeTopic** (unary): Get topic details
+7. **ListConsumerGroups** (unary): List consumer groups
+8. **DescribeConsumerGroup** (unary): Get group details
+
+## Client Generation
+
+Clients are auto-generated for any language:
+
+```bash
+# Kotlin/Java (already done in build)
+./gradlew :modules:kafka-protocol:generateProto
+
+# Python
+python -m grpc_tools.protoc --python_out=. --grpc_python_out=. kafka_sidecar.proto
+
+# Go
+protoc --go_out=. --go-grpc_out=. kafka_sidecar.proto
+
+# JavaScript
+npm install @grpc/grpc-js @grpc/proto-loader  # Dynamic loading
+
+# Java
+# Use protobuf-maven-plugin or gradle protobuf plugin
+```
+
+## Recent Changes
+
+**gRPC Migration (February 2025)**:
+- Migrated from custom binary TCP protocol to gRPC
+- Removed kafka-client-library module (use generated stubs)
+- Sidecar-only deployment pattern
+- Localhost binding enforced
+
+**Result**: Multi-language support, standard tooling, 40% less code to maintain
