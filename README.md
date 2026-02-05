@@ -251,22 +251,35 @@ fun main() = runBlocking {
 
 ## Deployment
 
-### Helm Chart (Recommended)
+### Helm Chart (Recommended - Production Ready)
 
+The Helm chart is the primary deployment method with production-ready defaults in sidecar mode.
+
+**Production Deployment:**
 ```bash
-# Quick install
+# Deploy sidecar configuration (ConfigMap + Service)
 helm install kafka-sidecar ./deployment/helm/kafka-tcp-sidecar \
+  -f deployment/helm/kafka-tcp-sidecar/examples/sidecar-production.yaml \
   --set kafka.bootstrapServers="kafka-broker:9092"
 
-# Production deployment with autoscaling
-helm install kafka-sidecar ./deployment/helm/kafka-tcp-sidecar \
-  --set replicaCount=3 \
-  --set autoscaling.enabled=true \
-  --set autoscaling.maxReplicas=20 \
-  --set kafka.bootstrapServers="kafka-1:9092,kafka-2:9092,kafka-3:9092"
+# Then add sidecar container to your application
+kubectl apply -f deployment/helm/kafka-tcp-sidecar/examples/application-deployment.yaml
 ```
 
-See [Helm README](deployment/helm/README.md) for complete documentation.
+**Development/Testing:**
+```bash
+helm install kafka-sidecar ./deployment/helm/kafka-tcp-sidecar \
+  -f deployment/helm/kafka-tcp-sidecar/examples/sidecar-development.yaml
+```
+
+**Alternative - Standalone Mode:**
+```bash
+# Centralized deployment with multiple replicas
+helm install kafka-sidecar ./deployment/helm/kafka-tcp-sidecar \
+  -f deployment/helm/kafka-tcp-sidecar/examples/standalone-ha.yaml
+```
+
+See [Helm Chart Documentation](deployment/helm/README.md) and [Configuration Examples](deployment/helm/kafka-tcp-sidecar/examples/README.md).
 
 ### Kubernetes Manifests
 

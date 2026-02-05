@@ -2,11 +2,12 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
-# Deployment mode: "standalone" or "sidecar"
-# - standalone: Deploy as a standalone service (creates Deployment)
-# - sidecar: Deploy as sidecar container (no Deployment, only ConfigMap/Service)
-deploymentMode: standalone
+# Deployment mode: "sidecar" (recommended) or "standalone"
+# - sidecar: ConfigMap + Service only. You add the sidecar container to your app pod (ultra-low latency)
+# - standalone: Full Deployment with replicas. Apps connect over network (centralized management)
+deploymentMode: sidecar
 
+# Only used in standalone mode
 replicaCount: 2
 
 image:

@@ -1,6 +1,8 @@
 # Kafka TCP Sidecar Helm Chart
 
-This Helm chart deploys the Kafka TCP Sidecar on Kubernetes.
+**The recommended way to deploy Kafka TCP Sidecar on Kubernetes.**
+
+This Helm chart provides a clean, intuitive way to deploy the sidecar with production-ready defaults.
 
 ## Prerequisites
 
@@ -8,18 +10,33 @@ This Helm chart deploys the Kafka TCP Sidecar on Kubernetes.
 - Helm 3.0+
 - Access to a Kafka cluster
 
-## Installation
+## Quick Start
 
-### Quick Start
+### Sidecar Mode (Recommended)
+
+Deploy ConfigMap and Service, then add the sidecar container to your application pods for ultra-low latency (500µs-1ms).
 
 ```bash
-# Install with default values
-helm install my-kafka-sidecar ./deployment/helm/kafka-tcp-sidecar \
-  --set kafka.bootstrapServers="kafka-broker:9092"
+# Production deployment
+helm install kafka-sidecar ./deployment/helm/kafka-tcp-sidecar \
+  -f deployment/helm/kafka-tcp-sidecar/examples/sidecar-production.yaml \
+  --set kafka.bootstrapServers="your-kafka-broker:9092"
 
-# Install with custom values
-helm install my-kafka-sidecar ./deployment/helm/kafka-tcp-sidecar \
-  --values my-values.yaml
+# Development/testing
+helm install kafka-sidecar ./deployment/helm/kafka-tcp-sidecar \
+  -f deployment/helm/kafka-tcp-sidecar/examples/sidecar-development.yaml
+```
+
+Then add the sidecar to your application deployment (see [examples/application-deployment.yaml](kafka-tcp-sidecar/examples/application-deployment.yaml)).
+
+### Standalone Mode (Alternative)
+
+Deploy as a centralized service with multiple replicas. Applications connect over the network.
+
+```bash
+# High-availability deployment
+helm install kafka-sidecar ./deployment/helm/kafka-tcp-sidecar \
+  -f deployment/helm/kafka-tcp-sidecar/examples/standalone-ha.yaml
 ```
 
 ### Custom Values Example

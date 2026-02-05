@@ -1,0 +1,87 @@
+# Production sidecar configuration
+# Deploy with: helm install kafka-sidecar ./deployment/helm/kafka-tcp-sidecar -f examples/sidecar-production.yaml
+
+# Sidecar mode (default)
+deploymentMode: sidecar
+
+# Kafka cluster configuration
+kafka:
+  # REQUIRED: Update with your Kafka brokers
+  bootstrapServers: "kafka-broker-1:9092,kafka-broker-2:9092,kafka-broker-3:9092"
+
+  producer:
+    compressionType: "LZ4"          # LZ4, SNAPPY, GZIP, or NONE
+    acks: "ALL"                     # ALL (most durable), 1, or 0
+    enableIdempotence: true         # Exactly-once semantics
+    lingerMs: 10                    # Batch delay for throughput
+    batchSize: 16384                # Batch size in bytes
+    maxInFlightRequests: 5          # Concurrent requests
+
+  consumer:
+    enableAutoCommit: false         # Manual commit for control
+    isolationLevel: "READ_COMMITTED" # READ_COMMITTED or READ_UNCOMMITTED
+    autoOffsetReset: "earliest"     # earliest, latest, or none
+    maxPollRecords: 500             # Max records per poll
+    sessionTimeoutMs: 30000         # Consumer session timeout
+    heartbeatIntervalMs: 3000       # Heartbeat interval
+
+  # Optional: Rack awareness for latency optimization
+  rack:
+    awareness:
+      enabled: false
+      rackId: "us-west-2a"
+
+# TCP server configuration
+server:
+  tcp:
+    port: 7000                      # TCP protocol port
+    maxConnections: 1000            # Max concurrent connections
+    requestTimeout: 30s             # Per-request timeout
+    gracefulShutdownTimeout: 30s    # Shutdown grace period
+  metrics:
+    port: 9090                      # Prometheus metrics port
+
+# Sidecar container resources (add these to your app deployment)
+resources:
+  requests:
+    cpu: 500m
+    memory: 512Mi
+  limits:
+    cpu: 1000m
+    memory: 1Gi
+
+# Health probe configuration
+livenessProbe:
+  httpGet:
+    path: /alive
+    port: metrics
+  initialDelaySeconds: 30
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3
+
+readinessProbe:
+  httpGet:
+    path: /ready
+    port: metrics
+  initialDelaySeconds: 10
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 3
+
+# Security context for sidecar container
+securityContext:
+  capabilities:
+    drop:
+    - ALL
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  runAsNonRoot: true
+  runAsUser: 1000
+
+# Optional: Additional environment variables
+extraEnv: []
+# - name: JAVA_OPTS
+#   value: "-Xmx768m -Xms512m"
+# - name: LOG_LEVEL
+#   value: "INFO"
