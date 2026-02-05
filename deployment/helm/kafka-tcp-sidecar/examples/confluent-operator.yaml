@@ -1,0 +1,52 @@
+# Deployment configuration for confluent-operator namespace
+# Deploy with: helm install kafka-sidecar ./deployment/helm/kafka-tcp-sidecar -n confluent-operator -f examples/confluent-operator.yaml
+
+# Standalone mode - creates Deployment
+deploymentMode: standalone
+
+# Single replica for testing
+replicaCount: 1
+
+# Kafka cluster configuration for Confluent Platform
+kafka:
+  # Confluent Kafka cluster in same namespace
+  bootstrapServers: "cluster1.confluent-operator:9092"
+
+  producer:
+    compressionType: "zstd"
+    acks: "ALL"
+    enableIdempotence: true
+    lingerMs: 10
+    batchSize: 16384
+    maxInFlightRequests: 5
+
+  consumer:
+    enableAutoCommit: false
+    isolationLevel: "READ_COMMITTED"
+    autoOffsetReset: "earliest"
+    maxPollRecords: 500
+    sessionTimeoutMs: 30000
+    heartbeatIntervalMs: 3000
+
+  # Rack awareness enabled by default
+  rack:
+    awareness:
+      enabled: true
+      rackId: ""  # Auto-detected from node topology
+
+# Resources for standalone service
+resources:
+  requests:
+    cpu: 500m
+    memory: 512Mi
+  limits:
+    cpu: 1000m
+    memory: 1Gi
+
+# Enable service for cross-pod access
+service:
+  type: ClusterIP
+  tcp:
+    port: 7000
+  metrics:
+    port: 9090

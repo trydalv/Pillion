@@ -14,6 +14,7 @@ import com.kafka.sidecar.server.tcp.RequestRouter
 import com.kafka.sidecar.server.tcp.TcpServer
 import com.sksamuel.hoplite.ConfigLoaderBuilder
 import com.sksamuel.hoplite.addResourceSource
+import com.sksamuel.hoplite.addFileSource
 import com.sksamuel.hoplite.sources.EnvironmentVariablesPropertySource
 import com.kafka.sidecar.server.metrics.MetricsServer
 import io.github.oshai.kotlinlogging.KotlinLogging
@@ -37,11 +38,23 @@ data class AppConfig(
 fun main() = runBlocking {
     logger.info { "Starting Kafka Sidecar Kotlin Native TCP" }
 
-    // Load configuration from application.yml
-    var config = ConfigLoaderBuilder.default()
-        .addResourceSource("/application.yml")
-        .build()
-        .loadConfigOrThrow<AppConfig>()
+    // Load configuration from CONFIG_PATH or fallback to classpath resource
+    val configPath = System.getenv("CONFIG_PATH")
+    val configLoader = if (configPath != null) {
+        logger.info { "Loading configuration from: $configPath" }
+        ConfigLoaderBuilder.default()
+            .addFileSource(configPath)
+            .addPropertySource(EnvironmentVariablesPropertySource(useUnderscoresAsSeparator = false, allowUppercaseNames = true))
+            .build()
+    } else {
+        logger.info { "Loading configuration from classpath: /application.yml" }
+        ConfigLoaderBuilder.default()
+            .addResourceSource("/application.yml")
+            .addPropertySource(EnvironmentVariablesPropertySource(useUnderscoresAsSeparator = false, allowUppercaseNames = true))
+            .build()
+    }
+
+    var config = configLoader.loadConfigOrThrow<AppConfig>()
 
     // Manual environment variable overrides (Hoplite's auto env vars don't work reliably)
     config = config.copy(

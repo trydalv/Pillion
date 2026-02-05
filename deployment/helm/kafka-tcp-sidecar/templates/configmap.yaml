@@ -16,29 +16,29 @@ data:
         port: {{ .Values.server.metrics.port }}
 
     kafka:
-      bootstrap-servers: {{ .Values.kafka.bootstrapServers | quote }}
+      bootstrapServers: {{ .Values.kafka.bootstrapServers | quote }}
       producer:
-        compression-type: {{ .Values.kafka.producer.compressionType }}
+        compressionType: {{ .Values.kafka.producer.compressionType | upper }}
         acks: {{ .Values.kafka.producer.acks }}
-        enable-idempotence: {{ .Values.kafka.producer.enableIdempotence }}
-        linger-ms: {{ .Values.kafka.producer.lingerMs }}
-        batch-size: {{ .Values.kafka.producer.batchSize }}
-        max-in-flight-requests: {{ .Values.kafka.producer.maxInFlightRequests }}
+        enableIdempotence: {{ .Values.kafka.producer.enableIdempotence }}
+        lingerMs: {{ .Values.kafka.producer.lingerMs }}
+        batchSize: {{ .Values.kafka.producer.batchSize }}
+        maxInFlightRequestsPerConnection: {{ .Values.kafka.producer.maxInFlightRequests }}
       consumer:
-        enable-auto-commit: {{ .Values.kafka.consumer.enableAutoCommit }}
-        isolation-level: {{ .Values.kafka.consumer.isolationLevel }}
-        auto-offset-reset: {{ .Values.kafka.consumer.autoOffsetReset }}
-        max-poll-records: {{ .Values.kafka.consumer.maxPollRecords }}
-        session-timeout-ms: {{ .Values.kafka.consumer.sessionTimeoutMs }}
-        heartbeat-interval-ms: {{ .Values.kafka.consumer.heartbeatIntervalMs }}
+        enableAutoCommit: {{ .Values.kafka.consumer.enableAutoCommit }}
+        isolationLevel: {{ .Values.kafka.consumer.isolationLevel | upper | replace "_" "_" }}
+        autoOffsetReset: {{ .Values.kafka.consumer.autoOffsetReset | upper }}
+        maxPollRecords: {{ .Values.kafka.consumer.maxPollRecords }}
+        sessionTimeoutMs: {{ .Values.kafka.consumer.sessionTimeoutMs }}
+        heartbeatIntervalMs: {{ .Values.kafka.consumer.heartbeatIntervalMs }}
       {{- if .Values.kafka.rack.awareness.enabled }}
       rack:
-        awareness:
-          enabled: true
-          {{- if .Values.kafka.rack.awareness.rackId }}
-          rack-id: {{ .Values.kafka.rack.awareness.rackId | quote }}
-          {{- else }}
-          # Rack ID will be injected via environment variable from downward API
-          rack-id: "${RACK_ID}"
-          {{- end }}
+        enabled: true
+        envVar: "RACK_ID"
+        {{- if .Values.kafka.rack.awareness.rackId }}
+        source: STATIC
+        staticValue: {{ .Values.kafka.rack.awareness.rackId | quote }}
+        {{- else }}
+        source: ENV
+        {{- end }}
       {{- end }}
