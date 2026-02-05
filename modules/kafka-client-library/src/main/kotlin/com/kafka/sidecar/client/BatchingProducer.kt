@@ -2,15 +2,16 @@ package com.kafka.sidecar.client
 
 import com.kafka.sidecar.protocol.ProduceResponse
 import com.kafka.sidecar.protocol.ProducerMessage
-import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.logging.Level
+import java.util.logging.Logger
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
-private val logger = KotlinLogging.logger {}
+private val logger = Logger.getLogger("com.kafka.sidecar.client.BatchingProducer")
 
 /**
  * Batching producer for client-side message batching
@@ -116,7 +117,7 @@ class BatchingProducer(
             return
         }
 
-        logger.debug { "Flushing batch for topic $topic: ${batch.size} messages" }
+        logger.fine("Flushing batch for topic $topic: ${batch.size} messages")
 
         try {
             val response = client.produce(topic, batch.messages)
@@ -134,7 +135,7 @@ class BatchingProducer(
                 batch.deferreds.forEach { it.complete(response) }
             }
         } catch (e: Exception) {
-            logger.error(e) { "Error flushing batch for topic $topic" }
+            logger.log(Level.SEVERE, "Error flushing batch for topic $topic", e)
             batch.deferreds.forEach { it.completeExceptionally(e) }
         }
     }
@@ -156,7 +157,7 @@ class BatchingProducer(
         if (closed) return
         closed = true
 
-        logger.info { "Closing batching producer, flushing pending batches" }
+        logger.info("Closing batching producer, flushing pending batches")
 
         runBlocking {
             flush()

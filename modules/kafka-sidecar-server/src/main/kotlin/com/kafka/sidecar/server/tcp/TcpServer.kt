@@ -1,16 +1,17 @@
 package com.kafka.sidecar.server.tcp
 
-import io.github.oshai.kotlinlogging.KotlinLogging
 import io.ktor.network.selector.*
 import io.ktor.network.sockets.*
 import kotlinx.coroutines.*
 import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.logging.Level
+import java.util.logging.Logger
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-private val logger = KotlinLogging.logger {}
+private val logger = Logger.getLogger("com.kafka.sidecar.server.tcp.TcpServer")
 
 /**
  * TCP server for handling client connections with graceful shutdown support
@@ -41,13 +42,13 @@ class TcpServer(
         serverSocket = socket
 
         running = true
-        logger.info { "TCP server started on port $port" }
+        logger.info("TCP server started on port $port")
 
         try {
             while (running) {
                 val clientSocket = socket.accept()
                 val remoteAddress = clientSocket.remoteAddress.toString()
-                logger.debug { "Accepted connection from $remoteAddress" }
+                logger.fine("Accepted connection from $remoteAddress")
 
                 val connectionId = connectionIdCounter.incrementAndGet()
                 val job = serverScope.launch {
@@ -60,9 +61,9 @@ class TcpServer(
                 activeConnections[connectionId] = job
             }
         } catch (e: CancellationException) {
-            logger.info { "TCP server shutting down" }
+            logger.info("TCP server shutting down")
         } catch (e: Exception) {
-            logger.error(e) { "Error in TCP server" }
+            logger.log(Level.SEVERE, "Error in TCP server", e)
         } finally {
             socket.close()
         }
@@ -76,16 +77,16 @@ class TcpServer(
         try {
             handler.handle()
         } catch (e: CancellationException) {
-            logger.debug { "Client handler cancelled: $remoteAddress" }
+            logger.fine("Client handler cancelled: $remoteAddress")
         } catch (e: Exception) {
-            logger.error(e) { "Error handling client: $remoteAddress" }
+            logger.log(Level.SEVERE, "Error handling client: $remoteAddress", e)
         } finally {
             try {
                 socket.close()
             } catch (e: Exception) {
-                logger.warn(e) { "Error closing socket: $remoteAddress" }
+                logger.log(Level.WARNING, "Error closing socket: $remoteAddress", e)
             }
-            logger.debug { "Connection closed: $remoteAddress" }
+            logger.fine("Connection closed: $remoteAddress")
         }
     }
 
@@ -105,7 +106,7 @@ class TcpServer(
      * @param gracePeriod Maximum time to wait for in-flight requests (default: 30s)
      */
     suspend fun shutdown(gracePeriod: Duration = 30.seconds) {
-        logger.info { "Starting graceful shutdown (grace period: $gracePeriod)" }
+        logger.info("Starting graceful shutdown (grace period: $gracePeriod)")
 
         // Stop accepting new connections
         running = false
@@ -114,27 +115,27 @@ class TcpServer(
         // Wait for active connections to complete
         val activeCount = activeConnections.size
         if (activeCount > 0) {
-            logger.info { "Waiting for $activeCount active connections to complete" }
+            logger.info("Waiting for $activeCount active connections to complete")
 
             try {
                 withTimeout(gracePeriod) {
                     // Wait for all connection jobs to complete
                     activeConnections.values.forEach { it.join() }
                 }
-                logger.info { "All connections completed gracefully" }
+                logger.info("All connections completed gracefully")
             } catch (e: TimeoutCancellationException) {
                 val remaining = activeConnections.size
-                logger.warn { "Grace period expired with $remaining connections still active, forcing shutdown" }
+                logger.warning("Grace period expired with $remaining connections still active, forcing shutdown")
             }
         } else {
-            logger.info { "No active connections to wait for" }
+            logger.info("No active connections to wait for")
         }
 
         // Clean up resources
         selectorManager.close()
         serverScope.cancel()
 
-        logger.info { "Graceful shutdown completed" }
+        logger.info("Graceful shutdown completed")
     }
 
     /**

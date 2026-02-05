@@ -2,7 +2,6 @@ package com.kafka.sidecar.client
 
 import com.kafka.sidecar.protocol.Message
 import com.kafka.sidecar.protocol.Serialization
-import io.github.oshai.kotlinlogging.KotlinLogging
 import io.ktor.network.selector.*
 import io.ktor.network.sockets.*
 import io.ktor.utils.io.*
@@ -12,8 +11,10 @@ import kotlinx.coroutines.sync.withLock
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.logging.Level
+import java.util.logging.Logger
 
-private val logger = KotlinLogging.logger {}
+private val logger = Logger.getLogger("com.kafka.sidecar.client.TcpConnection")
 
 /**
  * TCP connection to Kafka sidecar
@@ -54,7 +55,7 @@ class TcpConnection private constructor(
             writeChannel.flush()
         }
 
-        logger.trace { "Sent message: version=${message.version}, type=${message.type}, requestId=${message.requestId}" }
+        logger.finest("Sent message: version=${message.version}, type=${message.type}, requestId=${message.requestId}")
     }
 
     /**
@@ -82,7 +83,7 @@ class TcpConnection private constructor(
         readChannel.readFully(payload, 0, length)
 
         val message = Serialization.deserialize<Message>(payload)
-        logger.trace { "Received message: version=${message.version}, type=${message.type}, requestId=${message.requestId}" }
+        logger.finest("Received message: version=${message.version}, type=${message.type}, requestId=${message.requestId}")
         return message
     }
 
@@ -111,9 +112,9 @@ class TcpConnection private constructor(
             try {
                 socket.close()
                 selectorManager.close()
-                logger.debug { "Connection closed to $host:$port" }
+                logger.fine("Connection closed to $host:$port")
             } catch (e: Exception) {
-                logger.warn(e) { "Error closing connection" }
+                logger.log(Level.WARNING, "Error closing connection", e)
             }
         }
     }
@@ -125,12 +126,12 @@ class TcpConnection private constructor(
          * Create and connect a new TCP connection
          */
         suspend fun connect(host: String, port: Int): TcpConnection {
-            logger.debug { "Connecting to $host:$port" }
+            logger.fine("Connecting to $host:$port")
 
             val selectorManager = SelectorManager(Dispatchers.IO)
             val socket = aSocket(selectorManager).tcp().connect(host, port)
 
-            logger.debug { "Connected to $host:$port" }
+            logger.fine("Connected to $host:$port")
 
             return TcpConnection(host, port, socket, selectorManager)
         }

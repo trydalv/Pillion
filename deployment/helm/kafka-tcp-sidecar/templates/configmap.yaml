@@ -5,40 +5,39 @@ metadata:
   labels:
     {{- include "kafka-tcp-sidecar.labels" . | nindent 4 }}
 data:
-  application.yml: |
-    server:
-      tcp:
-        port: {{ .Values.server.tcp.port }}
-        max-connections: {{ .Values.server.tcp.maxConnections }}
-        request-timeout: {{ .Values.server.tcp.requestTimeout }}
-        graceful-shutdown-timeout: {{ .Values.server.tcp.gracefulShutdownTimeout }}
-      metrics:
-        port: {{ .Values.server.metrics.port }}
-
-    kafka:
-      bootstrapServers: {{ .Values.kafka.bootstrapServers | quote }}
-      producer:
-        compressionType: {{ .Values.kafka.producer.compressionType | upper }}
-        acks: {{ .Values.kafka.producer.acks }}
-        enableIdempotence: {{ .Values.kafka.producer.enableIdempotence }}
-        lingerMs: {{ .Values.kafka.producer.lingerMs }}
-        batchSize: {{ .Values.kafka.producer.batchSize }}
-        maxInFlightRequestsPerConnection: {{ .Values.kafka.producer.maxInFlightRequests }}
-      consumer:
-        enableAutoCommit: {{ .Values.kafka.consumer.enableAutoCommit }}
-        isolationLevel: {{ .Values.kafka.consumer.isolationLevel | upper | replace "_" "_" }}
-        autoOffsetReset: {{ .Values.kafka.consumer.autoOffsetReset | upper }}
-        maxPollRecords: {{ .Values.kafka.consumer.maxPollRecords }}
-        sessionTimeoutMs: {{ .Values.kafka.consumer.sessionTimeoutMs }}
-        heartbeatIntervalMs: {{ .Values.kafka.consumer.heartbeatIntervalMs }}
-      {{- if .Values.kafka.rack.awareness.enabled }}
-      rack:
-        enabled: true
-        envVar: "RACK_ID"
-        {{- if .Values.kafka.rack.awareness.rackId }}
-        source: STATIC
-        staticValue: {{ .Values.kafka.rack.awareness.rackId | quote }}
-        {{- else }}
-        source: ENV
-        {{- end }}
-      {{- end }}
+  application.json: |
+    {
+      "server": {
+        "tcpPort": {{ .Values.server.tcp.port }},
+        "metricsPort": {{ .Values.server.metrics.port }}
+      },
+      "kafka": {
+        "bootstrapServers": {{ .Values.kafka.bootstrapServers | quote }},
+        "producer": {
+          "compressionType": {{ .Values.kafka.producer.compressionType | upper | quote }},
+          "acks": {{ .Values.kafka.producer.acks | quote }},
+          "enableIdempotence": {{ .Values.kafka.producer.enableIdempotence }},
+          "lingerMs": {{ .Values.kafka.producer.lingerMs }},
+          "batchSize": {{ .Values.kafka.producer.batchSize }},
+          "maxInFlightRequestsPerConnection": {{ .Values.kafka.producer.maxInFlightRequests }}
+        },
+        "consumer": {
+          "enableAutoCommit": {{ .Values.kafka.consumer.enableAutoCommit }},
+          "isolationLevel": {{ .Values.kafka.consumer.isolationLevel | upper | replace "_" "_" | quote }},
+          "autoOffsetReset": {{ .Values.kafka.consumer.autoOffsetReset | upper | quote }},
+          "maxPollRecords": {{ .Values.kafka.consumer.maxPollRecords }},
+          "sessionTimeoutMs": {{ .Values.kafka.consumer.sessionTimeoutMs }},
+          "heartbeatIntervalMs": {{ .Values.kafka.consumer.heartbeatIntervalMs }}
+        }{{- if .Values.kafka.rack.awareness.enabled }},
+        "rack": {
+          "enabled": true,
+          "envVar": "RACK_ID",
+          {{- if .Values.kafka.rack.awareness.rackId }}
+          "source": "STATIC",
+          "staticValue": {{ .Values.kafka.rack.awareness.rackId | quote }}
+          {{- else }}
+          "source": "ENV"
+          {{- end }}
+        }{{- end }}
+      }
+    }

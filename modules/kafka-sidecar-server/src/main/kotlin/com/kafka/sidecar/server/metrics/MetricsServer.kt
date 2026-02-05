@@ -1,17 +1,14 @@
 package com.kafka.sidecar.server.metrics
 
-import io.github.oshai.kotlinlogging.KotlinLogging
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.engine.*
 import io.ktor.server.netty.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
-import io.micrometer.core.instrument.MeterRegistry
-import io.micrometer.prometheus.PrometheusConfig
-import io.micrometer.prometheus.PrometheusMeterRegistry
+import java.util.logging.Logger
 
-private val logger = KotlinLogging.logger {}
+private val logger = Logger.getLogger("com.kafka.sidecar.server.metrics.MetricsServer")
 
 /**
  * HTTP server for exposing Prometheus metrics
@@ -20,7 +17,7 @@ private val logger = KotlinLogging.logger {}
  */
 class MetricsServer(
     private val port: Int,
-    private val meterRegistry: MeterRegistry
+    private val metricsRegistry: SimpleMetricsRegistry
 ) {
     private var server: EmbeddedServer<*, *>? = null
 
@@ -28,27 +25,19 @@ class MetricsServer(
      * Start metrics HTTP server
      */
     fun start() {
-        logger.info { "Starting metrics server on port $port" }
+        logger.info("Starting metrics server on port $port")
 
         server = embeddedServer(Netty, port = port) {
             routing {
                 // Prometheus endpoint (Spring Boot Actuator compatible path)
                 get("/actuator/prometheus") {
-                    val metrics = if (meterRegistry is PrometheusMeterRegistry) {
-                        meterRegistry.scrape()
-                    } else {
-                        "# Metrics not available (registry is not PrometheusMeterRegistry)\n"
-                    }
+                    val metrics = metricsRegistry.scrape()
                     call.respondText(metrics, ContentType.Text.Plain)
                 }
 
                 // Alternative endpoint (shorter path)
                 get("/metrics") {
-                    val metrics = if (meterRegistry is PrometheusMeterRegistry) {
-                        meterRegistry.scrape()
-                    } else {
-                        "# Metrics not available (registry is not PrometheusMeterRegistry)\n"
-                    }
+                    val metrics = metricsRegistry.scrape()
                     call.respondText(metrics, ContentType.Text.Plain)
                 }
 
@@ -78,14 +67,14 @@ class MetricsServer(
             }
         }.start(wait = false)
 
-        logger.info { "Metrics server started successfully on http://0.0.0.0:$port" }
+        logger.info("Metrics server started successfully on http://0.0.0.0:$port")
     }
 
     /**
      * Stop metrics server
      */
     fun stop() {
-        logger.info { "Stopping metrics server" }
+        logger.info("Stopping metrics server")
         server?.stop(1000, 5000)
     }
 

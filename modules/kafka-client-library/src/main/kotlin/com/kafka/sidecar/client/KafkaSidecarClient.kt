@@ -1,18 +1,18 @@
 package com.kafka.sidecar.client
 
 import com.kafka.sidecar.protocol.*
-import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.logging.Logger
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
-private val logger = KotlinLogging.logger {}
+private val logger = Logger.getLogger("com.kafka.sidecar.client.KafkaSidecarClient")
 
 /**
  * Client for Kafka Sidecar Kotlin Native TCP
@@ -44,7 +44,7 @@ class KafkaSidecarClient(
         topic: String,
         messages: List<ProducerMessage>
     ): ProduceResponse {
-        logger.debug { "Producing ${messages.size} messages to topic: $topic" }
+        logger.fine("Producing ${messages.size} messages to topic: $topic")
 
         val request = ProduceRequest(topic, messages)
         return sendRequest(MessageType.PRODUCE_REQUEST, request)
@@ -72,7 +72,7 @@ class KafkaSidecarClient(
         timeout: Long = 5000,
         maxMessages: Int = 100
     ): ConsumeResponse {
-        logger.debug { "Consuming from topics: $topics, groupId: $groupId" }
+        logger.fine("Consuming from topics: $topics, groupId: $groupId")
 
         val request = ConsumeRequest(topics, groupId, timeout, maxMessages)
         return sendRequest(MessageType.CONSUME_REQUEST, request)
@@ -94,7 +94,7 @@ class KafkaSidecarClient(
         groupId: String,
         pollInterval: Duration = 1.seconds
     ): Flow<KafkaMessage> = flow {
-        logger.info { "Starting consume flow for topics: $topics, groupId: $groupId" }
+        logger.info("Starting consume flow for topics: $topics, groupId: $groupId")
 
         while (currentCoroutineContext().isActive) {
             val response = consume(topics, groupId)
@@ -107,7 +107,7 @@ class KafkaSidecarClient(
             }
         }
 
-        logger.info { "Consume flow stopped for topics: $topics" }
+        logger.info("Consume flow stopped for topics: $topics")
     }
 
     /**
@@ -123,7 +123,7 @@ class KafkaSidecarClient(
         topics: List<String>,
         offsets: List<OffsetSpec> = emptyList()
     ): CommitResponse {
-        logger.debug { "Committing offsets for groupId: $groupId, topics: $topics" }
+        logger.fine("Committing offsets for groupId: $groupId, topics: $topics")
 
         val request = CommitRequest(groupId, topics, offsets)
         return sendRequest(MessageType.COMMIT_REQUEST, request)
@@ -135,7 +135,7 @@ class KafkaSidecarClient(
      * @return Health response with status
      */
     suspend fun health(): HealthResponse {
-        logger.debug { "Checking sidecar health" }
+        logger.fine("Checking sidecar health")
 
         val request = HealthRequest()
         return sendRequest(MessageType.HEALTH_REQUEST, request)
@@ -213,7 +213,7 @@ class KafkaSidecarClient(
      * List all Kafka topics
      */
     suspend fun listTopics(includeInternal: Boolean = false): ListTopicsResponse {
-        logger.debug { "Listing topics (includeInternal: $includeInternal)" }
+        logger.fine("Listing topics (includeInternal: $includeInternal)")
 
         val request = ListTopicsRequest(includeInternal)
         return sendRequest(MessageType.LIST_TOPICS_REQUEST, request)
@@ -223,7 +223,7 @@ class KafkaSidecarClient(
      * Describe a Kafka topic
      */
     suspend fun describeTopic(name: String): DescribeTopicResponse {
-        logger.debug { "Describing topic: $name" }
+        logger.fine("Describing topic: $name")
 
         val request = DescribeTopicRequest(name)
         return sendRequest(MessageType.DESCRIBE_TOPIC_REQUEST, request)
@@ -235,7 +235,7 @@ class KafkaSidecarClient(
      * List all consumer groups
      */
     suspend fun listConsumerGroups(): ListConsumerGroupsResponse {
-        logger.debug { "Listing consumer groups" }
+        logger.fine("Listing consumer groups")
 
         val request = ListConsumerGroupsRequest()
         return sendRequest(MessageType.LIST_CONSUMER_GROUPS_REQUEST, request)
@@ -245,7 +245,7 @@ class KafkaSidecarClient(
      * Describe a consumer group
      */
     suspend fun describeConsumerGroup(groupId: String): DescribeConsumerGroupResponse {
-        logger.debug { "Describing consumer group: $groupId" }
+        logger.fine("Describing consumer group: $groupId")
 
         val request = DescribeConsumerGroupRequest(groupId)
         return sendRequest(MessageType.DESCRIBE_CONSUMER_GROUP_REQUEST, request)
@@ -255,7 +255,7 @@ class KafkaSidecarClient(
      * Close client and all connections
      */
     override fun close() {
-        logger.info { "Closing Kafka sidecar client" }
+        logger.info("Closing Kafka sidecar client")
         connectionPool.close()
     }
 }

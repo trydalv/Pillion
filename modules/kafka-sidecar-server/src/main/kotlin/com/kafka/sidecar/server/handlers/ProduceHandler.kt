@@ -4,9 +4,10 @@ import com.kafka.sidecar.protocol.ProduceRequest
 import com.kafka.sidecar.protocol.ProduceResponse
 import com.kafka.sidecar.server.producer.KafkaProducer
 import com.kafka.sidecar.server.producer.ProducerMessage
-import io.github.oshai.kotlinlogging.KotlinLogging
+import java.util.logging.Level
+import java.util.logging.Logger
 
-private val logger = KotlinLogging.logger {}
+private val logger = Logger.getLogger("com.kafka.sidecar.server.handlers.ProduceHandler")
 
 /**
  * Handler for produce requests
@@ -16,12 +17,12 @@ class ProduceHandler(
 ) {
 
     suspend fun handle(request: ProduceRequest): ProduceResponse {
-        logger.debug { "Handling produce request: topic=${request.topic}, messages=${request.messages.size}" }
+        logger.fine("Handling produce request: topic=${request.topic}, messages=${request.messages.size}")
 
         return try {
             executeProduceRequest(request)
         } catch (e: Exception) {
-            logger.error(e) { "Error producing messages to topic ${request.topic}" }
+            logger.log(Level.SEVERE, "Error producing messages to topic ${request.topic}", e)
             ProduceResponse(
                 success = 0,
                 failed = request.messages.size,

@@ -4,10 +4,11 @@ import com.kafka.sidecar.protocol.ConsumeRequest
 import com.kafka.sidecar.protocol.ConsumeResponse
 import com.kafka.sidecar.protocol.KafkaMessage
 import com.kafka.sidecar.server.consumer.ConsumerManager
-import io.github.oshai.kotlinlogging.KotlinLogging
 import java.time.Duration
+import java.util.logging.Level
+import java.util.logging.Logger
 
-private val logger = KotlinLogging.logger {}
+private val logger = Logger.getLogger("com.kafka.sidecar.server.handlers.ConsumeHandler")
 
 /**
  * Handler for consume requests
@@ -19,10 +20,7 @@ class ConsumeHandler(
 ) {
 
     suspend fun handle(request: ConsumeRequest): ConsumeResponse {
-        logger.debug {
-            "Handling consume request: topics=${request.topics}, groupId=${request.groupId}, " +
-            "timeout=${request.timeout}ms, maxMessages=${request.maxMessages}"
-        }
+        logger.fine("Handling consume request: topics=${request.topics}, groupId=${request.groupId}, timeout=${request.timeout}ms, maxMessages=${request.maxMessages}")
 
         return try {
             // Get or create consumer for this group
@@ -53,7 +51,7 @@ class ConsumeHandler(
                 count = protocolMessages.size
             )
         } catch (e: Exception) {
-            logger.error(e) { "Error consuming messages from topics ${request.topics} for group ${request.groupId}" }
+            logger.log(Level.SEVERE, "Error consuming messages from topics ${request.topics} for group ${request.groupId}", e)
             ConsumeResponse(
                 messages = emptyList(),
                 count = 0

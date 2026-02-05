@@ -13,16 +13,9 @@ dependencies {
     // Coroutines
     api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
 
-    // Logging
-    implementation("io.github.oshai:kotlin-logging-jvm:7.0.0")
+    // Logging - using java.util.logging (JUL) native Java logging
 
-    // Metrics
-    // Note: Staying on 1.12.x due to Kotlin 2.x compatibility issues with prometheus registry in 1.13+
-    api("io.micrometer:micrometer-core:1.12.0")
-
-    // OpenTelemetry for distributed tracing
-    implementation("io.opentelemetry:opentelemetry-api:1.44.1")
-    implementation("io.opentelemetry:opentelemetry-context:1.44.1")
+    // Metrics - client library doesn't need metrics dependencies
 
     // Compression support
     implementation("org.xerial.snappy:snappy-java:1.1.10.7")

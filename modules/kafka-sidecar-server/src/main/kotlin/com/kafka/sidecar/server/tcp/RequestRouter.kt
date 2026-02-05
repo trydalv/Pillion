@@ -6,9 +6,10 @@ import com.kafka.sidecar.server.handlers.ConsumeHandler
 import com.kafka.sidecar.server.handlers.ConsumerGroupAdminHandler
 import com.kafka.sidecar.server.handlers.ProduceHandler
 import com.kafka.sidecar.server.handlers.TopicAdminHandler
-import io.github.oshai.kotlinlogging.KotlinLogging
+import java.util.logging.Level
+import java.util.logging.Logger
 
-private val logger = KotlinLogging.logger {}
+private val logger = Logger.getLogger("com.kafka.sidecar.server.tcp.RequestRouter")
 
 /**
  * Routes messages to appropriate handlers based on message type
@@ -53,14 +54,14 @@ class RequestRouter(
                 )
             }
         } catch (e: IllegalArgumentException) {
-            logger.error(e) { "Unknown message type: ${message.type}" }
+            logger.log(Level.SEVERE, "Unknown message type: ${message.type}", e)
             createErrorResponse(
                 message.requestId,
                 "UNKNOWN_MESSAGE_TYPE",
                 "Unknown message type byte: 0x${message.type.toString(16)}"
             )
         } catch (e: Exception) {
-            logger.error(e) { "Error routing message" }
+            logger.log(Level.SEVERE, "Error routing message", e)
             createErrorResponse(
                 message.requestId,
                 "INTERNAL_ERROR",

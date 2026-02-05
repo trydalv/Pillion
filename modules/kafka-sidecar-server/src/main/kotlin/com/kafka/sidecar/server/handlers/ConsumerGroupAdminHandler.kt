@@ -2,14 +2,15 @@ package com.kafka.sidecar.server.handlers
 
 import com.kafka.sidecar.protocol.*
 import com.kafka.sidecar.server.config.KafkaConfig
-import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.apache.kafka.clients.admin.AdminClient
 import org.apache.kafka.clients.admin.AdminClientConfig
 import java.util.Properties
+import java.util.logging.Level
+import java.util.logging.Logger
 
-private val logger = KotlinLogging.logger {}
+private val logger = Logger.getLogger("com.kafka.sidecar.server.handlers.ConsumerGroupAdminHandler")
 
 /**
  * Handler for consumer group admin operations
@@ -29,14 +30,14 @@ class ConsumerGroupAdminHandler(
             put(AdminClientConfig.DEFAULT_API_TIMEOUT_MS_CONFIG, 60000)
         }
         adminClient = AdminClient.create(props)
-        logger.info { "Consumer group admin handler initialized with bootstrap servers: ${kafkaConfig.bootstrapServers}" }
+        logger.info("Consumer group admin handler initialized with bootstrap servers: ${kafkaConfig.bootstrapServers}")
     }
 
     /**
      * List all consumer groups
      */
     suspend fun handle(request: ListConsumerGroupsRequest): ListConsumerGroupsResponse = withContext(Dispatchers.IO) {
-        logger.debug { "Listing consumer groups" }
+        logger.fine("Listing consumer groups")
 
         return@withContext try {
             val listings = adminClient.listConsumerGroups().all().get()
@@ -48,10 +49,10 @@ class ConsumerGroupAdminHandler(
                 )
             }.sortedBy { it.groupId }
 
-            logger.debug { "Found ${groups.size} consumer groups" }
+            logger.fine("Found ${groups.size} consumer groups")
             ListConsumerGroupsResponse(groups = groups)
         } catch (e: Exception) {
-            logger.error(e) { "Failed to list consumer groups" }
+            logger.log(Level.SEVERE, "Failed to list consumer groups", e)
             ListConsumerGroupsResponse(groups = emptyList())
         }
     }
@@ -60,7 +61,7 @@ class ConsumerGroupAdminHandler(
      * Describe a consumer group
      */
     suspend fun handle(request: DescribeConsumerGroupRequest): DescribeConsumerGroupResponse = withContext(Dispatchers.IO) {
-        logger.debug { "Describing consumer group: ${request.groupId}" }
+        logger.fine("Describing consumer group: ${request.groupId}")
 
         return@withContext try {
             val description = adminClient.describeConsumerGroups(listOf(request.groupId))
@@ -96,7 +97,7 @@ class ConsumerGroupAdminHandler(
             val coordinator = description.coordinator()
             val coordinatorInfo = "${coordinator.host()}:${coordinator.port()}"
 
-            logger.debug { "Consumer group ${request.groupId} has ${members.size} members" }
+            logger.fine("Consumer group ${request.groupId} has ${members.size} members")
 
             DescribeConsumerGroupResponse(
                 groupId = description.groupId(),
@@ -105,13 +106,13 @@ class ConsumerGroupAdminHandler(
                 coordinator = coordinatorInfo
             )
         } catch (e: Exception) {
-            logger.error(e) { "Failed to describe consumer group: ${request.groupId}" }
+            logger.log(Level.SEVERE, "Failed to describe consumer group: ${request.groupId}", e)
             throw e
         }
     }
 
     override fun close() {
-        logger.info { "Closing consumer group admin handler" }
+        logger.info("Closing consumer group admin handler")
         adminClient.close()
     }
 }

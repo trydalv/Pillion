@@ -2,15 +2,16 @@ package com.kafka.sidecar.server.handlers
 
 import com.kafka.sidecar.protocol.*
 import com.kafka.sidecar.server.config.KafkaConfig
-import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.apache.kafka.clients.admin.AdminClient
 import org.apache.kafka.clients.admin.AdminClientConfig
 import org.apache.kafka.common.config.ConfigResource
 import java.util.Properties
+import java.util.logging.Level
+import java.util.logging.Logger
 
-private val logger = KotlinLogging.logger {}
+private val logger = Logger.getLogger("com.kafka.sidecar.server.handlers.TopicAdminHandler")
 
 /**
  * Handler for topic admin operations (read-only)
@@ -31,14 +32,14 @@ class TopicAdminHandler(
             put(AdminClientConfig.DEFAULT_API_TIMEOUT_MS_CONFIG, 60000)
         }
         adminClient = AdminClient.create(props)
-        logger.info { "Topic admin handler (read-only) initialized with bootstrap servers: ${kafkaConfig.bootstrapServers}" }
+        logger.info("Topic admin handler (read-only) initialized with bootstrap servers: ${kafkaConfig.bootstrapServers}")
     }
 
     /**
      * List all Kafka topics
      */
     suspend fun handle(request: ListTopicsRequest): ListTopicsResponse = withContext(Dispatchers.IO) {
-        logger.debug { "Listing topics (includeInternal: ${request.includeInternal})" }
+        logger.fine("Listing topics (includeInternal: ${request.includeInternal})")
 
         return@withContext try {
             val listings = adminClient.listTopics().listings().get()
@@ -48,10 +49,10 @@ class TopicAdminHandler(
                 .map { it.name() }
                 .sorted()
 
-            logger.debug { "Found ${topics.size} topics" }
+            logger.fine("Found ${topics.size} topics")
             ListTopicsResponse(topics = topics)
         } catch (e: Exception) {
-            logger.error(e) { "Failed to list topics" }
+            logger.log(Level.SEVERE, "Failed to list topics", e)
             ListTopicsResponse(topics = emptyList())
         }
     }
@@ -60,7 +61,7 @@ class TopicAdminHandler(
      * Describe a Kafka topic
      */
     suspend fun handle(request: DescribeTopicRequest): DescribeTopicResponse = withContext(Dispatchers.IO) {
-        logger.debug { "Describing topic: ${request.name}" }
+        logger.fine("Describing topic: ${request.name}")
 
         return@withContext try {
             // Get topic description
@@ -88,7 +89,7 @@ class TopicAdminHandler(
                 )
             }
 
-            logger.debug { "Topic ${request.name} has ${description.partitions().size} partitions" }
+            logger.fine("Topic ${request.name} has ${description.partitions().size} partitions")
 
             DescribeTopicResponse(
                 name = description.name(),
@@ -98,13 +99,13 @@ class TopicAdminHandler(
                 partitionInfo = partitionInfoList
             )
         } catch (e: Exception) {
-            logger.error(e) { "Failed to describe topic: ${request.name}" }
+            logger.log(Level.SEVERE, "Failed to describe topic: ${request.name}", e)
             throw e
         }
     }
 
     override fun close() {
-        logger.info { "Closing topic admin handler" }
+        logger.info("Closing topic admin handler")
         adminClient.close()
     }
 }

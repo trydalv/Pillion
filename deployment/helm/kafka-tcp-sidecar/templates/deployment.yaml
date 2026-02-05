@@ -57,7 +57,7 @@ spec:
         {{- end }}
         env:
         - name: CONFIG_PATH
-          value: /app/config/application.yml
+          value: /app/config/application.json
         {{- if and .Values.kafka.rack.awareness.enabled (not .Values.kafka.rack.awareness.rackId) }}
         # Auto-detect rack ID from Kubernetes node topology
         - name: RACK_ID

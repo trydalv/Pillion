@@ -3,21 +3,21 @@ package com.kafka.sidecar.server.producer
 import com.kafka.sidecar.server.config.KafkaConfig
 import com.kafka.sidecar.server.config.getRackId
 import com.kafka.sidecar.server.serialization.KafkaSerializer
-import io.github.oshai.kotlinlogging.KotlinLogging
-import io.micrometer.core.instrument.MeterRegistry
-import io.micrometer.core.instrument.Tags
+import com.kafka.sidecar.server.metrics.SimpleMetricsRegistry
 import kotlinx.coroutines.*
 import org.apache.kafka.clients.producer.ProducerConfig
 import org.apache.kafka.clients.producer.ProducerRecord
 import org.apache.kafka.clients.producer.RecordMetadata
 import org.apache.kafka.common.serialization.ByteArraySerializer
 import java.util.concurrent.ConcurrentHashMap
+import java.util.logging.Level
+import java.util.logging.Logger
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-private val logger = KotlinLogging.logger {}
+private val logger = Logger.getLogger("com.kafka.sidecar.server.producer.KafkaProducer")
 
 /**
  * Kotlin-native Kafka producer with coroutines support
@@ -26,7 +26,7 @@ class KafkaProducer<K : Any, V : Any>(
     private val config: KafkaConfig,
     private val keySerializer: KafkaSerializer<K>,
     private val valueSerializer: KafkaSerializer<V>,
-    private val meterRegistry: MeterRegistry? = null
+    private val metricsRegistry: SimpleMetricsRegistry? = null
 ) : AutoCloseable {
 
     private val producer: org.apache.kafka.clients.producer.KafkaProducer<ByteArray, ByteArray>
@@ -38,7 +38,7 @@ class KafkaProducer<K : Any, V : Any>(
     init {
         val props = buildProducerProperties()
         producer = org.apache.kafka.clients.producer.KafkaProducer(props)
-        logger.info { "Kafka producer initialized with bootstrap servers: ${config.bootstrapServers}" }
+        logger.info("Kafka producer initialized with bootstrap servers: ${config.bootstrapServers}")
     }
 
     /**
@@ -56,17 +56,17 @@ class KafkaProducer<K : Any, V : Any>(
 
                 producer.send(record) { metadata, exception ->
                     if (exception != null) {
-                        logger.error(exception) { "Failed to produce message to topic $topic" }
+                        logger.log(Level.SEVERE, "Failed to produce message to topic $topic", exception)
                         recordFailure(topic)
                         continuation.resumeWithException(exception)
                     } else {
-                        logger.debug { "Message produced to topic $topic, partition ${metadata.partition()}, offset ${metadata.offset()}" }
+                        logger.fine("Message produced to topic $topic, partition ${metadata.partition()}, offset ${metadata.offset()}")
                         recordSuccess(topic)
                         continuation.resume(metadata)
                     }
                 }
             } catch (e: Exception) {
-                logger.error(e) { "Error preparing message for topic $topic" }
+                logger.log(Level.SEVERE, "Error preparing message for topic $topic", e)
                 recordFailure(topic)
                 continuation.resumeWithException(e)
             }
@@ -135,7 +135,7 @@ class KafkaProducer<K : Any, V : Any>(
     }
 
     override fun close() {
-        logger.info { "Closing Kafka producer" }
+        logger.info("Closing Kafka producer")
         producer.close()
     }
 
@@ -155,7 +155,7 @@ class KafkaProducer<K : Any, V : Any>(
         // Rack awareness
         config.rack.getRackId()?.let { rackId ->
             props["client.rack"] = rackId
-            logger.info { "Rack awareness enabled: client.rack=$rackId" }
+            logger.info("Rack awareness enabled: client.rack=$rackId")
         }
 
         return props
@@ -182,12 +182,12 @@ class KafkaProducer<K : Any, V : Any>(
 
     private fun recordSuccess(topic: String) {
         messagesProduced.compute(topic) { _, current -> (current ?: 0) + 1 }
-        meterRegistry?.counter("kafka.producer.messages.sent", Tags.of("topic", topic))?.increment()
+        metricsRegistry?.incrementCounter("kafka.producer.messages.sent", mapOf("topic" to topic))
     }
 
     private fun recordFailure(topic: String) {
         messagesFailed.compute(topic) { _, current -> (current ?: 0) + 1 }
-        meterRegistry?.counter("kafka.producer.messages.failed", Tags.of("topic", topic))?.increment()
+        metricsRegistry?.incrementCounter("kafka.producer.messages.failed", mapOf("topic" to topic))
     }
 }
 

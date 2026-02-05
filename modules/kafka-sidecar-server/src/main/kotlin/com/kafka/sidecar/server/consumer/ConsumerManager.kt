@@ -2,16 +2,17 @@ package com.kafka.sidecar.server.consumer
 
 import com.kafka.sidecar.server.config.KafkaConfig
 import com.kafka.sidecar.server.serialization.KafkaDeserializer
-import io.github.oshai.kotlinlogging.KotlinLogging
-import io.micrometer.core.instrument.MeterRegistry
+import com.kafka.sidecar.server.metrics.SimpleMetricsRegistry
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
+import java.util.logging.Level
+import java.util.logging.Logger
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
-private val logger = KotlinLogging.logger {}
+private val logger = Logger.getLogger("com.kafka.sidecar.server.consumer.ConsumerManager")
 
 /**
  * Manages Kafka consumers per group ID
@@ -22,7 +23,7 @@ private val logger = KotlinLogging.logger {}
  * @param config Kafka configuration
  * @param keyDeserializer Key deserializer
  * @param valueDeserializer Value deserializer
- * @param meterRegistry Optional meter registry for metrics
+ * @param metricsRegistry Optional metrics registry for metrics
  * @param idleTimeout Time before idle consumer is closed (default: 15 minutes)
  * @param cleanupInterval How often to check for idle consumers (default: 5 minutes)
  */
@@ -30,7 +31,7 @@ class ConsumerManager<K : Any, V : Any>(
     private val config: KafkaConfig,
     private val keyDeserializer: KafkaDeserializer<K>,
     private val valueDeserializer: KafkaDeserializer<V>,
-    private val meterRegistry: MeterRegistry? = null,
+    private val metricsRegistry: SimpleMetricsRegistry? = null,
     private val idleTimeout: Duration = 15.minutes,
     private val cleanupInterval: Duration = 5.minutes
 ) : AutoCloseable {
@@ -66,12 +67,12 @@ class ConsumerManager<K : Any, V : Any>(
             consumers[groupId]?.let { return it }
 
             // Create new consumer
-            logger.info { "Creating new consumer for group: $groupId" }
+            logger.info("Creating new consumer for group: $groupId")
             val consumer = KafkaConsumer(
                 config = config.withGroupId(groupId),
                 keyDeserializer = keyDeserializer,
                 valueDeserializer = valueDeserializer,
-                meterRegistry = meterRegistry
+                metricsRegistry = metricsRegistry
             )
 
             consumers[groupId] = consumer
@@ -87,7 +88,7 @@ class ConsumerManager<K : Any, V : Any>(
     suspend fun removeConsumer(groupId: String) {
         mutex.withLock {
             consumers.remove(groupId)?.let { consumer ->
-                logger.info { "Closing consumer for group: $groupId" }
+                logger.info("Closing consumer for group: $groupId")
                 consumer.close()
             }
             lastUsed.remove(groupId)
@@ -99,7 +100,7 @@ class ConsumerManager<K : Any, V : Any>(
      */
     private fun startCleanupTask() {
         cleanupScope.launch {
-            logger.info { "Starting consumer idle cleanup task (interval: $cleanupInterval, timeout: $idleTimeout)" }
+            logger.info("Starting consumer idle cleanup task (interval: $cleanupInterval, timeout: $idleTimeout)")
 
             while (isActive) {
                 delay(cleanupInterval)
@@ -107,7 +108,7 @@ class ConsumerManager<K : Any, V : Any>(
                 try {
                     cleanupIdleConsumers()
                 } catch (e: Exception) {
-                    logger.error(e) { "Error during consumer cleanup" }
+                    logger.log(Level.SEVERE, "Error during consumer cleanup", e)
                 }
             }
         }
@@ -127,15 +128,15 @@ class ConsumerManager<K : Any, V : Any>(
             .toList()
 
         if (idleGroupIds.isNotEmpty()) {
-            logger.info { "Found ${idleGroupIds.size} idle consumers to clean up: $idleGroupIds" }
+            logger.info("Found ${idleGroupIds.size} idle consumers to clean up: $idleGroupIds")
 
             // Remove idle consumers
             idleGroupIds.forEach { groupId ->
                 try {
                     removeConsumer(groupId)
-                    logger.info { "Cleaned up idle consumer for group: $groupId" }
+                    logger.info("Cleaned up idle consumer for group: $groupId")
                 } catch (e: Exception) {
-                    logger.error(e) { "Error cleaning up consumer for group: $groupId" }
+                    logger.log(Level.SEVERE, "Error cleaning up consumer for group: $groupId", e)
                 }
             }
         }
@@ -157,7 +158,7 @@ class ConsumerManager<K : Any, V : Any>(
      * Close all consumers and stop cleanup task
      */
     override fun close() {
-        logger.info { "Closing all consumers (total: ${consumers.size})" }
+        logger.info("Closing all consumers (total: ${consumers.size})")
 
         // Cancel cleanup task
         cleanupScope.cancel()

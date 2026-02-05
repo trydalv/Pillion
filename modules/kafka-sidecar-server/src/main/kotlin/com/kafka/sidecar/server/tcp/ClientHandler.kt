@@ -2,7 +2,6 @@ package com.kafka.sidecar.server.tcp
 
 import com.kafka.sidecar.protocol.Message
 import com.kafka.sidecar.protocol.Serialization
-import io.github.oshai.kotlinlogging.KotlinLogging
 import io.ktor.network.sockets.*
 import io.ktor.utils.io.*
 import kotlinx.io.IOException
@@ -13,10 +12,12 @@ import kotlinx.coroutines.channels.ClosedReceiveChannelException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.nio.ByteBuffer
+import java.util.logging.Level
+import java.util.logging.Logger
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-private val logger = KotlinLogging.logger {}
+private val logger = Logger.getLogger("com.kafka.sidecar.server.tcp.ClientHandler")
 
 /**
  * Handles a single client TCP connection with request pipelining support
@@ -55,7 +56,7 @@ class ClientHandler(
      * 3. Writing outgoing responses
      */
     suspend fun handle() {
-        logger.debug { "Client handler started with pipelining support" }
+        logger.fine("Client handler started with pipelining support")
 
         try {
             coroutineScope {
@@ -75,9 +76,9 @@ class ClientHandler(
                 writerJob.join()
             }
         } catch (e: CancellationException) {
-            logger.debug { "Client handler cancelled" }
+            logger.fine("Client handler cancelled")
         } catch (e: Exception) {
-            logger.error(e) { "Error in client handler" }
+            logger.log(Level.SEVERE, "Error in client handler", e)
             throw e
         } finally {
             handlerScope.cancel()
@@ -94,14 +95,14 @@ class ClientHandler(
                     readMessage()
                 } catch (e: Exception) {
                     if (e is ClosedReceiveChannelException || e is IOException) {
-                        logger.debug { "Client disconnected" }
+                        logger.fine("Client disconnected")
                         break
                     }
-                    logger.error(e) { "Failed to read message" }
+                    logger.log(Level.SEVERE, "Failed to read message", e)
                     continue
                 }
 
-                logger.debug { "Received message: version=${message.version}, type=${message.type}, requestId=${message.requestId}" }
+                logger.fine("Received message: version=${message.version}, type=${message.type}, requestId=${message.requestId}")
 
                 // Process request in separate coroutine (pipelining) with timeout
                 handlerScope.launch {
@@ -111,7 +112,7 @@ class ClientHandler(
                         }
                         responseChannel.send(response)
                     } catch (e: TimeoutCancellationException) {
-                        logger.error { "Request ${message.requestId} timed out after $requestTimeout" }
+                        logger.severe("Request ${message.requestId} timed out after $requestTimeout")
                         val errorResponse = router.createErrorResponse(
                             message.requestId,
                             "REQUEST_TIMEOUT",
@@ -119,7 +120,7 @@ class ClientHandler(
                         )
                         responseChannel.send(errorResponse)
                     } catch (e: Exception) {
-                        logger.error(e) { "Error processing request ${message.requestId}" }
+                        logger.log(Level.SEVERE, "Error processing request ${message.requestId}", e)
                         val errorResponse = router.createErrorResponse(
                             message.requestId,
                             "PROCESSING_ERROR",
@@ -130,7 +131,7 @@ class ClientHandler(
                 }
             }
         } catch (e: Exception) {
-            logger.error(e) { "Error in read loop" }
+            logger.log(Level.SEVERE, "Error in read loop", e)
         }
     }
 
@@ -142,14 +143,14 @@ class ClientHandler(
             for (response in responseChannel) {
                 try {
                     writeMessage(response)
-                    logger.debug { "Sent response: version=${response.version}, type=${response.type}, requestId=${response.requestId}" }
+                    logger.fine("Sent response: version=${response.version}, type=${response.type}, requestId=${response.requestId}")
                 } catch (e: Exception) {
-                    logger.error(e) { "Failed to send response" }
+                    logger.log(Level.SEVERE, "Failed to send response", e)
                     break
                 }
             }
         } catch (e: Exception) {
-            logger.error(e) { "Error in write loop" }
+            logger.log(Level.SEVERE, "Error in write loop", e)
         }
     }
 

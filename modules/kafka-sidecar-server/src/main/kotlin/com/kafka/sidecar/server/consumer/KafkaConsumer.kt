@@ -3,9 +3,7 @@ package com.kafka.sidecar.server.consumer
 import com.kafka.sidecar.server.config.KafkaConfig
 import com.kafka.sidecar.server.config.getRackId
 import com.kafka.sidecar.server.serialization.KafkaDeserializer
-import io.github.oshai.kotlinlogging.KotlinLogging
-import io.micrometer.core.instrument.MeterRegistry
-import io.micrometer.core.instrument.Tags
+import com.kafka.sidecar.server.metrics.SimpleMetricsRegistry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -19,8 +17,10 @@ import org.apache.kafka.common.serialization.ByteArrayDeserializer
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.logging.Level
+import java.util.logging.Logger
 
-private val logger = KotlinLogging.logger {}
+private val logger = Logger.getLogger("com.kafka.sidecar.server.consumer.KafkaConsumer")
 
 /**
  * Kotlin-native Kafka consumer with Flow support
@@ -29,7 +29,7 @@ class KafkaConsumer<K : Any, V : Any>(
     private val config: KafkaConfig,
     private val keyDeserializer: KafkaDeserializer<K>,
     private val valueDeserializer: KafkaDeserializer<V>,
-    private val meterRegistry: MeterRegistry? = null
+    private val metricsRegistry: SimpleMetricsRegistry? = null
 ) : AutoCloseable {
 
     private val consumer: org.apache.kafka.clients.consumer.KafkaConsumer<ByteArray, ByteArray>
@@ -41,7 +41,7 @@ class KafkaConsumer<K : Any, V : Any>(
     init {
         val props = buildConsumerProperties()
         consumer = org.apache.kafka.clients.consumer.KafkaConsumer(props)
-        logger.info { "Kafka consumer initialized with bootstrap servers: ${config.bootstrapServers}" }
+        logger.info("Kafka consumer initialized with bootstrap servers: ${config.bootstrapServers}")
     }
 
     /**
@@ -61,7 +61,7 @@ class KafkaConsumer<K : Any, V : Any>(
         topics: List<String>,
         pollTimeout: Duration = Duration.ofMillis(1000)
     ): Flow<KafkaRecord<K, V>> = callbackFlow {
-        logger.info { "Starting to consume from topics: $topics" }
+        logger.info("Starting to consume from topics: $topics")
         consumer.subscribe(topics)
 
         try {
@@ -77,12 +77,12 @@ class KafkaConsumer<K : Any, V : Any>(
                 }
             }
         } catch (e: Exception) {
-            logger.error(e) { "Error consuming messages" }
+            logger.log(Level.SEVERE, "Error consuming messages", e)
             close(e)
         }
 
         awaitClose {
-            logger.info { "Closing consumer flow for topics: $topics" }
+            logger.info("Closing consumer flow for topics: $topics")
         }
     }
 
@@ -104,7 +104,7 @@ class KafkaConsumer<K : Any, V : Any>(
             mapToKafkaRecord(record)
         }
 
-        logger.debug { "Consumed ${result.size} messages from topics: $topics" }
+        logger.fine("Consumed ${result.size} messages from topics: $topics")
         result
     }
 
@@ -117,7 +117,7 @@ class KafkaConsumer<K : Any, V : Any>(
                     OffsetAndMetadata(record.offset + 1)
         )
         consumer.commitSync(offsets)
-        logger.debug { "Committed offset ${record.offset + 1} for topic ${record.topic}, partition ${record.partition}" }
+        logger.fine("Committed offset ${record.offset + 1} for topic ${record.topic}, partition ${record.partition}")
     }
 
     /**
@@ -125,7 +125,7 @@ class KafkaConsumer<K : Any, V : Any>(
      */
     suspend fun commit(): Unit = withContext(Dispatchers.IO) {
         consumer.commitSync()
-        logger.debug { "Committed all consumed offsets" }
+        logger.fine("Committed all consumed offsets")
     }
 
     /**
@@ -133,7 +133,7 @@ class KafkaConsumer<K : Any, V : Any>(
      */
     suspend fun commit(offsets: Map<TopicPartition, OffsetAndMetadata>): Unit = withContext(Dispatchers.IO) {
         consumer.commitSync(offsets)
-        logger.debug { "Committed offsets: $offsets" }
+        logger.fine("Committed offsets: $offsets")
     }
 
     /**
@@ -142,7 +142,7 @@ class KafkaConsumer<K : Any, V : Any>(
     suspend fun seek(topic: String, partition: Int, offset: Long): Unit = withContext(Dispatchers.IO) {
         val topicPartition = TopicPartition(topic, partition)
         consumer.seek(topicPartition, offset)
-        logger.info { "Seeked to offset $offset for topic $topic, partition $partition" }
+        logger.info("Seeked to offset $offset for topic $topic, partition $partition")
     }
 
     /**
@@ -153,7 +153,7 @@ class KafkaConsumer<K : Any, V : Any>(
             consumer.partitionsFor(topic).map { TopicPartition(it.topic(), it.partition()) }
         }
         consumer.seekToBeginning(partitions)
-        logger.info { "Seeked to beginning for topics: $topics" }
+        logger.info("Seeked to beginning for topics: $topics")
     }
 
     /**
@@ -182,7 +182,7 @@ class KafkaConsumer<K : Any, V : Any>(
 
     override fun close() {
         if (closed.compareAndSet(false, true)) {
-            logger.info { "Closing Kafka consumer" }
+            logger.info("Closing Kafka consumer")
             consumer.close()
         }
     }
@@ -203,7 +203,7 @@ class KafkaConsumer<K : Any, V : Any>(
         // Rack awareness
         config.rack.getRackId()?.let { rackId ->
             props[ConsumerConfig.CLIENT_RACK_CONFIG] = rackId
-            logger.info { "Rack awareness enabled: client.rack=$rackId" }
+            logger.info("Rack awareness enabled: client.rack=$rackId")
         }
 
         return props
@@ -230,7 +230,7 @@ class KafkaConsumer<K : Any, V : Any>(
 
     private fun recordConsumed(topic: String) {
         messagesConsumed.compute(topic) { _, current -> (current ?: 0) + 1 }
-        meterRegistry?.counter("kafka.consumer.messages.received", Tags.of("topic", topic))?.increment()
+        metricsRegistry?.incrementCounter("kafka.consumer.messages.received", mapOf("topic" to topic))
     }
 }
 

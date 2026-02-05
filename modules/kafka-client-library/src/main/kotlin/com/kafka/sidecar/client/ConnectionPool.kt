@@ -1,12 +1,12 @@
 package com.kafka.sidecar.client
 
-import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.logging.Logger
 
-private val logger = KotlinLogging.logger {}
+private val logger = Logger.getLogger("com.kafka.sidecar.client.ConnectionPool")
 
 /**
  * Connection pool for TCP connections
@@ -41,19 +41,19 @@ class ConnectionPool(
                 val existingConn = availableConnections.tryReceive().getOrNull()
                 if (existingConn != null && existingConn.isHealthy()) {
                     availableCount.decrementAndGet()
-                    logger.trace { "Reusing healthy connection from pool" }
+                    logger.finest("Reusing healthy connection from pool")
                     return@withTimeout existingConn
                 } else if (existingConn != null) {
                     // Connection was closed or unhealthy, close it and decrement counts
                     existingConn.close()
                     availableCount.decrementAndGet()
                     createdCount.decrementAndGet()
-                    logger.trace { "Discarded unhealthy connection from pool" }
+                    logger.finest("Discarded unhealthy connection from pool")
                 }
 
                 // Create new connection
                 val newConn = createConnection()
-                logger.trace { "Created new connection (total: ${createdCount.get()})" }
+                logger.finest("Created new connection (total: ${createdCount.get()})")
                 return@withTimeout newConn
             } catch (e: Exception) {
                 // Release permit on error
@@ -74,18 +74,18 @@ class ConnectionPool(
             val offered = availableConnections.trySend(connection).isSuccess
             if (offered) {
                 availableCount.incrementAndGet()
-                logger.trace { "Released healthy connection to pool" }
+                logger.finest("Released healthy connection to pool")
             } else {
                 // Pool channel full, close connection
                 connection.close()
                 createdCount.decrementAndGet()
-                logger.trace { "Pool full, closed connection" }
+                logger.finest("Pool full, closed connection")
             }
         } else {
             // Connection is closed or unhealthy, don't return to pool
             connection.close()
             createdCount.decrementAndGet()
-            logger.trace { "Connection was unhealthy, not returned to pool" }
+            logger.finest("Connection was unhealthy, not returned to pool")
         }
 
         // Always release semaphore permit
@@ -97,7 +97,7 @@ class ConnectionPool(
      */
     private suspend fun createConnection(): TcpConnection {
         val count = createdCount.incrementAndGet()
-        logger.debug { "Creating new connection to $host:$port (total: $count)" }
+        logger.fine("Creating new connection to $host:$port (total: $count)")
         return TcpConnection.connect(host, port)
     }
 
@@ -117,7 +117,7 @@ class ConnectionPool(
      * Close all connections in pool
      */
     override fun close() {
-        logger.info { "Closing connection pool" }
+        logger.info("Closing connection pool")
         availableConnections.close()
 
         // Drain and close all connections
