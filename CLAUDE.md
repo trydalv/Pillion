@@ -283,3 +283,75 @@ npm install @grpc/grpc-js @grpc/proto-loader  # Dynamic loading
 - Localhost binding enforced
 
 **Result**: Multi-language support, standard tooling, 40% less code to maintain
+
+## Future Enhancements (Long Term)
+
+These are architectural improvements for future consideration:
+
+### 1. Schema Registry Integration
+- Support for Avro/Protobuf schema validation
+- Automatic schema evolution handling
+- Integration with Confluent Schema Registry
+- Type-safe message serialization/deserialization
+
+**Use Case**: Enforce message contracts, prevent schema drift
+
+**Complexity**: High (requires schema management, versioning strategy)
+
+### 2. Multi-Region Support Patterns
+- Cross-datacenter replication awareness
+- Region-aware consumer placement
+- Latency-optimized producer routing
+- Disaster recovery patterns
+
+**Use Case**: Global deployments with low-latency regional access
+
+**Complexity**: Very High (requires Kafka cluster replication, DNS routing)
+
+### 3. Safe Admin Operations
+- Topic creation APIs with approval workflow
+- ACL management with RBAC integration
+- Partition rebalancing controls
+- Configuration change safeguards
+
+**Use Case**: Self-service topic management for developers
+
+**Complexity**: Medium (requires approval system, audit logging)
+
+**Security Consideration**: Must prevent unauthorized topic creation/deletion
+
+### 4. Security Hardening
+- mTLS for Kafka connections (encryption in transit)
+- RBAC integration with Kubernetes service accounts
+- Secret management integration (Vault, AWS Secrets Manager)
+- Audit logging for all operations
+- Rate limiting per consumer group
+
+**Use Case**: Enterprise security compliance (SOC2, HIPAA, etc.)
+
+**Complexity**: High (requires PKI infrastructure, identity management)
+
+### 5. OpenTelemetry Distributed Tracing
+- Trace context extraction from gRPC metadata
+- Trace context propagation to Kafka headers
+- Span creation for produce/consume operations
+- OTLP exporter to observability backend (Jaeger, Tempo, etc.)
+- Correlation of requests across sidecar and app
+
+**Use Case**: Distributed debugging, latency analysis, service dependency mapping
+
+**Complexity**: Medium (requires OTLP collector infrastructure)
+
+**Prerequisites**: OTLP collector deployed (Jaeger, Grafana Tempo, etc.)
+
+### 6. Flow-Based Backpressure
+- Add Flow-based consume() method alongside consumeBatch()
+- Implement configurable buffer with BufferOverflow.SUSPEND
+- Allow tuning of buffer size per consumer group
+- Monitor backpressure metrics
+
+**Use Case**: Handle slow consumers gracefully without memory issues
+
+**Complexity**: Low (straightforward Flow API addition)
+
+**Configuration**: Add `flowBufferSize` to ConsumerConfig (default: 1000)

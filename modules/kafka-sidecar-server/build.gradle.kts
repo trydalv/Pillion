@@ -32,11 +32,6 @@ dependencies {
 
     // Logging - using java.util.logging (JUL) native Java logging
 
-    // Resilience4j for circuit breaker
-    implementation("io.github.resilience4j:resilience4j-kotlin:2.2.0")
-    implementation("io.github.resilience4j:resilience4j-circuitbreaker:2.2.0")
-    implementation("io.github.resilience4j:resilience4j-micrometer:2.2.0")
-
     // Compression support
     implementation("org.xerial.snappy:snappy-java:1.1.10.7")
     implementation("org.lz4:lz4-java:1.8.0")

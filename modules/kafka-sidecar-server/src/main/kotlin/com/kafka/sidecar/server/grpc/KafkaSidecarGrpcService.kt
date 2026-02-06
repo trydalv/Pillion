@@ -2,6 +2,8 @@ package com.kafka.sidecar.server.grpc
 
 import com.kafka.sidecar.grpc.*
 import com.kafka.sidecar.server.handlers.*
+import io.grpc.Status
+import io.grpc.StatusException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import java.time.Duration
@@ -97,7 +99,11 @@ class KafkaSidecarGrpcService(
             }
         } catch (e: Exception) {
             logger.log(Level.SEVERE, "Error in gRPC Consume", e)
-            // For streaming, we don't emit errors - the stream just ends
+            throw StatusException(
+                Status.INTERNAL
+                    .withDescription(e.message ?: "Internal server error during consume")
+                    .withCause(e)
+            )
         }
     }
 
