@@ -71,14 +71,12 @@ val channel = ManagedChannelBuilder
 
 val client = KafkaSidecarGrpcKt.KafkaSidecarCoroutineStub(channel)
 
-// Produce
+// Produce (simple)
 val response = client.produce(
     ProduceRequest.newBuilder()
         .setTopic("orders")
         .addMessages(ProducerMessage.newBuilder()
-            .setKey("order-123")
             .setValue("""{"orderId":"123","amount":99.99}""")
-            .putHeaders("source", "my-app")
             .build())
         .build()
 )
@@ -115,13 +113,11 @@ from kafka_sidecar_pb2_grpc import KafkaSidecarStub
 channel = grpc.insecure_channel('127.0.0.1:7000')
 client = KafkaSidecarStub(channel)
 
-# Produce
+# Produce (simple)
 response = client.Produce(ProduceRequest(
     topic='orders',
     messages=[ProducerMessage(
-        key='order-123',
-        value='{"orderId":"123","amount":99.99}',
-        headers={'source': 'my-app'}
+        value='{"orderId":"123","amount":99.99}'
     )]
 ))
 print(f'Sent: {response.success} success, {response.failed} failed')
@@ -161,11 +157,11 @@ func main() {
     client := pb.NewKafkaSidecarClient(conn)
     ctx := context.Background()
 
-    // Produce
+    // Produce (simple)
     resp, _ := client.Produce(ctx, &pb.ProduceRequest{
         Topic: "orders",
         Messages: []*pb.ProducerMessage{
-            {Key: "order-123", Value: `{"orderId":"123"}`, Headers: map[string]string{"source": "my-app"}},
+            {Value: `{"orderId":"123","amount":99.99}`},
         },
     })
     log.Printf("Sent: %d success, %d failed", resp.Success, resp.Failed)
@@ -207,13 +203,11 @@ const proto = grpc.loadPackageDefinition(packageDefinition).kafka.sidecar;
 const client = new proto.KafkaSidecar('127.0.0.1:7000',
     grpc.credentials.createInsecure());
 
-// Produce
+// Produce (simple)
 client.Produce({
     topic: 'orders',
     messages: [{
-        key: 'order-123',
-        value: '{"orderId":"123","amount":99.99}',
-        headers: { source: 'my-app' }
+        value: '{"orderId":"123","amount":99.99}'
     }]
 }, (err, response) => {
     console.log(`Sent: ${response.success} success, ${response.failed} failed`);
@@ -296,6 +290,56 @@ The sidecar exposes 8 RPC methods:
 | **DescribeConsumerGroup** | Unary | Get group details (read-only) |
 
 See [kafka_sidecar.proto](modules/kafka-protocol/src/main/proto/kafka_sidecar.proto) for full API definition.
+
+### Optional Features
+
+**Keys and Headers are Optional**
+
+The simplest produce message only needs a value:
+
+```kotlin
+// Kotlin - minimal
+ProducerMessage.newBuilder()
+    .setValue("my message")
+    .build()
+```
+
+```python
+# Python - minimal
+ProducerMessage(value='my message')
+```
+
+```go
+// Go - minimal
+&pb.ProducerMessage{Value: "my message"}
+```
+
+**Add a Key** (for partitioning):
+
+```kotlin
+ProducerMessage.newBuilder()
+    .setKey("user-123")
+    .setValue("my message")
+    .build()
+```
+
+**Add Headers** (for metadata/tracing):
+
+```kotlin
+ProducerMessage.newBuilder()
+    .setValue("my message")
+    .putHeaders("trace-id", "abc123")
+    .putHeaders("source", "payment-service")
+    .build()
+```
+
+Headers are useful for:
+- Tracing/correlation IDs
+- Message metadata (source, version, etc.)
+- Routing hints
+- Custom application data
+
+But if you don't need them, just omit them!
 
 ## Deployment
 

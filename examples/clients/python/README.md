@@ -41,15 +41,13 @@ def main():
     client = KafkaSidecarStub(channel)
 
     try:
-        # Produce messages
+        # Produce messages (simple - no keys or headers needed)
         print("Producing messages...")
         response = client.Produce(ProduceRequest(
             topic='orders',
             messages=[
                 ProducerMessage(
-                    key='order-001',
-                    value='{"orderId":"001","amount":99.99}',
-                    headers={'source': 'python-client', 'version': '1.0'}
+                    value='{"orderId":"001","amount":99.99}'
                 ),
                 ProducerMessage(
                     value='{"orderId":"002","amount":149.99}'
@@ -216,6 +214,60 @@ cd kafka-sidecar-grpc
 cd examples/clients/python
 python client.py
 ```
+
+## Optional Features
+
+### Keys and Headers
+
+The simplest message only needs a value:
+
+```python
+# Minimal - just a value
+ProducerMessage(value='my message')
+```
+
+Add a key for partition routing:
+
+```python
+# With key (for consistent partitioning)
+ProducerMessage(
+    key='user-123',
+    value='{"userId":"123","action":"purchase"}'
+)
+```
+
+Add headers for metadata/tracing:
+
+```python
+# With headers (for tracing, metadata, etc.)
+ProducerMessage(
+    value='my message',
+    headers={
+        'trace-id': 'abc-123',
+        'source': 'payment-service',
+        'version': '2.0'
+    }
+)
+```
+
+All together:
+
+```python
+# Key + headers (full example)
+ProducerMessage(
+    key='order-001',
+    value='{"orderId":"001","amount":99.99}',
+    headers={
+        'trace-id': 'xyz-789',
+        'source': 'python-client'
+    }
+)
+```
+
+**When to use:**
+- **No key**: For unordered events (logs, metrics)
+- **With key**: For partition routing and ordering (user events, order updates)
+- **Headers**: For tracing, metadata, routing hints (optional but useful for observability)
 
 ## Best Practices
 

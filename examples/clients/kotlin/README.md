@@ -58,16 +58,13 @@ fun main() = runBlocking {
     val client = KafkaSidecarGrpcKt.KafkaSidecarCoroutineStub(channel)
 
     try {
-        // Produce messages
+        // Produce messages (simple - no keys or headers needed)
         println("Producing messages...")
         val produceResponse = client.produce(
             ProduceRequest.newBuilder()
                 .setTopic("orders")
                 .addMessages(ProducerMessage.newBuilder()
-                    .setKey("order-001")
                     .setValue("""{"orderId":"001","amount":99.99}""")
-                    .putHeaders("source", "kotlin-client")
-                    .putHeaders("version", "1.0")
                     .build())
                 .addMessages(ProducerMessage.newBuilder()
                     .setValue("""{"orderId":"002","amount":149.99}""")
@@ -182,6 +179,58 @@ cd kafka-sidecar-grpc
 cd examples/clients/kotlin
 ./gradlew run
 ```
+
+## Optional Features
+
+### Keys and Headers
+
+The simplest message only needs a value:
+
+```kotlin
+// Minimal - just a value
+ProducerMessage.newBuilder()
+    .setValue("my message")
+    .build()
+```
+
+Add a key for partition routing:
+
+```kotlin
+// With key (for consistent partitioning)
+ProducerMessage.newBuilder()
+    .setKey("user-123")
+    .setValue("""{"userId":"123","action":"purchase"}""")
+    .build()
+```
+
+Add headers for metadata/tracing:
+
+```kotlin
+// With headers (for tracing, metadata, etc.)
+ProducerMessage.newBuilder()
+    .setValue("my message")
+    .putHeaders("trace-id", "abc-123")
+    .putHeaders("source", "payment-service")
+    .putHeaders("version", "2.0")
+    .build()
+```
+
+All together:
+
+```kotlin
+// Key + headers (full example)
+ProducerMessage.newBuilder()
+    .setKey("order-001")
+    .setValue("""{"orderId":"001","amount":99.99}""")
+    .putHeaders("trace-id", "xyz-789")
+    .putHeaders("source", "kotlin-client")
+    .build()
+```
+
+**When to use:**
+- **No key**: For unordered events (logs, metrics)
+- **With key**: For partition routing and ordering (user events, order updates)
+- **Headers**: For tracing, metadata, routing hints (optional but useful for observability)
 
 ## Best Practices
 

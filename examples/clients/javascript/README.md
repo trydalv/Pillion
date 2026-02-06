@@ -62,19 +62,13 @@ const proto = grpc.loadPackageDefinition(packageDefinition).kafka.sidecar;
 const client = new proto.KafkaSidecar('127.0.0.1:7000',
     grpc.credentials.createInsecure());
 
-// Produce messages
+// Produce messages (simple - no keys or headers needed)
 console.log('Producing messages...');
 client.Produce({
     topic: 'orders',
     messages: [
-        {
-            key: 'order-001',
-            value: '{"orderId":"001","amount":99.99}',
-            headers: { source: 'node-client', version: '1.0' }
-        },
-        {
-            value: '{"orderId":"002","amount":149.99}'
-        }
+        { value: '{"orderId":"001","amount":99.99}' },
+        { value: '{"orderId":"002","amount":149.99}' }
     ]
 }, (err, response) => {
     if (err) {
@@ -263,6 +257,60 @@ cd kafka-sidecar-grpc
 cd examples/clients/javascript
 node client.js
 ```
+
+## Optional Features
+
+### Keys and Headers
+
+The simplest message only needs a value:
+
+```javascript
+// Minimal - just a value
+{ value: 'my message' }
+```
+
+Add a key for partition routing:
+
+```javascript
+// With key (for consistent partitioning)
+{
+    key: 'user-123',
+    value: '{"userId":"123","action":"purchase"}'
+}
+```
+
+Add headers for metadata/tracing:
+
+```javascript
+// With headers (for tracing, metadata, etc.)
+{
+    value: 'my message',
+    headers: {
+        'trace-id': 'abc-123',
+        'source': 'payment-service',
+        'version': '2.0'
+    }
+}
+```
+
+All together:
+
+```javascript
+// Key + headers (full example)
+{
+    key: 'order-001',
+    value: '{"orderId":"001","amount":99.99}',
+    headers: {
+        'trace-id': 'xyz-789',
+        'source': 'node-client'
+    }
+}
+```
+
+**When to use:**
+- **No key**: For unordered events (logs, metrics)
+- **With key**: For partition routing and ordering (user events, order updates)
+- **Headers**: For tracing, metadata, routing hints (optional but useful for observability)
 
 ## Best Practices
 

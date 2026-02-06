@@ -213,14 +213,9 @@ public class KafkaSidecarClient {
         KafkaSidecarClient client = new KafkaSidecarClient("127.0.0.1", 7000);
 
         try {
-            // Produce
+            // Produce (simple - no keys or headers needed)
             System.out.println("Producing messages...");
-            java.util.Map<String, String> headers = new java.util.HashMap<>();
-            headers.put("source", "java-client");
-            headers.put("version", "1.0");
-
-            client.produce("orders", "{\"orderId\":\"001\",\"amount\":99.99}",
-                    "order-001", headers);
+            client.produce("orders", "{\"orderId\":\"001\",\"amount\":99.99}");
 
             // Consume
             System.out.println("\nConsuming messages...");
@@ -395,6 +390,64 @@ mvn exec:java -Dexec.mainClass="KafkaSidecarClient"
 # or
 ./gradlew run
 ```
+
+## Optional Features
+
+### Keys and Headers
+
+The simplest message only needs a value:
+
+```java
+// Minimal - just a value
+ProducerMessage.newBuilder()
+    .setValue("my message")
+    .build()
+```
+
+Add a key for partition routing:
+
+```java
+// With key (for consistent partitioning)
+ProducerMessage.newBuilder()
+    .setKey("user-123")
+    .setValue("{\"userId\":\"123\",\"action\":\"purchase\"}")
+    .build()
+```
+
+Add headers for metadata/tracing:
+
+```java
+// With headers (for tracing, metadata, etc.)
+Map<String, String> headers = new HashMap<>();
+headers.put("trace-id", "abc-123");
+headers.put("source", "payment-service");
+headers.put("version", "2.0");
+
+ProducerMessage.newBuilder()
+    .setValue("my message")
+    .putAllHeaders(headers)
+    .build()
+```
+
+All together:
+
+```java
+// Key + headers (full example)
+Map<String, String> headers = new HashMap<>();
+headers.put("trace-id", "xyz-789");
+headers.put("source", "java-client");
+
+ProducerMessage.newBuilder()
+    .setKey("order-001")
+    .setValue("{\"orderId\":\"001\",\"amount\":99.99}")
+    .putAllHeaders(headers)
+    .build()
+```
+
+**When to use:**
+- **No key**: For unordered events (logs, metrics)
+- **With key**: For partition routing and ordering (user events, order updates)
+- **Headers**: For tracing, metadata, routing hints (optional but useful for observability)
 
 ## Best Practices
 

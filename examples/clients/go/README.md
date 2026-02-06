@@ -65,22 +65,13 @@ func main() {
     client := pb.NewKafkaSidecarClient(conn)
     ctx := context.Background()
 
-    // Produce messages
+    // Produce messages (simple - no keys or headers needed)
     fmt.Println("Producing messages...")
     produceResp, err := client.Produce(ctx, &pb.ProduceRequest{
         Topic: "orders",
         Messages: []*pb.ProducerMessage{
-            {
-                Key:   "order-001",
-                Value: `{"orderId":"001","amount":99.99}`,
-                Headers: map[string]string{
-                    "source":  "go-client",
-                    "version": "1.0",
-                },
-            },
-            {
-                Value: `{"orderId":"002","amount":149.99}`,
-            },
+            {Value: `{"orderId":"001","amount":99.99}`},
+            {Value: `{"orderId":"002","amount":149.99}`},
         },
     })
     if err != nil {
@@ -210,6 +201,62 @@ cd kafka-sidecar-grpc
 cd examples/clients/go
 go run main.go
 ```
+
+## Optional Features
+
+### Keys and Headers
+
+The simplest message only needs a value:
+
+```go
+// Minimal - just a value
+&pb.ProducerMessage{
+    Value: "my message",
+}
+```
+
+Add a key for partition routing:
+
+```go
+// With key (for consistent partitioning)
+&pb.ProducerMessage{
+    Key:   "user-123",
+    Value: `{"userId":"123","action":"purchase"}`,
+}
+```
+
+Add headers for metadata/tracing:
+
+```go
+// With headers (for tracing, metadata, etc.)
+&pb.ProducerMessage{
+    Value: "my message",
+    Headers: map[string]string{
+        "trace-id": "abc-123",
+        "source":   "payment-service",
+        "version":  "2.0",
+    },
+}
+```
+
+All together:
+
+```go
+// Key + headers (full example)
+&pb.ProducerMessage{
+    Key:   "order-001",
+    Value: `{"orderId":"001","amount":99.99}`,
+    Headers: map[string]string{
+        "trace-id": "xyz-789",
+        "source":   "go-client",
+    },
+}
+```
+
+**When to use:**
+- **No key**: For unordered events (logs, metrics)
+- **With key**: For partition routing and ordering (user events, order updates)
+- **Headers**: For tracing, metadata, routing hints (optional but useful for observability)
 
 ## Best Practices
 
