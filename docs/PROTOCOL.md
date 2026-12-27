@@ -1,23 +1,30 @@
-# Proposed v1 streaming and Avro contracts
+# v1 streaming and Avro contracts
 
 [Home](../README.md) · [Delivery invariants](ARCHITECTURE.md) · [Verification](VERIFICATION.md)
 
-This is a design sketch. No generated API exists yet. M1 can use a disposable benchmark protocol. M2 must settle field numbers, limits, versioning and compatibility tests before the SDK depends on it.
+The [v1 schema](../proto/sidecar/v1/events.proto) and [executable example](../contract/README.md) define the M2 candidate. The M1 benchmark protocol remains separate. See [open gates](evidence/M2-local.md) before adopting this API.
 
-## RPCs
+## Stream lifecycle and compatibility
 
-```protobuf
-service EventService {
-  rpc Publish(stream PublishRequest) returns (stream PublishResult);
-  rpc Subscribe(stream SubscriptionRequest) returns (stream SubscriptionResponse);
-}
-```
+Use separate bidirectional streams for `sidecar.v1.EventService/Publish` and `Subscribe`. Send one open first. Wait for opened before sending data. The logical name selects a configured binding, never a client-supplied topic. Catalog IDs must match. The client advertises its highest minor version, and the server selects the lower maximum (currently 0). All v1 implementations support minor 0. Send only negotiated features. A breaking change requires a parallel major package and RPC path. Reserve deleted names and numbers. Ignore additive message fields, fail closed on an unknown frame or required ordering mode and treat unknown publication outcomes as uncertain.
+
+| Bound | v1 candidate |
+| --- | --- |
+| Uncompressed serialized Protobuf frame | 4 MiB including envelope |
+| Serialized Event, including headers | 1 MiB |
+| Batch including results | 1 to 1,024 records |
+| Outstanding per stream | 8,192 records and 16 MiB of encoded events, or lower advertised limits |
+| Event ID, token, result reason | 1 to 128 UTF-8 bytes, 1 to 64 opaque bytes, 0 to 64 UTF-8 bytes respectively |
+
+An invalid first frame, repeated open, empty batch, invalid result or excessive capacity ends the stream with INVALID_ARGUMENT. Denied names return PERMISSION_DENIED, catalog mismatches FAILED_PRECONDITION and a competing subscriber ALREADY_EXISTS. An oversized frame or a delivery that cannot fit a positive window returns RESOURCE_EXHAUSTED. Reject invalid individual publish events independently. Use only non-sensitive reason codes.
+
+Publish drain follows the last batch. Return all receipts before drained. On subscribe, either peer can request drain. Stop dispatch once drain is observed and continue to accept outstanding results. Drained ends the stream after all attempts settle. It guarantees neither a commit nor a successful business effect. Set a bounded deadline. On timeout, cancellation or premature half-close, discard session state, treat missing receipts as unknown and leave unfinished deliveries eligible for replay. The probe reports premature half-close as FAILED_PRECONDITION. Reconnect with a fresh open, never reuse old tokens.
 
 Reuse channels. Keep publish and subscription streams independent. Use one read loop and one serialized write loop per stream so neither direction waits for the other to drain. Do not issue a synchronous RPC per event. Consider `PublishOnce` later for diagnostics if justified. No public `Commit`, `Seek`, raw topic selection or administration calls.
 
 ## Publish
 
-- A request names an allowed destination and contains one or more records. Each has a request correlation ID, stable event ID scoped by producer, optional key bytes, optional payload bytes, ordered repeated headers with nullable values and an approved writer-schema reference. Preserve null versus empty and duplicate header names.
+- Open binds the destination. Each record has a nonzero, strictly increasing attempt number within the stream, a stable event ID scoped by producer, optional key bytes, optional payload bytes, ordered repeated headers with nullable values and an approved writer-schema reference. Preserve null versus empty and duplicate header names.
 - Correlation identifies one submission attempt. Event identity survives retries, redelivery and replay. Agree on propagation in approved Kafka headers without breaking existing consumers. For older records lacking event IDs, a source-cluster/topic/partition/offset identity can identify redelivery of that record, but cannot detect two separate publications of the same business event.
 - The SDK batches by record count, encoded bytes and maximum wait, whichever comes first. A single oversized record fails explicitly. Bound pending results and queued bytes on both sides. Reject or suspend new submissions when full.
 - Correlate per-record results even across batches. `PUBLISHED` requires a successful Kafka delivery report. `REJECTED` means definitively not published, with a stable reason and retryability. `UNKNOWN` means a write may have succeeded. A disconnected stream with unresolved submissions implies uncertainty. Never blindly retry a whole partially successful batch.
@@ -45,12 +52,12 @@ Use transport status for stream-wide errors and structured results for record-le
 
 Protobuf describes the gRPC envelope. Avro describes event data. Target interoperability with existing JVM producers and consumers without per-event JSON conversion or per-event registry requests.
 
-**Proposed division of work**
+**Candidate division of work**
 
 1. The Kotlin SDK uses generated Avro types or a codec supplied by the application to encode one binary datum. It identifies its actual writer schema using an agreed contract reference. No Kafka or registry credentials in the SDK.
 2. The Go sidecar resolves the reference against the destination's allowed subjects and versions. Cache immutable mappings and schema references with bounded memory and coalesced concurrent misses. Reject unknown mappings. Never substitute the latest schema for the actual writer.
 3. Apply the existing Confluent framing exactly once. For the common Avro payload-prefix format this is a version byte, a four-byte big-endian schema ID and the Avro datum. Confirm the actual environment's framing, subject naming and key format before freezing v1. Do not assume keys use Avro. Preserve null tombstones without framing.
-4. On consume, identify the writer from the original framing and provide the SDK the datum plus a session-scoped writer reference. Provide verified writer schemas and dependencies once per session when needed, before first use, or resolve from a verified packaged catalog. M2 selects the mechanism. The SDK resolves writer to reader using Avro rules. A registry ID alone is insufficient for a credential-free SDK without a mapping.
+4. On consume, identify the writer from the original framing and provide the SDK the datum plus a catalog-scoped writer reference. Use a verified, immutable catalog packaged with both peers, including schema dependencies. Distribute new catalogs before changing the binding. Reject missing writers. The SDK resolves writer to reader using Avro rules. A registry ID alone is insufficient for a credential-free SDK without a mapping.
 5. Permit warm-cache operation with known immutable mappings during registry outages. Pause or fail clearly on an unresolved cache miss. Treat malformed data separately from registry unavailability. No automatic registration or compatibility changes from the sidecar.
 
 Check whether existing topics use schema references, logical types, special subject strategies or registry rules. Verifying a schema reference alone does not validate datum bytes. Measure actual decoding and validation against trusted forwarding and document the chosen trust policy. Pin fixtures produced by the existing JVM serializer and verify both directions, including schema evolution. No CloudEvents wrapper required.

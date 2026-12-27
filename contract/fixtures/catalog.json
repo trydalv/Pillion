@@ -1,0 +1,9 @@
+{
+  "id": "transfers-v1",
+  "key": "raw",
+  "subject": "transfers-value",
+  "writers": [
+    {"ref":"transfer/1","schema":"transfer-v1.avsc","registryId":41,"framedHex":"00000000290e9003"},
+    {"ref":"transfer/2","schema":"transfer-v2.avsc","registryId":42,"framedHex":"000000002a0e900306455552"}
+  ]
+}

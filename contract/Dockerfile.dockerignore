@@ -1,0 +1,14 @@
+**
+!proto/
+!proto/**
+!contract/
+!contract/baseline/
+!contract/baseline/**
+!contract/go/
+!contract/go/**
+!contract/fixtures/
+!contract/fixtures/**
+!contract/jvm/
+!contract/jvm/**
+**/build/
+**/.gradle/

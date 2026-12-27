@@ -2,7 +2,7 @@
 
 [Agent handoff](../AGENTS.md) · [Architecture](ARCHITECTURE.md) · [Protocol](PROTOCOL.md) · [Operations](OPERATIONS.md) · [Verification](VERIFICATION.md)
 
-**Current state** — M1 in progress. [Local harness](../bench/README.md) written. [Offline results and next test](evidence/M1-local.md). Full-path comparison complete. Use franz-go for the prototype. Keep 64-record frames as the provisional baseline. The 100k/s target is unqualified. The [Docker scaling and crash checks](evidence/M1-local.md#consumer-group-scaling-and-crash-recovery-b03fe34) passed. Next establish the pilot workload and latency budget. Live KEDA scale-out and scale-in remain staging work.
+**Current state** — M2 contract work in progress. See [M2 evidence and remaining gates](evidence/M2-local.md). M1 qualification remains open. [Local harness](../bench/README.md) written. [Offline results and next test](evidence/M1-local.md). Full-path comparison complete. Use franz-go for the prototype. Keep 64-record frames as the provisional baseline. The 100k/s target is unqualified. The [Docker scaling and crash checks](evidence/M1-local.md#consumer-group-scaling-and-crash-recovery-b03fe34) passed. Next establish the pilot workload and latency budget. Live KEDA scale-out and scale-in remain staging work.
 
 Mark a milestone complete only when its exit evidence is linked here. Dates and production throughput remain open. Use the gates below to decide whether to proceed.
 
@@ -28,8 +28,9 @@ Evidence is the linked design set above. The historical baseline is `5901687`.
 
 ## M2 — Freeze a testable v1 contract
 
-- [ ] Write versioned Protobuf definitions and generated Go/Kotlin bindings. Add compatibility checks and a language-neutral exchange example.
-- [ ] Specify opening, credits, acknowledgements, unknown outcomes, disconnect, drain, size limits and mixed-version behaviour.
+- [x] Write [v1 Protobuf](../proto/sidecar/v1/events.proto), add a compatibility baseline and a [language-neutral exchange](../contract/README.md).
+- [x] Generate Go and Kotlin bindings and verify the [compatibility and interoperability suite](evidence/M2-local.md) in Docker.
+- [x] Specify opening, credits, acknowledgements, unknown outcomes, disconnect, drain, size limits and mixed-version behaviour.
 - [ ] Determine actual Avro key and value conventions, subject strategy, framing and schema discovery with representative synthetic JVM fixtures.
 
 **Exit** — Interoperable client/server tests cover the [protocol](PROTOCOL.md), including malformed frames, partial batches and schema evolution. No public offsets, credentials or polling API.
