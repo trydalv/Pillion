@@ -36,7 +36,8 @@ function Invoke-Sample([string]$mode, [string[]]$expected) {
         $label = "full-$label"
         $full = 1
     }
-    if ($Diagnose) {
+    if ($Diagnose -and $mode -eq 'native') { $label = 'diagnose-native' }
+    if ($Diagnose -and $mode -ne 'native') {
         $diagnostic = 1
         $label = "diagnose-$trial-$readBatch"
     }
@@ -49,7 +50,11 @@ function Invoke-Sample([string]$mode, [string[]]$expected) {
     $lines = Get-Content -LiteralPath $file
     if ($FullPath) {
         foreach ($i in 1..$runs) {
-            if ($Diagnose) {
+            if ($diagnostic) {
+                $sender = "^round=sample-$i frames=7813 late_p99_us=\d+ credit_p99_us=\d+ credit_total_us=\d+ submit_p99_us=\d+ submit_total_us=\d+ jvm_gc_ms=\d+$"
+                if (@($lines | Where-Object { $_ -match $sender }).Count -ne 1) {
+                    throw "Missing sender measurements in $file"
+                }
                 $diag = "^round=sample-$i read_batch=$readBatch go_cpu_us=(-1|\d+) go_peak_kib=(-1|\d+) schedule_to_admit_p99_us=\d+ admit_to_verify_p99_us=\d+$"
                 if (@($lines | Where-Object { $_ -match $diag }).Count -ne 1) {
                     throw "Missing diagnostic measurements in $file"
@@ -81,6 +86,7 @@ try {
         Invoke-BenchDocker compose up -d --wait --wait-timeout 240 kafka registry
         if ($Diagnose) {
             $rate = 100000
+            Invoke-Sample native @('native-confirm', 'native-concurrent')
             $trial = 0
             foreach ($readBatch in 64,256,64) {
                 $trial++

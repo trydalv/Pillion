@@ -30,4 +30,4 @@ A successful return means the work is complete. A crash after applying business 
 
 ## First engineering decision
 
-Measure a native Kotlin client against Kotlin → streaming gRPC → Go → Kafka under the same conditions. Compare both Go clients before choosing one. Bring a reproducible report to the M1 review. Keep the comparison local until a suitable non-production Confluent environment is available.
+Use franz-go for the prototype and retain the native Kotlin and Confluent Go benchmarks. The [local M1 evidence](docs/evidence/M1-local.md) supports a 64-record baseline for further tests. Repeated runs at 100,000 records/s showed substantial latency variation. Capacity and production resource budgets remain open.

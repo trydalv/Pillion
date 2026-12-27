@@ -2,7 +2,7 @@
 
 [Agent handoff](../AGENTS.md) · [Architecture](ARCHITECTURE.md) · [Protocol](PROTOCOL.md) · [Operations](OPERATIONS.md) · [Verification](VERIFICATION.md)
 
-**Current state** — M1 in progress. [Local harness](../bench/README.md) written. [Offline results and next test](evidence/M1-local.md). Full-path comparison complete. Use franz-go for the prototype. Investigate 100k/s tail latency with `bench/smoke.ps1 -Diagnose` before freezing v1.
+**Current state** — M1 in progress. [Local harness](../bench/README.md) written. [Offline results and next test](evidence/M1-local.md). Full-path comparison complete. Use franz-go for the prototype. Keep 64-record frames as the provisional baseline. The 100k/s target is unqualified. The revised diagnostic runner includes a native control and sender timing. Its Docker build is pending.
 
 Mark a milestone complete only when its exit evidence is linked here. Dates and production throughput remain open. Use the gates below to decide whether to proceed.
 
@@ -19,7 +19,8 @@ Evidence is the linked design set above. The historical baseline is `5901687`.
 - [x] Compare both Go producers directly and via gRPC with a common verification reader. [Burst results](evidence/M1-local.md).
 - [x] Verify paced publication with concurrent Kotlin reading. [Counters](evidence/M1-paced.txt).
 - [x] Compare both Go readers with the native path and record combined container costs. [Results and provisional choice](evidence/M1-local.md).
-- [ ] Isolate process costs and scheduling delay. Check larger frames against repeat controls. Complete remaining representative cases from the [experiment matrix](VERIFICATION.md).
+- [x] Measure Go process costs and schedule-to-admission delay. Check 256-record frames against both 64-record controls. [Diagnostic evidence](evidence/M1-local.md).
+- [ ] Validate revised sender timings and collect remaining representative cases from the [experiment matrix](VERIFICATION.md) on a suitable host.
 - [ ] Collect representative workload limits from a pilot team. Record a client decision, tradeoffs and provisional batching and resource budgets.
 
 **Exit** — Reproducible results and a written decision under `docs/evidence/`. Separate local and cloud evidence. If the additional hop is too costly, report the bottleneck and revisit transport or deployment before M2.

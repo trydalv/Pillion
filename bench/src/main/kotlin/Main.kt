@@ -89,8 +89,38 @@ private fun pace(deadline: Long) {
 private val readBatch = System.getenv("READ_BATCH")?.toInt() ?: batch
 private val diagnose = System.getenv("DIAGNOSE") == "1"
 
+// One observation per frame. Keep cumulative lateness distinct from the
+// time actually spent in the credit gate or gRPC submission call.
+private class SenderTiming {
+    private val frames = (count + batch - 1) / batch
+    private val late = LongArray(frames)
+    private val credit = LongArray(frames)
+    private val submit = LongArray(frames)
+    private val collectors = java.lang.management.ManagementFactory.getGarbageCollectorMXBeans()
+    private fun gcMillis() = collectors.sumOf { it.collectionTime.coerceAtLeast(0L) }
+    private val gcStart = gcMillis()
+
+    fun admitted(index: Int, due: Long, ready: Long, acquired: Long) {
+        late[index] = ready - due
+        credit[index] = acquired - ready
+    }
+
+    fun submitted(index: Int, elapsed: Long) { submit[index] = elapsed }
+
+    fun printStats(round: String) {
+        val gc = gcMillis() - gcStart
+        fun p99(values: LongArray): Long {
+            values.sort()
+            return values[(frames - 1) * 99 / 100] / 1000
+        }
+        println("round=$round frames=$frames late_p99_us=${p99(late)} credit_p99_us=${p99(credit)} " +
+            "credit_total_us=${credit.sum() / 1000} submit_p99_us=${p99(submit)} " +
+            "submit_total_us=${submit.sum() / 1000} jvm_gc_ms=$gc")
+    }
+}
+
 private fun viaSidecar(channel: io.grpc.ManagedChannel, schema: Int, sent: LongArray,
-                       confirmed: LongArray, admission: LongArray?) {
+                       confirmed: LongArray, admission: LongArray?, timing: SenderTiming?) {
     val done = CompletableFuture<Unit>()
     val credits = Semaphore(window)
     var next = 0
@@ -118,10 +148,12 @@ private fun viaSidecar(channel: io.grpc.ManagedChannel, schema: Int, sent: LongA
     for (i in 0 until count step batch) {
         val n = minOf(batch, count - i)
         if (rate > 0) pace(sent[i + n - 1])
+        val ready = if (timing != null) System.nanoTime() else 0L
         check(credits.tryAcquire(n, 90, TimeUnit.SECONDS))
         if (done.isDone) { done.get(); error("Premature completion") }
         if (admission != null) {
             val now = System.nanoTime()
+            timing?.admitted(i / batch, sent[i + n - 1], ready, now)
             for (j in i until i + n) admission[j] = now - sent[j]
         }
         val frame = Frame.newBuilder().setSequence(i).setSchemaId(schema)
@@ -129,7 +161,10 @@ private fun viaSidecar(channel: io.grpc.ManagedChannel, schema: Int, sent: LongA
             if (rate == 0) sent[j] = System.nanoTime()
             frame.addRecords(ByteString.copyFrom(source, j * size, size))
         }
-        stream.onNext(frame.build())
+        val message = frame.build()
+        val beforeSend = if (timing != null) System.nanoTime() else 0L
+        stream.onNext(message)
+        timing?.submitted(i / batch, System.nanoTime() - beforeSend)
     }
     stream.onCompleted()
     done.get(185, TimeUnit.SECONDS)
@@ -209,6 +244,7 @@ private fun kafkaRun(mode: String, channel: io.grpc.ManagedChannel?) {
                 val seen = BooleanArray(count)
                 val failure = java.util.concurrent.atomic.AtomicReference<Exception>()
                 val admission = if (diagnose) LongArray(count) else null
+                val timing = if (diagnose) SenderTiming() else null
                 val goStart = if (diagnose) goCpuUs() else -1L
                 val cpuStart = cpuMicros()
                 val start = System.nanoTime()
@@ -220,7 +256,7 @@ private fun kafkaRun(mode: String, channel: io.grpc.ManagedChannel?) {
                     if (localGo) {
                         direct(checkNotNull(channel), schema, round, mode)
                     } else if (producer == null) {
-                        viaSidecar(checkNotNull(channel), schema, sent, confirmed, admission)
+                        viaSidecar(checkNotNull(channel), schema, sent, confirmed, admission, timing)
                     } else {
                         val credits = Semaphore(window)
                         repeat(count) { i ->
@@ -290,6 +326,7 @@ private fun kafkaRun(mode: String, channel: io.grpc.ManagedChannel?) {
                 }
                 if (admission != null) {
                     val goEnd = goCpuUs()
+                    timing?.printStats(round)
                     val goCpu = if (goStart >= 0 && goEnd >= goStart) goEnd - goStart else -1L
                     val after = LongArray(count) { received[it] - admission[it] }
                     check(after.all { it >= 0 })

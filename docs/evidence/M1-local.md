@@ -91,4 +91,20 @@ Use **franz-go for the prototype**. It was cheaper per verified record than Conf
 
 Start experiments at 64 records per gRPC frame, 8,192 maximum unconfirmed records, 16 KiB Kafka batches and 5 ms producer linger. These are reproducible test settings, not production defaults. Require a byte ceiling and maximum frame wait before applying this to variable-rate traffic.
 
-**Next** — Investigate tail latency before freezing v1. Franz-go median confirmation p99 rose from 20.709 ms with Kotlin reading to 138.661 ms with Go reading. The producer already shows delay, so attributing it solely to the final read would be misleading. The control also varied across runs. Compare equal workloads with different read frame sizes and measure publisher schedule delay, subsequent verification and Go process costs. Confirm with representative workload and resource budgets before signing off M1.
+## Read batch diagnostic (c750b96)
+
+The user's `./smoke.ps1 -Diagnose` run on 2026-12-27 completed three franz-go trials at 100,000 scheduled records/s. Each trial used 64-record publish frames and one warm-up followed by three measured rounds of 500,000 records each. [Raw counters](M1-diagnostic.txt) cover 4.5 million measured records and 1.5 million warm-up records. All passed the verifier.
+
+| Trial | Read batch | Verified/s | Total p99 ms | Schedule to admission p99 ms | Admission to verification p99 ms | Go CPU µs/record | Go peak RSS MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 64 | 81045 | 1109.259 | 977.227 | 200.735 | 16.52 | 40.2 |
+| 2 | 256 | 82989 | 1163.562 | 981.162 | 306.35 | 16.94 | 62.0 |
+| 3 | 64 | 95966 | 1192.591 | 770.19 | 203.632 | 16.32 | 62.0 |
+
+Values are medians of round statistics except peak RSS, which is the process high-water mark. The Go process runs the producer, consumer and gRPC service and excludes the JVM. CPU cost ranges from 14.7 to 17.86 µs/record across measured rounds. At 100,000 records/s this implies roughly 1.5–1.8 CPU cores for Go alone if per-record cost holds. This extrapolation is a planning input, not an observed Kubernetes request. Measure again with realistic resource limits, schema handling, TLS and application work.
+
+**Decision** — Keep 64 as the baseline and retain franz-go for prototyping. The 256-record trial falls between the two controls on both throughput and total p99. Control variation exceeds the apparent batch effect. The earlier full-path 99,632/s median did not repeat reliably. Treat 100k/s per pod as unqualified. The 50k/s result is a reference point for future tests, not an SLO.
+
+In the slowest measured round (first control, sample 2), throughput dropped to 55,190/s with a total p99 of 4,019.917 ms. Schedule-to-admission p99 reached 3,940.277 ms. This is cumulative lateness relative to intended send time. It includes waiting for the end of the 64-record group, scheduling, earlier work and waiting for space in the outstanding window. A slow downstream path can delay later admissions. These independent percentiles must not be added or subtracted. The 321,952 peak outstanding count includes scheduled but unsubmitted records and is not Kafka consumer lag.
+
+**Next** — Separate sender lateness from time spent acquiring credits and submitting frames. Check JVM pauses and runtime throttling, and use a contemporaneous native control before assigning a cause. Agree on required per-pod rate, acceptable p99 and pod resource limits with a pilot owner before freezing the API.

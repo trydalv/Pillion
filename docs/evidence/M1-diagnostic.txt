@@ -1,0 +1,65 @@
+Trial 1 read_batch=64
+round=warmup-1 cpu_us=27453739 container_peak_bytes=764317696
+round=warmup-1 read_batch=64 go_cpu_us=8840000 go_peak_kib=41160 schedule_to_admit_p99_us=4043260 admit_to_verify_p99_us=431346
+round=warmup-1 mode=franz-confirm records=500000 datum_bytes=256 records_per_sec=55359 p50_us=3558950 p95_us=4081581 p99_us=4106957
+round=warmup-1 target_rate=100000 peak_scheduled_outstanding=323898
+round=warmup-1 mode=franz-concurrent records=500000 datum_bytes=256 records_per_sec=55385 p50_us=3555063 p95_us=4082128 p99_us=4148737
+round=sample-1 cpu_us=18392450 container_peak_bytes=774176768
+round=sample-1 read_batch=64 go_cpu_us=7870000 go_peak_kib=41160 schedule_to_admit_p99_us=49324 admit_to_verify_p99_us=141505
+round=sample-1 mode=franz-confirm records=500000 datum_bytes=256 records_per_sec=99340 p50_us=53476 p95_us=112993 p99_us=130808
+round=sample-1 target_rate=100000 peak_scheduled_outstanding=16193
+round=sample-1 mode=franz-concurrent records=500000 datum_bytes=256 records_per_sec=99408 p50_us=65835 p95_us=130164 p99_us=153284
+round=sample-2 cpu_us=15243770 container_peak_bytes=774176768
+round=sample-2 read_batch=64 go_cpu_us=8260000 go_peak_kib=41160 schedule_to_admit_p99_us=3940277 admit_to_verify_p99_us=345457
+round=sample-2 mode=franz-confirm records=500000 datum_bytes=256 records_per_sec=55137 p50_us=3468129 p95_us=3877455 p99_us=4074566
+round=sample-2 target_rate=100000 peak_scheduled_outstanding=321952
+round=sample-2 mode=franz-concurrent records=500000 datum_bytes=256 records_per_sec=55190 p50_us=3441496 p95_us=3803039 p99_us=4019917
+round=sample-3 cpu_us=12789677 container_peak_bytes=774176768
+round=sample-3 read_batch=64 go_cpu_us=8570000 go_peak_kib=41160 schedule_to_admit_p99_us=977227 admit_to_verify_p99_us=200735
+round=sample-3 mode=franz-confirm records=500000 datum_bytes=256 records_per_sec=81028 p50_us=857016 p95_us=989694 p99_us=1179174
+round=sample-3 target_rate=100000 peak_scheduled_outstanding=96025
+round=sample-3 mode=franz-concurrent records=500000 datum_bytes=256 records_per_sec=81045 p50_us=814940 p95_us=951344 p99_us=1109259
+
+Trial 2 read_batch=256
+round=warmup-1 cpu_us=19022682 container_peak_bytes=629530624
+round=warmup-1 read_batch=256 go_cpu_us=7980000 go_peak_kib=56920 schedule_to_admit_p99_us=1053379 admit_to_verify_p99_us=245630
+round=warmup-1 mode=franz-confirm records=500000 datum_bytes=256 records_per_sec=81961 p50_us=668573 p95_us=1095698 p99_us=1132721
+round=warmup-1 target_rate=100000 peak_scheduled_outstanding=96849
+round=warmup-1 mode=franz-concurrent records=500000 datum_bytes=256 records_per_sec=80426 p50_us=649583 p95_us=1145320 p99_us=1268999
+round=sample-1 cpu_us=19702645 container_peak_bytes=643825664
+round=sample-1 read_batch=256 go_cpu_us=8930000 go_peak_kib=59500 schedule_to_admit_p99_us=1085882 admit_to_verify_p99_us=306350
+round=sample-1 mode=franz-confirm records=500000 datum_bytes=256 records_per_sec=82222 p50_us=556443 p95_us=1134235 p99_us=1167367
+round=sample-1 target_rate=100000 peak_scheduled_outstanding=92960
+round=sample-1 mode=franz-concurrent records=500000 datum_bytes=256 records_per_sec=82227 p50_us=552462 p95_us=1129719 p99_us=1163562
+round=sample-2 cpu_us=23072342 container_peak_bytes=878129152
+round=sample-2 read_batch=256 go_cpu_us=8190000 go_peak_kib=63488 schedule_to_admit_p99_us=981162 admit_to_verify_p99_us=539052
+round=sample-2 mode=franz-confirm records=500000 datum_bytes=256 records_per_sec=84354 p50_us=864147 p95_us=1029790 p99_us=1055227
+round=sample-2 target_rate=100000 peak_scheduled_outstanding=123320
+round=sample-2 mode=franz-concurrent records=500000 datum_bytes=256 records_per_sec=82989 p50_us=921291 p95_us=1168580 p99_us=1262234
+round=sample-3 cpu_us=17803259 container_peak_bytes=878129152
+round=sample-3 read_batch=256 go_cpu_us=8470000 go_peak_kib=63488 schedule_to_admit_p99_us=319314 admit_to_verify_p99_us=225731
+round=sample-3 mode=franz-confirm records=500000 datum_bytes=256 records_per_sec=93602 p50_us=158917 p95_us=352538 p99_us=401293
+round=sample-3 target_rate=100000 peak_scheduled_outstanding=33829
+round=sample-3 mode=franz-concurrent records=500000 datum_bytes=256 records_per_sec=93600 p50_us=191782 p95_us=329377 p99_us=369137
+
+Trial 3 read_batch=64
+round=warmup-1 cpu_us=24934325 container_peak_bytes=661217280
+round=warmup-1 read_batch=64 go_cpu_us=7360000 go_peak_kib=43128 schedule_to_admit_p99_us=1868912 admit_to_verify_p99_us=214709
+round=warmup-1 mode=franz-confirm records=500000 datum_bytes=256 records_per_sec=79946 p50_us=1395185 p95_us=1898646 p99_us=1946725
+round=warmup-1 target_rate=100000 peak_scheduled_outstanding=194846
+round=warmup-1 mode=franz-concurrent records=500000 datum_bytes=256 records_per_sec=80049 p50_us=1385996 p95_us=1909565 p99_us=1946363
+round=sample-1 cpu_us=20708558 container_peak_bytes=688115712
+round=sample-1 read_batch=64 go_cpu_us=8540000 go_peak_kib=43128 schedule_to_admit_p99_us=283066 admit_to_verify_p99_us=203632
+round=sample-1 mode=franz-confirm records=500000 datum_bytes=256 records_per_sec=90013 p50_us=49925 p95_us=282808 p99_us=545208
+round=sample-1 target_rate=100000 peak_scheduled_outstanding=25376
+round=sample-1 mode=franz-concurrent records=500000 datum_bytes=256 records_per_sec=90022 p50_us=56336 p95_us=265639 p99_us=506605
+round=sample-2 cpu_us=15401869 container_peak_bytes=841359360
+round=sample-2 read_batch=64 go_cpu_us=7350000 go_peak_kib=63464 schedule_to_admit_p99_us=770190 admit_to_verify_p99_us=588221
+round=sample-2 mode=franz-confirm records=500000 datum_bytes=256 records_per_sec=99218 p50_us=652421 p95_us=824019 p99_us=845247
+round=sample-2 target_rate=100000 peak_scheduled_outstanding=122040
+round=sample-2 mode=franz-concurrent records=500000 datum_bytes=256 records_per_sec=99227 p50_us=784596 p95_us=1213646 p99_us=1288970
+round=sample-3 cpu_us=13249256 container_peak_bytes=841359360
+round=sample-3 read_batch=64 go_cpu_us=8160000 go_peak_kib=63464 schedule_to_admit_p99_us=1147746 admit_to_verify_p99_us=186879
+round=sample-3 mode=franz-confirm records=500000 datum_bytes=256 records_per_sec=96118 p50_us=604097 p95_us=1187422 p99_us=1228596
+round=sample-3 target_rate=100000 peak_scheduled_outstanding=120819
+round=sample-3 mode=franz-concurrent records=500000 datum_bytes=256 records_per_sec=95966 p50_us=590304 p95_us=1146018 p99_us=1192591
