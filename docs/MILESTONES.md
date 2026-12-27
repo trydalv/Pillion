@@ -2,7 +2,7 @@
 
 [Agent handoff](../AGENTS.md) · [Architecture](ARCHITECTURE.md) · [Protocol](PROTOCOL.md) · [Operations](OPERATIONS.md) · [Verification](VERIFICATION.md)
 
-**Current state** — M1 in progress. [Local harness](../bench/README.md) written. [Offline results and next test](evidence/M1-local.md). Validate both Docker paths before checking off the first task. No production implementation or benchmark results yet.
+**Current state** — M1 in progress. [Local harness](../bench/README.md) written. [Offline results and next test](evidence/M1-local.md). First smoke tests passed. Capture repeated warm samples next. No production implementation or benchmark results yet.
 
 Mark a milestone complete only when its exit evidence is linked here. Dates and production throughput remain open. Use the gates below to decide whether to proceed.
 
@@ -15,7 +15,7 @@ Evidence is the linked design set above. The historical baseline is `5901687`.
 
 ## M1 — Measure before committing to a client
 
-- [ ] Create `bench/` with deterministic small Avro fixtures, a reproducible local broker setup, native Kotlin baseline and independent gRPC loopback load generator.
+- [x] Create `bench/` with deterministic small Avro fixtures, a reproducible local broker setup, native Kotlin baseline and independent gRPC loopback load generator.
 - [ ] Compare franz-go and confluent-kafka-go alone and on the complete path. Follow the [experiment matrix](VERIFICATION.md).
 - [ ] Collect representative workload limits from a pilot team. Record a client decision, tradeoffs and provisional batching and resource budgets.
 

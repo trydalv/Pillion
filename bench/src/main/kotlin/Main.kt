@@ -56,11 +56,20 @@ private fun schemaId(): Int {
     return json.readTree(result.body()).required("id").intValue().also { check(it > 0) }
 }
 
-private fun report(mode: String, start: Long, latencies: LongArray) {
+private val warmups = System.getenv("WARMUPS")?.toInt() ?: 0
+private val runs = System.getenv("RUNS")?.toInt() ?: 1
+
+private fun rounds(run: (String) -> Unit) {
+    require(warmups in 0..20 && runs in 1..100)
+    repeat(warmups) { run("warmup-${it + 1}") }
+    repeat(runs) { run("sample-${it + 1}") }
+}
+
+private fun report(round: String, mode: String, start: Long, latencies: LongArray) {
     val elapsed = System.nanoTime() - start
     latencies.sort()
     fun us(p: Int) = latencies[(latencies.size - 1) * p / 100] / 1000
-    println("mode=$mode records=$count datum_bytes=$size records_per_sec=${count * 1000000000L / elapsed} " +
+    println("round=$round mode=$mode records=$count datum_bytes=$size records_per_sec=${count * 1000000000L / elapsed} " +
         "p50_us=${us(50)} p95_us=${us(95)} p99_us=${us(99)}")
 }
 
@@ -81,51 +90,53 @@ private fun native() {
             ByteArrayDeserializer(), ByteArrayDeserializer()).use { consumer ->
             val partitions = consumer.partitionsFor(topic).map { TopicPartition(topic, it.partition()) }
             consumer.assign(partitions)
-            val starts = consumer.endOffsets(partitions)
-            starts.forEach { (tp, offset) -> consumer.seek(tp, offset) }
-            producer.partitionsFor(topic)
-            val sent = LongArray(count)
-            val confirmed = LongArray(count)
-            val received = LongArray(count)
-            val seen = BooleanArray(count)
-            val failure = java.util.concurrent.atomic.AtomicReference<Exception>()
-            val start = System.nanoTime()
-            repeat(count) { i ->
-                val bytes = ByteBuffer.allocate(size + 5).put(0.toByte()).putInt(schema)
-                    .put(source, i * size, size).array()
-                val key = ByteBuffer.allocate(4).putInt(i % 1024).array()
-                sent[i] = System.nanoTime()
-                producer.send(ProducerRecord(topic, key, bytes)) { _, error ->
-                    if (error != null) failure.compareAndSet(null, error)
-                    confirmed[i] = System.nanoTime() - sent[i]
+            rounds { round ->
+                val starts = consumer.endOffsets(partitions)
+                starts.forEach { (tp, offset) -> consumer.seek(tp, offset) }
+                producer.partitionsFor(topic)
+                val sent = LongArray(count)
+                val confirmed = LongArray(count)
+                val received = LongArray(count)
+                val seen = BooleanArray(count)
+                val failure = java.util.concurrent.atomic.AtomicReference<Exception>()
+                val start = System.nanoTime()
+                repeat(count) { i ->
+                    val bytes = ByteBuffer.allocate(size + 5).put(0.toByte()).putInt(schema)
+                        .put(source, i * size, size).array()
+                    val key = ByteBuffer.allocate(4).putInt(i % 1024).array()
+                    sent[i] = System.nanoTime()
+                    producer.send(ProducerRecord(topic, key, bytes)) { _, error ->
+                        if (error != null) failure.compareAndSet(null, error)
+                        confirmed[i] = System.nanoTime() - sent[i]
+                    }
                 }
-            }
-            producer.flush()
-            failure.get()?.let { throw it }
-            report("native-confirm", start, confirmed)
-            val ends = consumer.endOffsets(partitions)
-            check(partitions.sumOf { ends.getValue(it) - starts.getValue(it) } == count.toLong())
-            val drain = System.nanoTime()
-            var total = 0
-            while (total < count) {
-                check(System.nanoTime() - drain < 120_000_000_000L) { "Timeout at $total/$count" }
-                for (record in consumer.poll(Duration.ofMillis(250))) {
-                    val bytes = record.value()
-                    val buf = ByteBuffer.wrap(bytes)
-                    check(bytes.size == size + 5 && buf.get() == 0.toByte() && buf.int == schema)
-                    val id = DecoderFactory.get().binaryDecoder(bytes, 5, size, null).readLong()
-                    require(id in 0L until count.toLong())
-                    val i = id.toInt()
-                    check(!seen[i] && ByteBuffer.wrap(record.key()).int == i % 1024)
-                    check(java.util.Arrays.equals(bytes, 5, bytes.size, source, i * size, (i + 1) * size))
-                    seen[i] = true
-                    received[i] = System.nanoTime() - sent[i]
-                    total++
+                producer.flush()
+                failure.get()?.let { throw it }
+                report(round, "native-confirm", start, confirmed)
+                val ends = consumer.endOffsets(partitions)
+                check(partitions.sumOf { ends.getValue(it) - starts.getValue(it) } == count.toLong())
+                val drain = System.nanoTime()
+                var total = 0
+                while (total < count) {
+                    check(System.nanoTime() - drain < 120_000_000_000L) { "Timeout at $total/$count" }
+                    for (record in consumer.poll(Duration.ofMillis(250))) {
+                        val bytes = record.value()
+                        val buf = ByteBuffer.wrap(bytes)
+                        check(bytes.size == size + 5 && buf.get() == 0.toByte() && buf.int == schema)
+                        val id = DecoderFactory.get().binaryDecoder(bytes, 5, size, null).readLong()
+                        require(id in 0L until count.toLong())
+                        val i = id.toInt()
+                        check(!seen[i] && ByteBuffer.wrap(record.key()).int == i % 1024)
+                        check(java.util.Arrays.equals(bytes, 5, bytes.size, source, i * size, (i + 1) * size))
+                        seen[i] = true
+                        received[i] = System.nanoTime() - sent[i]
+                        total++
+                    }
                 }
+                check(seen.all { it })
+                println("round=$round drain_ms=${(System.nanoTime() - drain) / 1000000}")
+                report(round, "native-publish-then-drain", start, received)
             }
-            check(seen.all { it })
-            println("drain_ms=${(System.nanoTime() - drain) / 1000000}")
-            report("native-publish-then-drain", start, received)
         }
     }
 }
@@ -134,46 +145,48 @@ private fun loopback() {
     require(batch in 1..1024 && batch * size <= 2_000_000)
     val channel = ManagedChannelBuilder.forAddress("127.0.0.1", 7000).usePlaintext().build()
     try {
-        val done = CompletableFuture<Unit>()
-        val slots = Semaphore(8)
-        val sent = LongArray(count)
-        val latency = LongArray(count)
-        var received = 0
-        val responses = object : StreamObserver<Frame> {
-            override fun onNext(frame: Frame) {
-                try {
-                    check(frame.sequence == received && frame.recordsCount == minOf(batch, count - received))
-                    for (datum in frame.recordsList) {
-                        check(datum == ByteString.copyFrom(source, received * size, size))
-                        latency[received] = System.nanoTime() - sent[received]
-                        received++
+        rounds { round ->
+            val done = CompletableFuture<Unit>()
+            val slots = Semaphore(8)
+            val sent = LongArray(count)
+            val latency = LongArray(count)
+            var received = 0
+            val responses = object : StreamObserver<Frame> {
+                override fun onNext(frame: Frame) {
+                    try {
+                        check(frame.sequence == received && frame.recordsCount == minOf(batch, count - received))
+                        for (datum in frame.recordsList) {
+                            check(datum == ByteString.copyFrom(source, received * size, size))
+                            latency[received] = System.nanoTime() - sent[received]
+                            received++
+                        }
+                        slots.release()
+                    } catch (e: Exception) {
+                        done.completeExceptionally(e)
+                        slots.release()
                     }
-                    slots.release()
-                } catch (e: Exception) {
-                    done.completeExceptionally(e)
-                    slots.release()
                 }
+                override fun onError(t: Throwable) { done.completeExceptionally(t); slots.release() }
+                override fun onCompleted() { done.complete(Unit) }
             }
-            override fun onError(t: Throwable) { done.completeExceptionally(t); slots.release() }
-            override fun onCompleted() { done.complete(Unit) }
-        }
-        val stream = LoopGrpc.newStub(channel).withWaitForReady()
-            .withDeadlineAfter(120, TimeUnit.SECONDS).exchange(responses)
-        val start = System.nanoTime()
-        for (i in 0 until count step batch) {
-            check(slots.tryAcquire(30, TimeUnit.SECONDS))
-            if (done.isDone) { done.get(); error("Early stream close") }
-            val frame = Frame.newBuilder().setSequence(i)
-            for (j in i until minOf(count, i + batch)) {
-                frame.addRecords(ByteString.copyFrom(source, j * size, size))
-                sent[j] = System.nanoTime()
+            val stream = LoopGrpc.newStub(channel).withWaitForReady()
+                .withDeadlineAfter(120, TimeUnit.SECONDS).exchange(responses)
+            val start = System.nanoTime()
+            for (i in 0 until count step batch) {
+                check(slots.tryAcquire(30, TimeUnit.SECONDS))
+                if (done.isDone) { done.get(); error("Early stream close") }
+                val frame = Frame.newBuilder().setSequence(i)
+                for (j in i until minOf(count, i + batch)) {
+                    frame.addRecords(ByteString.copyFrom(source, j * size, size))
+                    sent[j] = System.nanoTime()
+                }
+                stream.onNext(frame.build())
             }
-            stream.onNext(frame.build())
+            stream.onCompleted()
+            done.get(125, TimeUnit.SECONDS)
+            check(received == count)
+            report(round, "loop-echo-batch-$batch", start, latency)
         }
-        stream.onCompleted()
-        done.get(125, TimeUnit.SECONDS)
-        check(received == count)
-        report("loop-echo-batch-$batch", start, latency)
     } finally {
         channel.shutdownNow()
     }

@@ -15,7 +15,7 @@ dependencies {
     implementation("io.grpc:grpc-stub:1.71.0")
     implementation("com.google.protobuf:protobuf-java:3.25.6")
     compileOnly("javax.annotation:javax.annotation-api:1.3.2")
-    runtimeOnly("org.slf4j:slf4j-simple:1.7.36")
+    runtimeOnly("org.slf4j:slf4j-simple:2.0.17")
 }
 
 protobuf {

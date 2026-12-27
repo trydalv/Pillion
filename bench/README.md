@@ -10,6 +10,8 @@ docker compose up -d --wait kafka registry
 docker compose run --rm bench native
 ```
 
+Run `./smoke.ps1 -Measure` for one warm-up and three measured rounds of 100,000 records per path. The JVM reuses Kafka clients or a gRPC channel across rounds, opening a fresh stream per echo round. Review `loop-results.log` and `native-results.log` before rerunning as each run replaces those files. Ignore warm-up rows when comparing samples. These are repeated bursts, not sustained traffic. For manual Compose runs set `-e WARMUPS=1 -e RUNS=3` before the service name.
+
 Try a larger sample or compare loopback batching. BATCH applies only to loopback. Both modes verify a pre-generated Avro corpus before timing. Any mismatch or timeout should exit nonzero.
 
 ```powershell
@@ -24,7 +26,7 @@ Default 10,000 records of 256 Avro bytes, 64 records per loopback frame. Limit c
 
 - **loop** runs Kotlin and Go in one container sharing loopback. It checks every echoed byte on a bidirectional gRPC stream with up to eight outstanding frames. Reported latency includes frame assembly after submission and echoed payload verification. This is a transport test, not a Kafka receipt.
 - **native** creates the local six-partition `sidecar-m1` topic, registers the synthetic schema, adds a five-byte Confluent prefix, records initial partition ends, publishes asynchronously and then drains and verifies the new range. Keys cycle over 1024 values. The first report measures Kafka confirmation. The second includes drain and verification after the entire publish phase. Manual assignment isolates this smoke test from group management. No offset commits or concurrent steady-state consumer yet.
-- Both output records/s and p50/p95/p99 in microseconds. These cold single runs measure different work. Do not subtract one from the other or report them as production capacity. See the [experiment plan](../docs/VERIFICATION.md).
+- Both output records/s and p50/p95/p99 in microseconds. The default cold single runs measure different work. Do not subtract one from the other or report them as production capacity. See the [experiment plan](../docs/VERIFICATION.md).
 
 Offline encoder check with Go 1.23 or newer from `bench/fixture`:
 
