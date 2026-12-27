@@ -32,7 +32,7 @@ private val size = System.getenv("SIZE").toInt()
 private val count = System.getenv("COUNT").toInt()
 private val batch = System.getenv("BATCH").toInt()
 private val schemaText = File("event.avsc").readText()
-private val source = File("/tmp/events.bin").readBytes()
+internal val source = File("/tmp/events.bin").readBytes()
 
 private fun verifyFixture() {
     require(source.size == count * size)
@@ -44,10 +44,10 @@ private fun verifyFixture() {
     }
 }
 
-private fun schemaId(): Int {
+internal fun schemaId(subjectTopic: String = topic): Int {
     val json = ObjectMapper()
     val body = json.writeValueAsString(mapOf("schema" to schemaText))
-    val request = HttpRequest.newBuilder(URI.create("http://registry:8081/subjects/$topic-value/versions"))
+    val request = HttpRequest.newBuilder(URI.create("http://registry:8081/subjects/$subjectTopic-value/versions"))
         .timeout(Duration.ofSeconds(15))
         .header("Content-Type", "application/vnd.schemaregistry.v1+json")
         .POST(HttpRequest.BodyPublishers.ofString(body)).build()
@@ -78,7 +78,7 @@ private val rate = System.getenv("RATE")?.toInt() ?: 0
 
 // Absolute deadlines retain queueing delay when the producer falls behind.
 // Release both producers in the same microbursts to avoid per-record timer overhead.
-private fun pace(deadline: Long) {
+internal fun pace(deadline: Long) {
     while (true) {
         val remaining = deadline - System.nanoTime()
         if (remaining <= 0L) return
@@ -410,6 +410,8 @@ private fun loopback() {
 fun main(args: Array<String>) {
     verifyFixture()
     when (args.single()) {
+        "worker" -> scaleWorker()
+        "load" -> scaleLoad()
         "native" -> kafkaRun("native", null)
         "franz", "confluent", "franz-direct", "confluent-direct" -> {
             val channel = ManagedChannelBuilder.forAddress("127.0.0.1", 7000).usePlaintext().build()

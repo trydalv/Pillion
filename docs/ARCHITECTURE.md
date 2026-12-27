@@ -34,6 +34,10 @@ flowchart TB
     F["ConfigMap and Secret mounts"] -.-> G
 ```
 
+## Horizontal scaling
+
+Scale whole worker pods with a stable Kafka group per subscription. Put high-volume background handlers in their own Deployment when API traffic and consumer backlog need independent scaling. Kafka owns partition distribution. KEDA is the preferred optional lag scaler for Kubernetes and is managed separately by the platform. Keep the sidecar stateless and Kubernetes-independent. Use 10k–25k records/s per worker as a test hypothesis only. See [scaling decisions, limits and rollout gates](SCALING.md).
+
 ## Ownership
 
 The platform provides client configuration, credentials, schema lookup, connection management, retries, backpressure, offset tracking, quarantine and diagnostics. Teams define event schemas and meaning, choose the ordering requirement, supply stable identifiers and keys, complete business processing before returning success and decide how to handle duplicates. Operators and service owners agree on replay and retention policies.

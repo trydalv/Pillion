@@ -1,0 +1,25 @@
+# Overlay for isolated, local consumer group experiments only.
+x-scale: &scale
+  image: sidecar-m1-bench:latest
+  pull_policy: never
+  profiles: [scale]
+  restart: "no"
+  volumes:
+    - scale-ledger:/ledger
+  environment:
+    SCALE_TOPIC: "${SCALE_TOPIC:?use scale.ps1}"
+    COUNT: "480000"
+    SIZE: "256"
+    RATE: "${SCALE_RATE:-100000}"
+    REPLICAS: "${SCALE_REPLICAS:-1}"
+    CRASH: "${SCALE_CRASH:-0}"
+    JAVA_OPTS: "-Xms64m -Xmx384m -Dorg.slf4j.simpleLogger.defaultLogLevel=warn"
+services:
+  scale-worker:
+    <<: *scale
+    command: ["worker"]
+  scale-load:
+    <<: *scale
+    command: ["load"]
+volumes:
+  scale-ledger: {}

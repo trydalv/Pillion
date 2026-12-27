@@ -4,7 +4,7 @@
 
 ## Delivery through Argo CD
 
-Start with standalone Kubernetes manifests in Git. **Integrate into the organization's shared Helm chart or application deployment template later.** Confirm the actual template and ownership before writing that adapter. No new operator or provisioning controller is needed.
+Start with standalone Kubernetes manifests in Git. **Integrate into the organization's shared Helm chart or application deployment template later.** Confirm the actual template and ownership before writing that adapter. No custom controller is needed. Optional [KEDA autoscaling](SCALING.md) requires the separately installed KEDA operator and CRDs.
 
 The example below illustrates a possible service declaration. It is not a deployable manifest. Topic names, group IDs and schema references are placeholders. The platform should be able to supply these mappings centrally.
 

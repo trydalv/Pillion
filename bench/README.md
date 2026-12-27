@@ -67,3 +67,19 @@ Each non-native `diagnose-*-results.log` records schedule-to-admission p99 (paci
 Go CPU microseconds per round and lifetime high-water RSS in KiB come from the Go process running inside the same Linux container. A missing counter is -1. These measurements include both Go clients in a single process and do not include the separate JVM. Keep the full container counters for comparison. A single run cannot establish production resource limits.
 
 The updated runner also records per-frame lateness after pacing, time waiting to obtain publisher credits and time in the gRPC submission call (local enqueue, not delivery). The sender records elapsed totals for credit waits and submission, and the JVM reports aggregate collector time in milliseconds. Collector time is not a precise measure of application pauses. Check the native control, sender totals and admission-to-verification latency together. A long schedule delay can build over many short waits.
+
+## Consumer group scaling
+
+Run from this directory with Docker Desktop on Linux containers. Keep the local broker idle apart from this test. The full command uses 1, 2, 4 and 6 replicas and an optional crash trial. For a smaller machine start with `./scale.ps1 -Replicas 1,2 -Rate 50000`.
+
+~~~powershell
+.\scale.ps1 -IncludeCrash
+~~~
+
+The overlay uses the existing Compose project, Kafka and Schema Registry. It builds the benchmark image and creates one fresh 12-partition local topic and group per trial. There are no cloud endpoints or Kubernetes calls. Allow several minutes, at least 1 GB of broker storage plus build space and enough RAM for seven JVMs, six Go processes and the broker stack. Each worker runs a Kotlin verifier and a Go sidecar inside one container. The independent Kotlin producer explicitly assigns 480,000 deterministic Avro records evenly across 12 partitions. Each trial waits for stable assignment before publishing, then waits for committed offsets to reach 40,000 on each partition.
+
+The worker sends a single poll of up to 1,024 records to the verifier at a time. The verifier records IDs and timestamps and returns an ACK. Only then does the worker commit that batch. This intentionally conservative commit cadence differs from the earlier manual assignment tests. The crash trial deliberately exits one of four disposable workers after logging work but before ACK. It requires three surviving members, replayed records and no omissions. The test volume is a local observation tool, not transactional application storage. Results do not establish host crash durability.
+
+Read `scale-<run>.log` for assignments, attempts by worker, first-delivery p50/p99, verified rate, duplicates, observed time to final commit and time from injected crash to last duplicate. Delivery times use the shared Docker VM clock in milliseconds, including producer delay. Lag is sampled only after the producer flushes. These short tests measure group behaviour and recovery. KEDA itself is exercised separately in Kubernetes as described in [scaling](../docs/SCALING.md).
+
+The script stops and removes its own test worker containers after each trial. The local Kafka and registry stay up. Topics, test groups and the small result volume are retained. If a run is interrupted, inspect existing workers before restarting. Do not run multiple scaling scripts against this Compose project simultaneously.

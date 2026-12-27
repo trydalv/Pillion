@@ -25,5 +25,6 @@ WORKDIR /app
 COPY --from=jvm /home/gradle/project/build/install/m1/ ./
 COPY --from=go /fixture /loop ./
 COPY event.avsc run.sh ./
+RUN mkdir /ledger && chown 10001:0 /ledger && touch /ledger/.init
 USER 10001
 ENTRYPOINT ["sh", "run.sh"]

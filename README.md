@@ -13,6 +13,7 @@ Start with the [local Docker benchmark](bench/README.md) and [M1 evidence](docs/
 | Pick up implementation | [Agent handoff](AGENTS.md) and [milestones](docs/MILESTONES.md) |
 | Understand decisions, scope and failure handling | [Architecture](docs/ARCHITECTURE.md) |
 | Implement the gRPC, Kotlin and Avro contracts | [Protocol](docs/PROTOCOL.md) |
+| Scale a worker group and evaluate KEDA | [Scaling plan](docs/SCALING.md) and [Docker group test](bench/README.md#consumer-group-scaling) |
 | Integrate Kubernetes, Argo CD and Confluent Cloud | [Operations](docs/OPERATIONS.md) |
 | Measure performance and test correctness | [Verification plan](docs/VERIFICATION.md) |
 

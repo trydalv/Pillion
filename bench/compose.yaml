@@ -38,6 +38,7 @@ services:
       timeout: 5s
       retries: 24
   bench:
+    image: sidecar-m1-bench:latest
     profiles: [run]
     build: .
     depends_on:

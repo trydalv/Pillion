@@ -36,7 +36,9 @@ func main() {
 	}
 	g := grpc.NewServer()
 	var srv server
-	if os.Args[1] != "loop" {
+	if os.Args[1] == "worker" {
+		srv.client = "worker"
+	} else if os.Args[1] != "loop" {
 		send, closeProducer := openProducer(os.Args[1])
 		defer closeProducer()
 		srv.produce = send
