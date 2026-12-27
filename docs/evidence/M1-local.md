@@ -107,4 +107,21 @@ Values are medians of round statistics except peak RSS, which is the process hig
 
 In the slowest measured round (first control, sample 2), throughput dropped to 55,190/s with a total p99 of 4,019.917 ms. Schedule-to-admission p99 reached 3,940.277 ms. This is cumulative lateness relative to intended send time. It includes waiting for the end of the 64-record group, scheduling, earlier work and waiting for space in the outstanding window. A slow downstream path can delay later admissions. These independent percentiles must not be added or subtracted. The 321,952 peak outstanding count includes scheduled but unsubmitted records and is not Kafka consumer lag.
 
+## Consumer group scaling and crash recovery (b03fe34)
+
+On 2026-12-27 the user ran `./scale.ps1 -IncludeCrash` in Docker Desktop. [Trial counters and partition transitions](M1-scale.txt) cover 2,400,000 unique events across five independent local topics. Within each trial, 480,000 Avro records were paced at 100,000 records/s across 12 partitions. Each worker ran a Go consumer and Kotlin verifier. A separate Kotlin producer fed the broker. Unlike the full-path test, these trials measured consumer scaling with real group assignment and an explicit processing ACK and commit per poll.
+
+| Workers | Partitions each | Records each | Verified/s | p50 ms | p99 ms | All commits observed ms |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 12 | 480,000 | 99,937 | 8 | 151 | 4,810 |
+| 2 | 6 | 240,000 | 99,937 | 6 | 601 | 4,808 |
+| 4 | 3 | 120,000 | 99,958 | 5 | 370 | 4,806 |
+| 6 | 2 | 80,000 | 99,916 | 6 | 841 | 4,806 |
+
+Every normal run preserved per-partition order and had zero missing or duplicate IDs. The four-worker trial sustained approximately 25,000 records/s per worker for the 4.8-second burst. The producer capped aggregate demand. One run per setting, shared desktop resources and equal partition load cannot establish maximum capacity or an optimal replica count. The p99 results do not demonstrate a latency benefit from adding workers.
+
+**Crash trial.** One worker exited after writing the ledger and before acknowledging its batch. The three survivors took partitions 1, 5 and 9, one each, leaving four partitions per survivor. The workers recorded 480,120 attempts for 480,000 unique IDs. No omissions occurred. The last duplicate arrived 17.403 seconds after the crash marker. All offsets reached 40,000 per partition by 19.905 seconds from trial start. The maximum lag sampled after publication was 60,040 records. Neither time is a direct measurement of Kafka rebalance duration. Crash recovery verified eventual delivery and duplicates, not exactly-once business effects or ordering across failure.
+
+**Decision.** Continue with franz-go and one stable group per logical subscription. Keep the sidecar and application in the same scaling unit. Require handlers to tolerate replay. Treat four workers as a candidate test configuration, not a fixed default. KEDA was not involved. Every group was stable before publication and the crash experiment removed a member without replacing it. Validate scale-out under sustained backlog and scale-in during processing separately in staging. Size the warm replica floor for short bursts.
+
 **Next** — Separate sender lateness from time spent acquiring credits and submitting frames. Check JVM pauses and runtime throttling, and use a contemporaneous native control before assigning a cause. Agree on required per-pod rate, acceptable p99 and pod resource limits with a pilot owner before freezing the API.

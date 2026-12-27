@@ -2,7 +2,7 @@
 
 [Agent handoff](../AGENTS.md) · [Architecture](ARCHITECTURE.md) · [Protocol](PROTOCOL.md) · [Operations](OPERATIONS.md) · [Verification](VERIFICATION.md)
 
-**Current state** — M1 in progress. [Local harness](../bench/README.md) written. [Offline results and next test](evidence/M1-local.md). Full-path comparison complete. Use franz-go for the prototype. Keep 64-record frames as the provisional baseline. The 100k/s target is unqualified. Prioritize [horizontal scaling](SCALING.md). Next run the group experiment with `bench/scale.ps1 -IncludeCrash`. The revised sender diagnostic remains available separately.
+**Current state** — M1 in progress. [Local harness](../bench/README.md) written. [Offline results and next test](evidence/M1-local.md). Full-path comparison complete. Use franz-go for the prototype. Keep 64-record frames as the provisional baseline. The 100k/s target is unqualified. The [Docker scaling and crash checks](evidence/M1-local.md#consumer-group-scaling-and-crash-recovery-b03fe34) passed. Next establish the pilot workload and latency budget. Live KEDA scale-out and scale-in remain staging work.
 
 Mark a milestone complete only when its exit evidence is linked here. Dates and production throughput remain open. Use the gates below to decide whether to proceed.
 
@@ -20,7 +20,7 @@ Evidence is the linked design set above. The historical baseline is `5901687`.
 - [x] Verify paced publication with concurrent Kotlin reading. [Counters](evidence/M1-paced.txt).
 - [x] Compare both Go readers with the native path and record combined container costs. [Results and provisional choice](evidence/M1-local.md).
 - [x] Measure Go process costs and schedule-to-admission delay. Check 256-record frames against both 64-record controls. [Diagnostic evidence](evidence/M1-local.md).
-- [ ] Measure 1, 2, 4 and 6 real consumer group members at the same aggregate rate. Verify partition distribution, ordered delivery and committed offsets. Inject a crash after processing and check recovery, duplicates and missing IDs. [Runner](../bench/README.md#consumer-group-scaling).
+- [x] Measure 1, 2, 4 and 6 real consumer group members at the same aggregate rate. Verify partition distribution, ordered delivery and committed offsets. Inject a crash after processing and check recovery, duplicates and missing IDs. [Runner](../bench/README.md#consumer-group-scaling).
 - [ ] Validate revised sender timings and collect remaining representative cases from the [experiment matrix](VERIFICATION.md) on a suitable host.
 - [ ] Collect representative workload limits from a pilot team. Record a client decision, tradeoffs and provisional batching and resource budgets.
 
