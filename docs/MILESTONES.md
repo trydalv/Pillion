@@ -2,7 +2,7 @@
 
 [Agent handoff](../AGENTS.md) · [Architecture](ARCHITECTURE.md) · [Protocol](PROTOCOL.md) · [Operations](OPERATIONS.md) · [Verification](VERIFICATION.md)
 
-**Current state** — Documentation only. M0 complete. Start M1 with a synthetic small Avro event, a native Kotlin producer and consumer baseline and a Kotlin ↔ Go loopback stream. No production implementation or benchmark results yet.
+**Current state** — M1 in progress. [Local harness](../bench/README.md) written. [Offline results and next test](evidence/M1-local.md). Validate both Docker paths before checking off the first task. No production implementation or benchmark results yet.
 
 Mark a milestone complete only when its exit evidence is linked here. Dates and production throughput remain open. Use the gates below to decide whether to proceed.
 

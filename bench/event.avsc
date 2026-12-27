@@ -1,0 +1,7 @@
+{
+  "type": "record", "name": "Sample", "namespace": "bench",
+  "fields": [
+    {"name": "id", "type": "long"},
+    {"name": "body", "type": "bytes"}
+  ]
+}

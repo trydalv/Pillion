@@ -6,7 +6,7 @@ This project standardizes Kafka access for application teams with limited Kafka 
 
 1. Check `git status --short --branch` and `git log -1 --oneline`. Preserve unrelated changes. The design branch is `feature/go-streaming-sidecar`. Work from its tip or a descendant.
 2. Read [milestones](docs/MILESTONES.md) for the first incomplete item, [architecture](docs/ARCHITECTURE.md) for invariants and [protocol](docs/PROTOCOL.md) for the proposed API. [Operations](docs/OPERATIONS.md) and [verification](docs/VERIFICATION.md) define rollout and evidence requirements.
-3. First implementation task at handoff is M1. Start with a synthetic Avro fixture, a native Kotlin baseline and a loopback streaming benchmark. Document runnable commands and environment details. Add the two Go Kafka adapters to the experiment before selecting a client. Do not claim cloud performance from local measurements.
+3. Resume M1 from [local evidence](docs/evidence/M1-local.md) and the [benchmark guide](bench/README.md). Start with a synthetic Avro fixture, a native Kotlin baseline and a loopback streaming benchmark. Document runnable commands and environment details. Add the two Go Kafka adapters to the experiment before selecting a client. Do not claim cloud performance from local measurements.
 4. At each handoff update the milestone checklist, record actual commands, results, decisions and unresolved risks, then name the next task. Update the relevant contract if a measured decision changes it. Do not check off a gate without evidence.
 
 ## Project boundaries

@@ -1,0 +1,13 @@
+syntax = "proto3";
+package bench;
+option java_multiple_files = true;
+option go_package = "sidecar.local/loop/pb";
+
+// Disposable M1 round-trip experiment, not the v1 contract.
+service Loop {
+  rpc Exchange(stream Frame) returns (stream Frame);
+}
+message Frame {
+  uint32 sequence = 1;
+  repeated bytes records = 2;
+}

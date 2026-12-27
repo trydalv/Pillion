@@ -1,10 +1,10 @@
 # Kafka Sidecar
 
-**Design and delivery plan · M0 complete · M1 next**
+**Design and delivery plan · M1 in progress**
 
 A Go sidecar for Kotlin and other applications that exchange large numbers of small Avro events through Confluent Cloud. Application teams publish typed events and implement handlers. The platform operates Kafka connectivity, delivery, recovery and observability.
 
-This branch contains the design. The executable code, Gradle build, examples and deployment manifests still belong to the Kotlin prototype at `5901687`. Do not deploy them as the new service. No new throughput or reliability claims have been measured.
+Start with the [local Docker benchmark](bench/README.md) and [M1 evidence](docs/evidence/M1-local.md). Outside the benchmark, the server code, root Gradle build, examples and deployment manifests still belong to the Kotlin prototype at `5901687`. Do not deploy them as the new service. No new throughput or reliability claims have been measured.
 
 ## Start here
 

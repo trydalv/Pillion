@@ -1,0 +1,189 @@
+package bench
+
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.google.protobuf.ByteString
+import io.grpc.ManagedChannelBuilder
+import io.grpc.stub.StreamObserver
+import org.apache.avro.Schema
+import org.apache.avro.generic.GenericDatumReader
+import org.apache.avro.generic.GenericRecord
+import org.apache.avro.io.DecoderFactory
+import org.apache.kafka.clients.admin.Admin
+import org.apache.kafka.clients.admin.NewTopic
+import org.apache.kafka.clients.consumer.KafkaConsumer
+import org.apache.kafka.clients.producer.KafkaProducer
+import org.apache.kafka.clients.producer.ProducerRecord
+import org.apache.kafka.common.TopicPartition
+import org.apache.kafka.common.errors.TopicExistsException
+import org.apache.kafka.common.serialization.ByteArrayDeserializer
+import org.apache.kafka.common.serialization.ByteArraySerializer
+import java.io.File
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.ByteBuffer
+import java.time.Duration
+import java.util.concurrent.*
+
+private const val topic = "sidecar-m1"
+private const val broker = "kafka:29092"
+private val size = System.getenv("SIZE").toInt()
+private val count = System.getenv("COUNT").toInt()
+private val batch = System.getenv("BATCH").toInt()
+private val schemaText = File("event.avsc").readText()
+private val source = File("/tmp/events.bin").readBytes()
+
+private fun verifyFixture() {
+    require(source.size == count * size)
+    val reader = GenericDatumReader<GenericRecord>(Schema.Parser().parse(schemaText))
+    repeat(count) { i ->
+        val decoder = DecoderFactory.get().binaryDecoder(source, i * size, size, null)
+        val datum = reader.read(null, decoder)
+        check(datum["id"] == i.toLong() && decoder.isEnd)
+    }
+}
+
+private fun schemaId(): Int {
+    val json = ObjectMapper()
+    val body = json.writeValueAsString(mapOf("schema" to schemaText))
+    val request = HttpRequest.newBuilder(URI.create("http://registry:8081/subjects/$topic-value/versions"))
+        .timeout(Duration.ofSeconds(15))
+        .header("Content-Type", "application/vnd.schemaregistry.v1+json")
+        .POST(HttpRequest.BodyPublishers.ofString(body)).build()
+    val result = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString())
+    check(result.statusCode() == 200) { result.body() }
+    return json.readTree(result.body()).required("id").intValue().also { check(it > 0) }
+}
+
+private fun report(mode: String, start: Long, latencies: LongArray) {
+    val elapsed = System.nanoTime() - start
+    latencies.sort()
+    fun us(p: Int) = latencies[(latencies.size - 1) * p / 100] / 1000
+    println("mode=$mode records=$count datum_bytes=$size records_per_sec=${count * 1000000000L / elapsed} " +
+        "p50_us=${us(50)} p95_us=${us(95)} p99_us=${us(99)}")
+}
+
+private fun native() {
+    val schema = schemaId()
+    val config = mapOf("bootstrap.servers" to broker)
+    Admin.create(config).use { admin ->
+        try {
+            admin.createTopics(listOf(NewTopic(topic, 6, 1.toShort()))).all().get(30, TimeUnit.SECONDS)
+        } catch (e: ExecutionException) {
+            if (e.cause !is TopicExistsException) throw e
+        }
+    }
+    val producerConfig = config + mapOf("enable.idempotence" to "true", "acks" to "all",
+        "linger.ms" to "5", "delivery.timeout.ms" to "60000")
+    KafkaProducer(producerConfig, ByteArraySerializer(), ByteArraySerializer()).use { producer ->
+        KafkaConsumer(config + ("enable.auto.commit" to "false"),
+            ByteArrayDeserializer(), ByteArrayDeserializer()).use { consumer ->
+            val partitions = consumer.partitionsFor(topic).map { TopicPartition(topic, it.partition()) }
+            consumer.assign(partitions)
+            val starts = consumer.endOffsets(partitions)
+            starts.forEach { (tp, offset) -> consumer.seek(tp, offset) }
+            producer.partitionsFor(topic)
+            val sent = LongArray(count)
+            val confirmed = LongArray(count)
+            val received = LongArray(count)
+            val seen = BooleanArray(count)
+            val failure = java.util.concurrent.atomic.AtomicReference<Exception>()
+            val start = System.nanoTime()
+            repeat(count) { i ->
+                val bytes = ByteBuffer.allocate(size + 5).put(0.toByte()).putInt(schema)
+                    .put(source, i * size, size).array()
+                val key = ByteBuffer.allocate(4).putInt(i % 1024).array()
+                sent[i] = System.nanoTime()
+                producer.send(ProducerRecord(topic, key, bytes)) { _, error ->
+                    if (error != null) failure.compareAndSet(null, error)
+                    confirmed[i] = System.nanoTime() - sent[i]
+                }
+            }
+            producer.flush()
+            failure.get()?.let { throw it }
+            report("native-confirm", start, confirmed)
+            val ends = consumer.endOffsets(partitions)
+            check(partitions.sumOf { ends.getValue(it) - starts.getValue(it) } == count.toLong())
+            val drain = System.nanoTime()
+            var total = 0
+            while (total < count) {
+                check(System.nanoTime() - drain < 120_000_000_000L) { "Timeout at $total/$count" }
+                for (record in consumer.poll(Duration.ofMillis(250))) {
+                    val bytes = record.value()
+                    val buf = ByteBuffer.wrap(bytes)
+                    check(bytes.size == size + 5 && buf.get() == 0.toByte() && buf.int == schema)
+                    val id = DecoderFactory.get().binaryDecoder(bytes, 5, size, null).readLong()
+                    require(id in 0L until count.toLong())
+                    val i = id.toInt()
+                    check(!seen[i] && ByteBuffer.wrap(record.key()).int == i % 1024)
+                    check(java.util.Arrays.equals(bytes, 5, bytes.size, source, i * size, (i + 1) * size))
+                    seen[i] = true
+                    received[i] = System.nanoTime() - sent[i]
+                    total++
+                }
+            }
+            check(seen.all { it })
+            println("drain_ms=${(System.nanoTime() - drain) / 1000000}")
+            report("native-publish-then-drain", start, received)
+        }
+    }
+}
+
+private fun loopback() {
+    require(batch in 1..1024 && batch * size <= 2_000_000)
+    val channel = ManagedChannelBuilder.forAddress("127.0.0.1", 7000).usePlaintext().build()
+    try {
+        val done = CompletableFuture<Unit>()
+        val slots = Semaphore(8)
+        val sent = LongArray(count)
+        val latency = LongArray(count)
+        var received = 0
+        val responses = object : StreamObserver<Frame> {
+            override fun onNext(frame: Frame) {
+                try {
+                    check(frame.sequence == received && frame.recordsCount == minOf(batch, count - received))
+                    for (datum in frame.recordsList) {
+                        check(datum == ByteString.copyFrom(source, received * size, size))
+                        latency[received] = System.nanoTime() - sent[received]
+                        received++
+                    }
+                    slots.release()
+                } catch (e: Exception) {
+                    done.completeExceptionally(e)
+                    slots.release()
+                }
+            }
+            override fun onError(t: Throwable) { done.completeExceptionally(t); slots.release() }
+            override fun onCompleted() { done.complete(Unit) }
+        }
+        val stream = LoopGrpc.newStub(channel).withWaitForReady()
+            .withDeadlineAfter(120, TimeUnit.SECONDS).exchange(responses)
+        val start = System.nanoTime()
+        for (i in 0 until count step batch) {
+            check(slots.tryAcquire(30, TimeUnit.SECONDS))
+            if (done.isDone) { done.get(); error("Early stream close") }
+            val frame = Frame.newBuilder().setSequence(i)
+            for (j in i until minOf(count, i + batch)) {
+                frame.addRecords(ByteString.copyFrom(source, j * size, size))
+                sent[j] = System.nanoTime()
+            }
+            stream.onNext(frame.build())
+        }
+        stream.onCompleted()
+        done.get(125, TimeUnit.SECONDS)
+        check(received == count)
+        report("loop-echo-batch-$batch", start, latency)
+    } finally {
+        channel.shutdownNow()
+    }
+}
+
+fun main(args: Array<String>) {
+    verifyFixture()
+    when (args.single()) {
+        "native" -> native()
+        "loop" -> loopback()
+        else -> error("Unknown mode")
+    }
+}
