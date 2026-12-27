@@ -1,3 +1,5 @@
+> **Historical Kotlin prototype (5901687).** See the [Go sidecar plan](README.md) for current guidance.
+
 # Test Coverage & Production Hardening - Implementation Summary
 
 ## Phase 1: Critical Tests & Error Handling ✅ COMPLETED

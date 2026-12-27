@@ -1,0 +1,56 @@
+trial topic=m1-scale-77746111c328 replicas=1 crash=0
+members=1 assignments=[[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]]
+worker=9923e7aae273 partitions=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] attempts=480000 attempts_per_sec=99937
+scale replicas=1 crash=false target=100000 verified=480000 missing=0 duplicates=0 verified_per_sec=99937 p50_ms=8 p99_ms=151 publish_ms=4801 commit_ms=4810 post_flush_lag_max=0 last_replay_after_crash_ms=-1
+scale-worker-1  | 2026/12/27 18:22:58 assigned=[0 1 2 3 4 5 6 7 8 9 10 11]
+trial topic=m1-scale-365594ef459c replicas=2 crash=0
+members=2 assignments=[[1, 2, 5, 6, 9, 10], [0, 3, 4, 7, 8, 11]]
+worker=e61ce24bbba6 partitions=[0, 3, 4, 7, 8, 11] attempts=240000 attempts_per_sec=49968
+worker=266d4e15c9ef partitions=[1, 2, 5, 6, 9, 10] attempts=240000 attempts_per_sec=49968
+scale replicas=2 crash=false target=100000 verified=480000 missing=0 duplicates=0 verified_per_sec=99937 p50_ms=6 p99_ms=601 publish_ms=4802 commit_ms=4808 post_flush_lag_max=0 last_replay_after_crash_ms=-1
+scale-worker-1  | 2026/12/27 18:23:15 assigned=[1 2 5 6 9 10]
+scale-worker-2  | 2026/12/27 18:23:15 assigned=[0 3 4 7 8 11]
+trial topic=m1-scale-8b0825c05ecf replicas=4 crash=0
+members=4 assignments=[[2, 7, 8], [0, 6, 11], [3, 4, 10], [1, 5, 9]]
+worker=8a81e902936d partitions=[0, 6, 11] attempts=120000 attempts_per_sec=24989
+worker=219301a5b372 partitions=[3, 4, 10] attempts=120000 attempts_per_sec=24994
+worker=cf699701c6dc partitions=[1, 5, 9] attempts=120000 attempts_per_sec=24989
+worker=0e93bd214968 partitions=[2, 7, 8] attempts=120000 attempts_per_sec=24989
+scale replicas=4 crash=false target=100000 verified=480000 missing=0 duplicates=0 verified_per_sec=99958 p50_ms=5 p99_ms=370 publish_ms=4801 commit_ms=4806 post_flush_lag_max=0 last_replay_after_crash_ms=-1
+scale-worker-2  | 2026/12/27 18:23:32 assigned=[1 5 9]
+scale-worker-3  | 2026/12/27 18:23:32 assigned=[3 4 10]
+scale-worker-4  | 2026/12/27 18:23:32 assigned=[0 6 11]
+scale-worker-1  | 2026/12/27 18:23:32 assigned=[2 7 8]
+trial topic=m1-scale-e37f710d77e3 replicas=6 crash=0
+members=6 assignments=[[3, 11], [4, 10], [2, 7], [5, 6], [0, 8], [1, 9]]
+worker=f682641e3ea2 partitions=[2, 7] attempts=80000 attempts_per_sec=16663
+worker=2b598cf22aab partitions=[1, 9] attempts=80000 attempts_per_sec=16652
+worker=e560cc8ccefe partitions=[3, 11] attempts=80000 attempts_per_sec=16659
+worker=fccab6f29e0e partitions=[0, 8] attempts=80000 attempts_per_sec=16659
+worker=cc137827f612 partitions=[5, 6] attempts=80000 attempts_per_sec=16663
+worker=9808b7559697 partitions=[4, 10] attempts=80000 attempts_per_sec=16659
+scale replicas=6 crash=false target=100000 verified=480000 missing=0 duplicates=0 verified_per_sec=99916 p50_ms=6 p99_ms=841 publish_ms=4801 commit_ms=4806 post_flush_lag_max=0 last_replay_after_crash_ms=-1
+scale-worker-5  | 2026/12/27 18:23:50 assigned=[0 8]
+scale-worker-4  | 2026/12/27 18:23:50 assigned=[2 7]
+scale-worker-6  | 2026/12/27 18:23:50 assigned=[3 11]
+scale-worker-3  | 2026/12/27 18:23:50 assigned=[4 10]
+scale-worker-2  | 2026/12/27 18:23:50 assigned=[1 9]
+scale-worker-1  | 2026/12/27 18:23:50 assigned=[5 6]
+trial topic=m1-scale-f0ea2bf8c91f replicas=4 crash=1
+members=4 assignments=[[2, 7, 8], [3, 4, 10], [1, 5, 9], [0, 6, 11]]
+members=3 assignments=[[2, 7, 8, 9], [3, 4, 5, 10], [0, 1, 6, 11]]
+worker=016a130b3721 partitions=[0, 1, 6, 11] attempts=140013 attempts_per_sec=7050
+worker=b35125e01ec6 partitions=[1, 5, 9] attempts=60080 attempts_per_sec=24981
+worker=8a21a1fcc433 partitions=[3, 4, 5, 10] attempts=140012 attempts_per_sec=7052
+worker=0db1aafbb095 partitions=[2, 7, 8, 9] attempts=140015 attempts_per_sec=7051
+scale replicas=4 crash=true target=100000 verified=480000 missing=0 duplicates=120 verified_per_sec=24171 p50_ms=6 p99_ms=17219 publish_ms=4801 commit_ms=19905 post_flush_lag_max=60040 last_replay_after_crash_ms=17403
+scale-worker-2  | 2026/12/27 18:24:08 assigned=[1 5 9]
+scale-worker-3  | 2026/12/27 18:24:08 assigned=[2 7 8]
+scale-worker-3  | 2026/12/27 18:24:26 revoked=[]
+scale-worker-1  | 2026/12/27 18:24:08 assigned=[3 4 10]
+scale-worker-1  | 2026/12/27 18:24:26 revoked=[]
+scale-worker-3  | 2026/12/27 18:24:26 assigned=[9]
+scale-worker-1  | 2026/12/27 18:24:26 assigned=[5]
+scale-worker-4  | 2026/12/27 18:24:08 assigned=[0 6 11]
+scale-worker-4  | 2026/12/27 18:24:26 revoked=[]
+scale-worker-4  | 2026/12/27 18:24:26 assigned=[1]

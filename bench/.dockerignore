@@ -1,0 +1,13 @@
+**
+!Dockerfile
+!fixture/
+!fixture/*.go
+!fixture/go.mod
+!loop/
+!loop/*.go
+!loop/go.mod
+!src/
+!src/**
+!*.gradle.kts
+!event.avsc
+!run.sh

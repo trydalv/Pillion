@@ -1,0 +1,46 @@
+syntax = "proto3";
+package bench;
+option java_multiple_files = true;
+option go_package = "sidecar.local/loop/pb";
+
+// Disposable M1 round-trip experiment, not the v1 contract.
+service Loop {
+  rpc Work(stream Receipt) returns (stream Delivery);
+  rpc Read(ReadPlan) returns (stream Delivery);
+  rpc Direct(Setup) returns (Stats);
+  rpc Publish(stream Frame) returns (stream Receipt);
+  rpc Exchange(stream Frame) returns (stream Frame);
+}
+message Frame {
+  uint32 sequence = 1;
+  repeated bytes records = 2;
+  uint32 schema_id = 3;
+}
+message Receipt {
+  uint32 sequence = 1;
+  uint32 count = 2;
+}
+
+message Setup {
+  uint32 schema_id = 1;
+  uint32 size = 2;
+  uint32 count = 3;
+}
+message Stats {
+  int64 rate = 1;
+  int64 p50 = 2;
+  int64 p95 = 3;
+  int64 p99 = 4;
+}
+
+message ReadPlan {
+  map<int32, int64> starts = 1;
+  uint32 records_per_round = 2;
+  uint32 rounds = 3;
+  uint32 batch = 4;
+}
+message Delivery {
+  repeated bytes keys = 1;
+  repeated bytes values = 2;
+  uint32 sequence = 3;
+}

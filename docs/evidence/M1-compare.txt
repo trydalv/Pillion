@@ -1,0 +1,67 @@
+loop
+round=warmup-1 mode=loop-echo-batch-64 records=100000 datum_bytes=256 records_per_sec=196688 p50_us=1524 p95_us=4032 p99_us=6803
+round=sample-1 mode=loop-echo-batch-64 records=100000 datum_bytes=256 records_per_sec=458087 p50_us=1010 p95_us=1419 p99_us=1938
+round=sample-2 mode=loop-echo-batch-64 records=100000 datum_bytes=256 records_per_sec=429350 p50_us=1060 p95_us=1637 p99_us=2112
+round=sample-3 mode=loop-echo-batch-64 records=100000 datum_bytes=256 records_per_sec=433189 p50_us=1015 p95_us=1571 p99_us=3789
+
+native
+round=warmup-1 mode=native-confirm records=100000 datum_bytes=256 records_per_sec=134492 p50_us=42850 p95_us=106521 p99_us=134484
+round=warmup-1 drain_ms=236
+round=warmup-1 mode=native-publish-then-drain records=100000 datum_bytes=256 records_per_sec=97547 p50_us=530587 p95_us=820353 p99_us=849461
+round=sample-1 mode=native-confirm records=100000 datum_bytes=256 records_per_sec=541849 p50_us=11409 p95_us=26825 p99_us=34974
+round=sample-1 drain_ms=69
+round=sample-1 mode=native-publish-then-drain records=100000 datum_bytes=256 records_per_sec=384607 p50_us=151893 p95_us=197915 p99_us=204262
+round=sample-2 mode=native-confirm records=100000 datum_bytes=256 records_per_sec=305820 p50_us=20215 p95_us=53954 p99_us=87642
+round=sample-2 drain_ms=75
+round=sample-2 mode=native-publish-then-drain records=100000 datum_bytes=256 records_per_sec=243288 p50_us=262717 p95_us=344574 p99_us=351262
+round=sample-3 mode=native-confirm records=100000 datum_bytes=256 records_per_sec=261529 p50_us=27438 p95_us=63344 p99_us=65230
+round=sample-3 drain_ms=52
+round=sample-3 mode=native-publish-then-drain records=100000 datum_bytes=256 records_per_sec=227286 p50_us=268077 p95_us=395959 p99_us=399799
+
+franz-direct
+round=warmup-1 mode=franz-direct-confirm records=100000 datum_bytes=256 records_per_sec=582643 p50_us=10177 p95_us=25781 p99_us=29586
+round=warmup-1 drain_ms=255
+round=sample-1 mode=franz-direct-confirm records=100000 datum_bytes=256 records_per_sec=423894 p50_us=13650 p95_us=49934 p99_us=60797
+round=sample-1 drain_ms=78
+round=sample-2 mode=franz-direct-confirm records=100000 datum_bytes=256 records_per_sec=500195 p50_us=13247 p95_us=33754 p99_us=40791
+round=sample-2 drain_ms=61
+round=sample-3 mode=franz-direct-confirm records=100000 datum_bytes=256 records_per_sec=544241 p50_us=12793 p95_us=28420 p99_us=30765
+round=sample-3 drain_ms=62
+
+franz
+round=warmup-1 mode=franz-confirm records=100000 datum_bytes=256 records_per_sec=195326 p50_us=26180 p95_us=164112 p99_us=188673
+round=warmup-1 drain_ms=176
+round=warmup-1 mode=franz-publish-then-drain records=100000 datum_bytes=256 records_per_sec=141430 p50_us=295824 p95_us=567264 p99_us=577827
+round=sample-1 mode=franz-confirm records=100000 datum_bytes=256 records_per_sec=450351 p50_us=17367 p95_us=21458 p99_us=23558
+round=sample-1 drain_ms=92
+round=sample-1 mode=franz-publish-then-drain records=100000 datum_bytes=256 records_per_sec=308779 p50_us=186688 p95_us=248648 p99_us=253174
+round=sample-2 mode=franz-confirm records=100000 datum_bytes=256 records_per_sec=393606 p50_us=19337 p95_us=27665 p99_us=30139
+round=sample-2 drain_ms=69
+round=sample-2 mode=franz-publish-then-drain records=100000 datum_bytes=256 records_per_sec=305037 p50_us=194775 p95_us=267861 p99_us=271501
+round=sample-3 mode=franz-confirm records=100000 datum_bytes=256 records_per_sec=346666 p50_us=20896 p95_us=39584 p99_us=41694
+round=sample-3 drain_ms=71
+round=sample-3 mode=franz-publish-then-drain records=100000 datum_bytes=256 records_per_sec=273568 p50_us=231777 p95_us=305412 p99_us=309297
+
+confluent-direct
+round=warmup-1 mode=confluent-direct-confirm records=100000 datum_bytes=256 records_per_sec=261252 p50_us=29641 p95_us=58845 p99_us=65176
+round=warmup-1 drain_ms=217
+round=sample-1 mode=confluent-direct-confirm records=100000 datum_bytes=256 records_per_sec=260289 p50_us=29361 p95_us=62533 p99_us=64193
+round=sample-1 drain_ms=75
+round=sample-2 mode=confluent-direct-confirm records=100000 datum_bytes=256 records_per_sec=287502 p50_us=27001 p95_us=55086 p99_us=59767
+round=sample-2 drain_ms=59
+round=sample-3 mode=confluent-direct-confirm records=100000 datum_bytes=256 records_per_sec=272191 p50_us=26620 p95_us=59835 p99_us=63964
+round=sample-3 drain_ms=57
+
+confluent
+round=warmup-1 mode=confluent-confirm records=100000 datum_bytes=256 records_per_sec=184000 p50_us=31753 p95_us=150782 p99_us=171201
+round=warmup-1 drain_ms=218
+round=warmup-1 mode=confluent-publish-then-drain records=100000 datum_bytes=256 records_per_sec=126355 p50_us=377652 p95_us=602945 p99_us=618737
+round=sample-1 mode=confluent-confirm records=100000 datum_bytes=256 records_per_sec=228827 p50_us=36642 p95_us=42470 p99_us=43738
+round=sample-1 drain_ms=84
+round=sample-1 mode=confluent-publish-then-drain records=100000 datum_bytes=256 records_per_sec=190519 p50_us=300675 p95_us=454040 p99_us=458896
+round=sample-2 mode=confluent-confirm records=100000 datum_bytes=256 records_per_sec=220522 p50_us=37191 p95_us=49130 p99_us=51839
+round=sample-2 drain_ms=67
+round=sample-2 mode=confluent-publish-then-drain records=100000 datum_bytes=256 records_per_sec=190637 p50_us=258562 p95_us=467153 p99_us=471715
+round=sample-3 mode=confluent-confirm records=100000 datum_bytes=256 records_per_sec=189589 p50_us=44569 p95_us=54175 p99_us=55753
+round=sample-3 drain_ms=62
+round=sample-3 mode=confluent-publish-then-drain records=100000 datum_bytes=256 records_per_sec=168386 p50_us=321137 p95_us=541754 p99_us=544668
