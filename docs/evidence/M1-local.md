@@ -68,4 +68,27 @@ Each value is the median across three rounds. Verification measures scheduled su
 
 All paths kept within 0.2% of the offered rate. At 100k/s franz-go verified p99 ranged from 15.475 to 23.022 ms. Confluent ranged from 5.673 to 231.774 ms and peaked at 21,401 outstanding records in its second round. Native Kotlin ranged from 4.919 to 5.703 ms. The paced results favour franz-go among Go publishers, with native Kotlin setting the latency baseline. The cause of the spikes remains unknown. Rounds lasted about 5 or 10 seconds. No sustained capacity, broker lag or cloud performance conclusion follows.
 
-**Next** — Compare both Go read paths as well as the native path. Retain both adapters until consumption, resources and longer runs are characterized.
+## Full streaming path (c3fc419)
+
+The user's Docker Desktop run of `./smoke.ps1 -FullPath` passed all record checks. [Raw counters](M1-fullpath.txt) include warm-ups. Native Kotlin used JVM Kafka clients. Each Go variant used the same client for production and manual consumption, with gRPC between Go and Kotlin in both directions. Three 500,000-record samples per combination, nine million measured and three million warm-up records in total. The benchmark verified payloads, keys, schema framing, counts and uniqueness. It did not exercise commits or rebalances.
+
+| Path | Target/s | Verified/s | p50 ms | p95 ms | p99 ms | Confirmation p99 ms | Peak outstanding | CPU µs/record | Peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| native | 50000 | 49994 | 4.308 | 7.061 | 7.581 | 7.169 | 608 | 3.32 | 779.2 |
+| franz | 50000 | 49982 | 4.713 | 7.783 | 8.525 | 7.883 | 754 | 18.34 | 746.9 |
+| confluent | 50000 | 49967 | 4.9 | 7.323 | 8.041 | 7.705 | 1213 | 20.51 | 781.9 |
+| native | 100000 | 99750 | 3.174 | 5.277 | 12.301 | 10.597 | 2180 | 6.04 | 753.4 |
+| franz | 100000 | 99632 | 19.658 | 99.924 | 146.143 | 138.661 | 16135 | 28.19 | 727.5 |
+| confluent | 100000 | 75273 | 1124.88 | 1644.101 | 1683.027 | 1689.226 | 154517 | 36.15 | 793.7 |
+
+All figures except memory are medians of round statistics. Latency runs from scheduled time to Kotlin verification unless labelled confirmation. Peak outstanding includes work awaiting submission. CPU is cgroup microseconds divided by records. Memory is the highest container peak, including test fixtures, JVM and Go where present, excluding Kafka and registry. Do not use these numbers to set Go pod limits.
+
+At 50k/s both Go paths stayed close to target. At 100k/s franz-go finished close to target but verified p99 ranged from 96.7 to 157.9 ms. Confluent Go fell behind in all three rounds and eventually drained. Its worst peak was 178,990 scheduled records outstanding. The harness checks data integrity, so the success message does not mean either path satisfied a latency objective.
+
+### M1 decision
+
+Use **franz-go for the prototype**. It was cheaper per verified record than Confluent Go at both rates and had more throughput headroom in this configuration. Retain both benchmark adapters. The native implementation had substantially lower CPU and p99 at 100k/s. No measured advantage justifies a universal migration. These are local, short, single-broker runs with no production SLO supplied.
+
+Start experiments at 64 records per gRPC frame, 8,192 maximum unconfirmed records, 16 KiB Kafka batches and 5 ms producer linger. These are reproducible test settings, not production defaults. Require a byte ceiling and maximum frame wait before applying this to variable-rate traffic.
+
+**Next** — Investigate tail latency before freezing v1. Franz-go median confirmation p99 rose from 20.709 ms with Kotlin reading to 138.661 ms with Go reading. The producer already shows delay, so attributing it solely to the final read would be misleading. The control also varied across runs. Compare equal workloads with different read frame sizes and measure publisher schedule delay, subsequent verification and Go process costs. Confirm with representative workload and resource budgets before signing off M1.

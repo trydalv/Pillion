@@ -86,7 +86,11 @@ private fun pace(deadline: Long) {
     }
 }
 
-private fun viaSidecar(channel: io.grpc.ManagedChannel, schema: Int, sent: LongArray, confirmed: LongArray) {
+private val readBatch = System.getenv("READ_BATCH")?.toInt() ?: batch
+private val diagnose = System.getenv("DIAGNOSE") == "1"
+
+private fun viaSidecar(channel: io.grpc.ManagedChannel, schema: Int, sent: LongArray,
+                       confirmed: LongArray, admission: LongArray?) {
     val done = CompletableFuture<Unit>()
     val credits = Semaphore(window)
     var next = 0
@@ -116,6 +120,10 @@ private fun viaSidecar(channel: io.grpc.ManagedChannel, schema: Int, sent: LongA
         if (rate > 0) pace(sent[i + n - 1])
         check(credits.tryAcquire(n, 90, TimeUnit.SECONDS))
         if (done.isDone) { done.get(); error("Premature completion") }
+        if (admission != null) {
+            val now = System.nanoTime()
+            for (j in i until i + n) admission[j] = now - sent[j]
+        }
         val frame = Frame.newBuilder().setSequence(i).setSchemaId(schema)
         for (j in i until i + n) {
             if (rate == 0) sent[j] = System.nanoTime()
@@ -147,6 +155,18 @@ private fun peakBytes(): Long = runCatching {
     File("/sys/fs/cgroup/memory.peak").readText().trim().toLong()
 }.getOrDefault(-1L)
 
+private val goPid = System.getenv("GO_BENCH_PID")?.toLongOrNull()
+
+private fun goCpuUs(): Long = runCatching {
+    ProcessHandle.of(checkNotNull(goPid)).orElseThrow().info()
+        .totalCpuDuration().orElseThrow().toNanos() / 1000L
+}.getOrDefault(-1L)
+
+private fun goPeakKiB(): Long = runCatching {
+    File("/proc/$goPid/status").readLines().first { it.startsWith("VmHWM:") }
+        .substringAfter(':').trim().substringBefore(' ').toLong()
+}.getOrDefault(-1L)
+
 private fun kafkaRun(mode: String, channel: io.grpc.ManagedChannel?) {
     require(batch in 1..1024 && batch * size <= 2_000_000)
     require(rate == 0 || (rate in 10000..500000 && !mode.endsWith("-direct") && count <= rate * 60))
@@ -168,10 +188,11 @@ private fun kafkaRun(mode: String, channel: io.grpc.ManagedChannel?) {
             val partitions = consumer.partitionsFor(topic).map { TopicPartition(topic, it.partition()) }
             consumer.assign(partitions)
             val full = System.getenv("FULL_PATH") == "1"
+            require(!diagnose || (full && channel != null && rate > 0))
             val deliveries = if (full && channel != null) {
-                require(rate > 0 && !mode.endsWith("-direct") && batch * (size + 32) <= 3_000_000)
+                require(rate > 0 && !mode.endsWith("-direct") && readBatch in 1..1024 && readBatch * (size + 32) <= 3_000_000)
                 val plan = ReadPlan.newBuilder().setRecordsPerRound(count)
-                    .setRounds(warmups + runs).setBatch(batch)
+                    .setRounds(warmups + runs).setBatch(readBatch)
                 consumer.endOffsets(partitions).forEach { (tp, offset) -> plan.putStarts(tp.partition(), offset) }
                 LoopGrpc.newBlockingStub(channel).withWaitForReady()
                     .withDeadlineAfter(300, TimeUnit.SECONDS).read(plan.build()).also {
@@ -187,6 +208,8 @@ private fun kafkaRun(mode: String, channel: io.grpc.ManagedChannel?) {
                 val received = LongArray(count)
                 val seen = BooleanArray(count)
                 val failure = java.util.concurrent.atomic.AtomicReference<Exception>()
+                val admission = if (diagnose) LongArray(count) else null
+                val goStart = if (diagnose) goCpuUs() else -1L
                 val cpuStart = cpuMicros()
                 val start = System.nanoTime()
                 val localGo = mode.endsWith("-direct")
@@ -197,7 +220,7 @@ private fun kafkaRun(mode: String, channel: io.grpc.ManagedChannel?) {
                     if (localGo) {
                         direct(checkNotNull(channel), schema, round, mode)
                     } else if (producer == null) {
-                        viaSidecar(checkNotNull(channel), schema, sent, confirmed)
+                        viaSidecar(checkNotNull(channel), schema, sent, confirmed, admission)
                     } else {
                         val credits = Semaphore(window)
                         repeat(count) { i ->
@@ -248,7 +271,7 @@ private fun kafkaRun(mode: String, channel: io.grpc.ManagedChannel?) {
                     if (deliveries != null) {
                         val frame = deliveries.next()
                         sampleOutstanding()
-                        check(frame.valuesCount == minOf(batch, count - total) && frame.keysCount == frame.valuesCount)
+                        check(frame.valuesCount == minOf(readBatch, count - total) && frame.keysCount == frame.valuesCount)
                         repeat(frame.valuesCount) { i ->
                             verify(frame.getKeys(i).toByteArray(), frame.getValues(i).toByteArray())
                         }
@@ -264,6 +287,17 @@ private fun kafkaRun(mode: String, channel: io.grpc.ManagedChannel?) {
                     val cpuEnd = cpuMicros()
                     val cpu = if (cpuStart >= 0 && cpuEnd >= cpuStart) cpuEnd - cpuStart else -1
                     println("round=$round cpu_us=$cpu container_peak_bytes=${peakBytes()}")
+                }
+                if (admission != null) {
+                    val goEnd = goCpuUs()
+                    val goCpu = if (goStart >= 0 && goEnd >= goStart) goEnd - goStart else -1L
+                    val after = LongArray(count) { received[it] - admission[it] }
+                    check(after.all { it >= 0 })
+                    admission.sort()
+                    after.sort()
+                    val p = (count - 1) * 99 / 100
+                    println("round=$round read_batch=$readBatch go_cpu_us=$goCpu go_peak_kib=${goPeakKiB()} " +
+                        "schedule_to_admit_p99_us=${admission[p] / 1000} admit_to_verify_p99_us=${after[p] / 1000}")
                 }
                 check(seen.all { it })
                 val ends = consumer.endOffsets(partitions)

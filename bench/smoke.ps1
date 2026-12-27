@@ -1,5 +1,8 @@
 # Run from a normal PowerShell terminal with Docker Desktop running.
-param([switch]$Measure, [switch]$Compare, [switch]$Paced, [switch]$FullPath)
+param([switch]$Measure, [switch]$Compare, [switch]$Paced, [switch]$FullPath, [switch]$Diagnose)
+if ($Diagnose) { $FullPath = $true }
+$readBatch = 64
+$diagnostic = 0
 if ($FullPath) { $Paced = $true }
 if ($Compare -and $Paced) { throw 'Choose either -Compare or -Paced.' }
 if ($Compare -or $Paced) { $Measure = $true }
@@ -33,15 +36,25 @@ function Invoke-Sample([string]$mode, [string[]]$expected) {
         $label = "full-$label"
         $full = 1
     }
+    if ($Diagnose) {
+        $diagnostic = 1
+        $label = "diagnose-$trial-$readBatch"
+    }
     $file = Join-Path $PSScriptRoot "$label-results.log"
     # Capture stdout synchronously. Windows PowerShell transcripts can omit
     # the last native command's output when Stop-Transcript runs immediately.
-    & $docker compose run --rm --no-deps -T -e "WARMUPS=$warmups" -e "RUNS=$runs" -e "COUNT=$records" -e "RATE=$rate" -e "FULL_PATH=$full" -e SIZE=256 -e BATCH=64 bench $mode |
+    & $docker compose run --rm --no-deps -T -e "WARMUPS=$warmups" -e "RUNS=$runs" -e "COUNT=$records" -e "RATE=$rate" -e "FULL_PATH=$full" -e "READ_BATCH=$readBatch" -e "DIAGNOSE=$diagnostic" -e SIZE=256 -e BATCH=64 bench $mode |
         Tee-Object -FilePath $file | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "Docker $mode failed with exit code $LASTEXITCODE" }
     $lines = Get-Content -LiteralPath $file
     if ($FullPath) {
         foreach ($i in 1..$runs) {
+            if ($Diagnose) {
+                $diag = "^round=sample-$i read_batch=$readBatch go_cpu_us=(-1|\d+) go_peak_kib=(-1|\d+) schedule_to_admit_p99_us=\d+ admit_to_verify_p99_us=\d+$"
+                if (@($lines | Where-Object { $_ -match $diag }).Count -ne 1) {
+                    throw "Missing diagnostic measurements in $file"
+                }
+            }
             $stats = "^round=sample-$i cpu_us=(-1|\d+) container_peak_bytes=(-1|\d+)$"
             if (@($lines | Where-Object { $_ -match $stats }).Count -ne 1) {
                 throw "Missing resource summary in $file"
@@ -66,7 +79,14 @@ try {
         Invoke-BenchDocker version
         Invoke-BenchDocker compose build bench
         Invoke-BenchDocker compose up -d --wait --wait-timeout 240 kafka registry
-        if ($Paced) {
+        if ($Diagnose) {
+            $rate = 100000
+            $trial = 0
+            foreach ($readBatch in 64,256,64) {
+                $trial++
+                Invoke-Sample franz @('franz-confirm', 'franz-concurrent')
+            }
+        } elseif ($Paced) {
             foreach ($rate in 50000,100000) {
                 $order = if ($rate -eq 50000) { 'native','franz','confluent' } else { 'confluent','franz','native' }
                 foreach ($client in $order) {
