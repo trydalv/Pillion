@@ -1,3 +1,5 @@
+> **Historical Kotlin prototype (5901687).** See the [Go sidecar plan](README.md) for current guidance.
+
 # Cleanup Summary
 
 Repository cleaned up to remove unnecessary bloat and old protocol references.

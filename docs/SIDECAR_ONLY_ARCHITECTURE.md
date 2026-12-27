@@ -1,3 +1,5 @@
+> **Historical Kotlin prototype (5901687).** See the [Go sidecar plan](../README.md) for current guidance.
+
 # Sidecar-Only Architecture
 
 ## Design Philosophy

@@ -1,3 +1,5 @@
+> **Historical Kotlin prototype (5901687).** See the [Go sidecar plan](../../README.md) for current guidance.
+
 # Client Examples
 
 This directory contains complete working examples for using the Kafka gRPC Sidecar in multiple languages.
