@@ -9,7 +9,7 @@ COPY loop/ loop/
 COPY src/main/proto/loop.proto .
 RUN protoc --go_out=loop --go_opt=module=sidecar.local/loop \
     --go-grpc_out=loop --go-grpc_opt=module=sidecar.local/loop loop.proto \
- && cd loop && go mod tidy && CGO_ENABLED=0 go build -o /loop .
+ && cd loop && CGO_ENABLED=1 go test -mod=mod . && CGO_ENABLED=1 go build -mod=mod -o /loop .
 
 FROM gradle:8.13-jdk21 AS jvm
 USER root

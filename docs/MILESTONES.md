@@ -2,7 +2,7 @@
 
 [Agent handoff](../AGENTS.md) · [Architecture](ARCHITECTURE.md) · [Protocol](PROTOCOL.md) · [Operations](OPERATIONS.md) · [Verification](VERIFICATION.md)
 
-**Current state** — M1 in progress. [Local harness](../bench/README.md) written. [Offline results and next test](evidence/M1-local.md). First smoke tests passed. Capture repeated warm samples next. No production implementation or benchmark results yet.
+**Current state** — M1 in progress. [Local harness](../bench/README.md) written. [Offline results and next test](evidence/M1-local.md). Warm local bursts recorded. Next run the producer comparison with `bench/smoke.ps1 -Compare`. Client selection remains open.
 
 Mark a milestone complete only when its exit evidence is linked here. Dates and production throughput remain open. Use the gates below to decide whether to proceed.
 

@@ -34,3 +34,12 @@ Offline encoder check with Go 1.23 or newer from `bench/fixture`:
 go test -v -bench . -benchmem .
 go vet .
 ```
+
+## Producer comparison
+
+Run `./smoke.ps1 -Compare` in PowerShell. It enables measurement mode and runs six paths serially, replacing the previous local result logs. The original measured counters are preserved under [M1 evidence](../docs/evidence/M1-local.md). Allow room for about 0.55 GB of extra broker data per comparison before retention and segment cleanup.
+
+- Echo is a transport sanity check. Native uses the Kotlin Kafka producer. Both Go clients (franz-go and confluent-kafka-go) then run directly and behind a Kotlin-to-Go streaming RPC. Each produces to the same disposable topic, verified by the same Kotlin consumer after flush or final receipt. A failure aborts the experiment.
+- Direct mode reads the Go corpus before timing and returns aggregate statistics via a control RPC. Streaming mode includes Kotlin frame construction, Avro bytes crossing loopback, Go framing and ordered batch confirmations. The difference includes receipt granularity and runtime effects. It does not isolate raw network latency. Keys and schema framing are synthetic. No production credentials are involved.
+- All producer paths now bound unconfirmed work to 8,192 records with 5 ms linger, 16 KiB target Kafka batches, no compression and idempotent writes. Per-record latency excludes admission waits. Compare against the Kotlin result from the same run since the original baseline had no explicit window. Direct results report publication only. The subsequent drain still verifies every record.
+- This is a producer experiment. Kafka consumption by the Go clients, sustained rates, resource measurements, skew and fault handling remain separate work.

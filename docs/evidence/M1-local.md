@@ -22,4 +22,16 @@ PowerShell transcript from the user's terminal reported both checks passed. The 
 
 This short cold run includes initial stream setup and echo verification. It contains no Kafka traffic. It cannot establish sustained capacity or attribute the high tail to any particular cause.
 
-**Next** — Run `./smoke.ps1 -Measure` from `bench`. Review both results files. The new runner checks every expected output line. Its PowerShell capture logic passed synthetic success and missing-output tests. The revised JVM harness still needs a Docker run. Follow with concurrent steady-state traffic, skew and both Go broker clients before selecting a client.
+## Warm burst results (dd7d0d3)
+
+User ran `./smoke.ps1 -Measure` successfully on Docker Desktop. Each path used one warm-up followed by three measured bursts of 100,000 × 256-byte Avro datums. Echo used 64 records per frame, up to eight frames in flight. The producer used idempotence, all ISR acknowledgements and 5 ms linger on a single local broker. The native consumer verified all measured records after publication. See [captured counters](M1-bursts.txt).
+
+| Mode | Records/s by round | Median records/s | p50 ms | p95 ms | p99 ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| loop-echo-batch-64 | 493135 / 525085 / 627599 | 525085 | 0.857 | 1.277 | 1.532 |
+| native-confirm | 461524 / 449512 / 573248 | 461524 | 58.473 | 131.931 | 139.657 |
+| native-publish-then-drain | 339034 / 347124 / 375467 | 347124 | 232.493 | 241.267 | 242.953 |
+
+Latency columns are medians of round percentiles, not pooled percentiles. Each measured burst took less than 0.30 s. Echo p99 was much lower than in the original short test, but both warm-up and corpus size changed. Kafka confirmation measures submission through asynchronous receipt, including producer queueing. The native producer previously allowed the full burst to queue. Polling started only after producer flush. The drain took 71, 60 and 85 ms respectively. No inference about concurrent consumer latency, sidecar overhead or sustained cloud throughput is warranted.
+
+**Next** — Run `./smoke.ps1 -Compare` for a new bounded Kotlin baseline and direct versus streaming Go publication. The standalone Go callback/framing tests and runner checks with synthetic output passed. Container compilation and live validation of the new adapters are pending. Do not choose a client until those runs and sustained concurrent consumption tests are complete.

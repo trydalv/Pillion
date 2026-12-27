@@ -73,7 +73,59 @@ private fun report(round: String, mode: String, start: Long, latencies: LongArra
         "p50_us=${us(50)} p95_us=${us(95)} p99_us=${us(99)}")
 }
 
-private fun native() {
+private const val window = 8192
+
+private fun viaSidecar(channel: io.grpc.ManagedChannel, schema: Int, sent: LongArray, confirmed: LongArray) {
+    val done = CompletableFuture<Unit>()
+    val credits = Semaphore(window)
+    var next = 0
+    val receipts = object : StreamObserver<Receipt> {
+        override fun onNext(value: Receipt) {
+            if (value.sequence != next || value.count != minOf(batch, count - next) || next >= count) {
+                onError(IllegalStateException("Invalid receipt at $next"))
+                return
+            }
+            val now = System.nanoTime()
+            repeat(value.count) {
+                confirmed[next] = now - sent[next]
+                next++
+            }
+            credits.release(value.count)
+        }
+        override fun onError(t: Throwable) {
+            done.completeExceptionally(t)
+            credits.release(window)
+        }
+        override fun onCompleted() { done.complete(Unit) }
+    }
+    val stream = LoopGrpc.newStub(channel).withWaitForReady()
+        .withDeadlineAfter(180, TimeUnit.SECONDS).publish(receipts)
+    for (i in 0 until count step batch) {
+        val n = minOf(batch, count - i)
+        check(credits.tryAcquire(n, 90, TimeUnit.SECONDS))
+        if (done.isDone) { done.get(); error("Premature completion") }
+        val frame = Frame.newBuilder().setSequence(i).setSchemaId(schema)
+        for (j in i until i + n) {
+            sent[j] = System.nanoTime()
+            frame.addRecords(ByteString.copyFrom(source, j * size, size))
+        }
+        stream.onNext(frame.build())
+    }
+    stream.onCompleted()
+    done.get(185, TimeUnit.SECONDS)
+    check(next == count)
+}
+
+private fun direct(channel: io.grpc.ManagedChannel, schema: Int, round: String, mode: String) {
+    val setup = Setup.newBuilder().setCount(count).setSize(size).setSchemaId(schema).build()
+    val stats = LoopGrpc.newBlockingStub(channel).withWaitForReady()
+        .withDeadlineAfter(180, TimeUnit.SECONDS).direct(setup)
+    println("round=$round mode=$mode-confirm records=$count datum_bytes=$size records_per_sec=${stats.rate} " +
+        "p50_us=${stats.p50} p95_us=${stats.p95} p99_us=${stats.p99}")
+}
+
+private fun kafkaRun(mode: String, channel: io.grpc.ManagedChannel?) {
+    require(batch in 1..1024 && batch * size <= 2_000_000)
     val schema = schemaId()
     val config = mapOf("bootstrap.servers" to broker)
     Admin.create(config).use { admin ->
@@ -85,7 +137,8 @@ private fun native() {
     }
     val producerConfig = config + mapOf("enable.idempotence" to "true", "acks" to "all",
         "linger.ms" to "5", "delivery.timeout.ms" to "60000")
-    KafkaProducer(producerConfig, ByteArraySerializer(), ByteArraySerializer()).use { producer ->
+    val client = if (channel == null) KafkaProducer(producerConfig, ByteArraySerializer(), ByteArraySerializer()) else null
+    client.use { producer ->
         KafkaConsumer(config + ("enable.auto.commit" to "false"),
             ByteArrayDeserializer(), ByteArrayDeserializer()).use { consumer ->
             val partitions = consumer.partitionsFor(topic).map { TopicPartition(topic, it.partition()) }
@@ -93,26 +146,39 @@ private fun native() {
             rounds { round ->
                 val starts = consumer.endOffsets(partitions)
                 starts.forEach { (tp, offset) -> consumer.seek(tp, offset) }
-                producer.partitionsFor(topic)
+                producer?.partitionsFor(topic)
                 val sent = LongArray(count)
                 val confirmed = LongArray(count)
                 val received = LongArray(count)
                 val seen = BooleanArray(count)
                 val failure = java.util.concurrent.atomic.AtomicReference<Exception>()
                 val start = System.nanoTime()
-                repeat(count) { i ->
-                    val bytes = ByteBuffer.allocate(size + 5).put(0.toByte()).putInt(schema)
-                        .put(source, i * size, size).array()
-                    val key = ByteBuffer.allocate(4).putInt(i % 1024).array()
-                    sent[i] = System.nanoTime()
-                    producer.send(ProducerRecord(topic, key, bytes)) { _, error ->
-                        if (error != null) failure.compareAndSet(null, error)
-                        confirmed[i] = System.nanoTime() - sent[i]
+                val localGo = mode.endsWith("-direct")
+                if (localGo) {
+                    direct(checkNotNull(channel), schema, round, mode)
+                } else if (producer == null) {
+                    viaSidecar(checkNotNull(channel), schema, sent, confirmed)
+                } else {
+                    val credits = Semaphore(window)
+                    repeat(count) { i ->
+                        check(credits.tryAcquire(90, TimeUnit.SECONDS))
+                        sent[i] = System.nanoTime()
+                        val bytes = ByteBuffer.allocate(size + 5).put(0.toByte()).putInt(schema)
+                            .put(source, i * size, size).array()
+                        val key = ByteBuffer.allocate(4).putInt(i % 1024).array()
+                        producer.send(ProducerRecord(topic, key, bytes)) { _, error ->
+                            if (error != null) failure.compareAndSet(null, error)
+                            confirmed[i] = System.nanoTime() - sent[i]
+                            credits.release()
+                        }
                     }
+                    producer.flush()
+                    failure.get()?.let { throw it }
                 }
-                producer.flush()
-                failure.get()?.let { throw it }
-                report(round, "native-confirm", start, confirmed)
+                if (!localGo) {
+                    check(confirmed.all { it > 0 })
+                    report(round, "$mode-confirm", start, confirmed)
+                }
                 val ends = consumer.endOffsets(partitions)
                 check(partitions.sumOf { ends.getValue(it) - starts.getValue(it) } == count.toLong())
                 val drain = System.nanoTime()
@@ -129,13 +195,13 @@ private fun native() {
                         check(!seen[i] && ByteBuffer.wrap(record.key()).int == i % 1024)
                         check(java.util.Arrays.equals(bytes, 5, bytes.size, source, i * size, (i + 1) * size))
                         seen[i] = true
-                        received[i] = System.nanoTime() - sent[i]
+                        if (!localGo) received[i] = System.nanoTime() - sent[i]
                         total++
                     }
                 }
                 check(seen.all { it })
                 println("round=$round drain_ms=${(System.nanoTime() - drain) / 1000000}")
-                report(round, "native-publish-then-drain", start, received)
+                if (!localGo) report(round, "$mode-publish-then-drain", start, received)
             }
         }
     }
@@ -195,7 +261,11 @@ private fun loopback() {
 fun main(args: Array<String>) {
     verifyFixture()
     when (args.single()) {
-        "native" -> native()
+        "native" -> kafkaRun("native", null)
+        "franz", "confluent", "franz-direct", "confluent-direct" -> {
+            val channel = ManagedChannelBuilder.forAddress("127.0.0.1", 7000).usePlaintext().build()
+            try { kafkaRun(args.single(), channel) } finally { channel.shutdownNow() }
+        }
         "loop" -> loopback()
         else -> error("Unknown mode")
     }

@@ -5,10 +5,14 @@ import (
 	"io"
 	"log"
 	"net"
+	"os"
 	"sidecar.local/loop/pb"
 )
 
-type server struct{ pb.UnimplementedLoopServer }
+type server struct {
+	pb.UnimplementedLoopServer
+	produce submit
+}
 
 func (server) Exchange(s grpc.BidiStreamingServer[pb.Frame, pb.Frame]) error {
 	for {
@@ -30,6 +34,12 @@ func main() {
 		log.Fatal(err)
 	}
 	g := grpc.NewServer()
-	pb.RegisterLoopServer(g, server{})
+	var srv server
+	if os.Args[1] != "loop" {
+		send, closeProducer := openProducer(os.Args[1])
+		defer closeProducer()
+		srv.produce = send
+	}
+	pb.RegisterLoopServer(g, srv)
 	log.Fatal(g.Serve(l))
 }

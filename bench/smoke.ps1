@@ -1,5 +1,6 @@
 # Run from a normal PowerShell terminal with Docker Desktop running.
-param([switch]$Measure)
+param([switch]$Measure, [switch]$Compare)
+if ($Compare) { $Measure = $true }
 
 $ErrorActionPreference = 'Stop'
 $cli = Get-Command docker.exe -ErrorAction SilentlyContinue
@@ -46,7 +47,13 @@ try {
         Invoke-Sample loop @('loop-echo-batch-64')
         Invoke-BenchDocker compose up -d --wait --wait-timeout 240 kafka registry
         Invoke-Sample native @('native-confirm', 'native-publish-then-drain')
-        Write-Host 'Both smoke tests passed. Kafka and Registry are still running.'
+        if ($Compare) {
+            foreach ($client in 'franz','confluent') {
+                Invoke-Sample "$client-direct" @("$client-direct-confirm")
+                Invoke-Sample $client @("$client-confirm", "$client-publish-then-drain")
+            }
+        }
+        Write-Host 'Requested checks passed. Kafka and Registry are still running.'
     } finally {
         Stop-Transcript
     }
