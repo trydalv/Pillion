@@ -12,6 +12,7 @@ import (
 type server struct {
 	pb.UnimplementedLoopServer
 	produce submit
+	client  string
 }
 
 func (server) Exchange(s grpc.BidiStreamingServer[pb.Frame, pb.Frame]) error {
@@ -39,6 +40,7 @@ func main() {
 		send, closeProducer := openProducer(os.Args[1])
 		defer closeProducer()
 		srv.produce = send
+		srv.client = os.Args[1]
 	}
 	pb.RegisterLoopServer(g, srv)
 	log.Fatal(g.Serve(l))

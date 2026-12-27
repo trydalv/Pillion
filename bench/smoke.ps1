@@ -1,5 +1,6 @@
 # Run from a normal PowerShell terminal with Docker Desktop running.
-param([switch]$Measure, [switch]$Compare, [switch]$Paced)
+param([switch]$Measure, [switch]$Compare, [switch]$Paced, [switch]$FullPath)
+if ($FullPath) { $Paced = $true }
 if ($Compare -and $Paced) { throw 'Choose either -Compare or -Paced.' }
 if ($Compare -or $Paced) { $Measure = $true }
 $rate = 0
@@ -27,13 +28,26 @@ function Invoke-Sample([string]$mode, [string[]]$expected) {
         $records = 500000
         $label = "$mode-$rate"
     }
+    $full = 0
+    if ($FullPath) {
+        $label = "full-$label"
+        $full = 1
+    }
     $file = Join-Path $PSScriptRoot "$label-results.log"
     # Capture stdout synchronously. Windows PowerShell transcripts can omit
     # the last native command's output when Stop-Transcript runs immediately.
-    & $docker compose run --rm --no-deps -T -e "WARMUPS=$warmups" -e "RUNS=$runs" -e "COUNT=$records" -e "RATE=$rate" -e SIZE=256 -e BATCH=64 bench $mode |
+    & $docker compose run --rm --no-deps -T -e "WARMUPS=$warmups" -e "RUNS=$runs" -e "COUNT=$records" -e "RATE=$rate" -e "FULL_PATH=$full" -e SIZE=256 -e BATCH=64 bench $mode |
         Tee-Object -FilePath $file | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "Docker $mode failed with exit code $LASTEXITCODE" }
     $lines = Get-Content -LiteralPath $file
+    if ($FullPath) {
+        foreach ($i in 1..$runs) {
+            $stats = "^round=sample-$i cpu_us=(-1|\d+) container_peak_bytes=(-1|\d+)$"
+            if (@($lines | Where-Object { $_ -match $stats }).Count -ne 1) {
+                throw "Missing resource summary in $file"
+            }
+        }
+    }
     foreach ($name in $expected) {
         foreach ($i in 1..$runs) {
             $prefix = "^round=sample-$i mode=$name records=$records datum_bytes=256 records_per_sec=\d+ p50_us=\d+ p95_us=\d+ p99_us=\d+$"

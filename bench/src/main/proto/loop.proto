@@ -5,6 +5,7 @@ option go_package = "sidecar.local/loop/pb";
 
 // Disposable M1 round-trip experiment, not the v1 contract.
 service Loop {
+  rpc Read(ReadPlan) returns (stream Delivery);
   rpc Direct(Setup) returns (Stats);
   rpc Publish(stream Frame) returns (stream Receipt);
   rpc Exchange(stream Frame) returns (stream Frame);
@@ -29,4 +30,15 @@ message Stats {
   int64 p50 = 2;
   int64 p95 = 3;
   int64 p99 = 4;
+}
+
+message ReadPlan {
+  map<int32, int64> starts = 1;
+  uint32 records_per_round = 2;
+  uint32 rounds = 3;
+  uint32 batch = 4;
+}
+message Delivery {
+  repeated bytes keys = 1;
+  repeated bytes values = 2;
 }

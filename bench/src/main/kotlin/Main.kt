@@ -136,6 +136,17 @@ private fun direct(channel: io.grpc.ManagedChannel, schema: Int, round: String, 
         "p50_us=${stats.p50} p95_us=${stats.p95} p99_us=${stats.p99}")
 }
 
+// Includes the JVM and any colocated Go process, excluding Kafka and Registry.
+// Unsupported cgroup versions report -1 instead of a fictitious zero.
+private fun cpuMicros(): Long = runCatching {
+    File("/sys/fs/cgroup/cpu.stat").readLines().first { it.startsWith("usage_usec ") }
+        .substringAfter(' ').trim().toLong()
+}.getOrDefault(-1L)
+
+private fun peakBytes(): Long = runCatching {
+    File("/sys/fs/cgroup/memory.peak").readText().trim().toLong()
+}.getOrDefault(-1L)
+
 private fun kafkaRun(mode: String, channel: io.grpc.ManagedChannel?) {
     require(batch in 1..1024 && batch * size <= 2_000_000)
     require(rate == 0 || (rate in 10000..500000 && !mode.endsWith("-direct") && count <= rate * 60))
@@ -156,6 +167,17 @@ private fun kafkaRun(mode: String, channel: io.grpc.ManagedChannel?) {
             ByteArrayDeserializer(), ByteArrayDeserializer()).use { consumer ->
             val partitions = consumer.partitionsFor(topic).map { TopicPartition(topic, it.partition()) }
             consumer.assign(partitions)
+            val full = System.getenv("FULL_PATH") == "1"
+            val deliveries = if (full && channel != null) {
+                require(rate > 0 && !mode.endsWith("-direct") && batch * (size + 32) <= 3_000_000)
+                val plan = ReadPlan.newBuilder().setRecordsPerRound(count)
+                    .setRounds(warmups + runs).setBatch(batch)
+                consumer.endOffsets(partitions).forEach { (tp, offset) -> plan.putStarts(tp.partition(), offset) }
+                LoopGrpc.newBlockingStub(channel).withWaitForReady()
+                    .withDeadlineAfter(300, TimeUnit.SECONDS).read(plan.build()).also {
+                        check(it.next().valuesCount == 0) { "Missing assignment signal" }
+                    }
+            } else null
             rounds { round ->
                 val starts = consumer.endOffsets(partitions)
                 starts.forEach { (tp, offset) -> consumer.seek(tp, offset) }
@@ -165,6 +187,7 @@ private fun kafkaRun(mode: String, channel: io.grpc.ManagedChannel?) {
                 val received = LongArray(count)
                 val seen = BooleanArray(count)
                 val failure = java.util.concurrent.atomic.AtomicReference<Exception>()
+                val cpuStart = cpuMicros()
                 val start = System.nanoTime()
                 val localGo = mode.endsWith("-direct")
                 if (rate > 0) {
@@ -201,30 +224,47 @@ private fun kafkaRun(mode: String, channel: io.grpc.ManagedChannel?) {
                 var maxOutstanding = 0L
                 val drain = System.nanoTime()
                 var total = 0
-                while (total < count) {
-                    check(System.nanoTime() - drain < 120_000_000_000L) { "Timeout at $total/$count" }
-                    if (publishing.isCompletedExceptionally) publishing.join()
-                    val records = consumer.poll(Duration.ofMillis(250))
+                fun verify(key: ByteArray, bytes: ByteArray) {
+                    val buf = ByteBuffer.wrap(bytes)
+                    check(bytes.size == size + 5 && buf.get() == 0.toByte() && buf.int == schema)
+                    val id = DecoderFactory.get().binaryDecoder(bytes, 5, size, null).readLong()
+                    require(id in 0L until count.toLong())
+                    val i = id.toInt()
+                    check(!seen[i] && key.size == 4 && ByteBuffer.wrap(key).int == i % 1024)
+                    check(java.util.Arrays.equals(bytes, 5, bytes.size, source, i * size, (i + 1) * size))
+                    seen[i] = true
+                    if (!localGo) received[i] = System.nanoTime() - sent[i]
+                    total++
+                }
+                fun sampleOutstanding() {
                     if (rate > 0) {
                         val due = minOf(count.toLong(), (System.nanoTime() - start) * rate / 1_000_000_000L + 1)
                         maxOutstanding = maxOf(maxOutstanding, due - total)
                     }
-                    for (record in records) {
-                        val bytes = record.value()
-                        val buf = ByteBuffer.wrap(bytes)
-                        check(bytes.size == size + 5 && buf.get() == 0.toByte() && buf.int == schema)
-                        val id = DecoderFactory.get().binaryDecoder(bytes, 5, size, null).readLong()
-                        require(id in 0L until count.toLong())
-                        val i = id.toInt()
-                        check(!seen[i] && ByteBuffer.wrap(record.key()).int == i % 1024)
-                        check(java.util.Arrays.equals(bytes, 5, bytes.size, source, i * size, (i + 1) * size))
-                        seen[i] = true
-                        if (!localGo) received[i] = System.nanoTime() - sent[i]
-                        total++
+                }
+                while (total < count) {
+                    check(System.nanoTime() - drain < 120_000_000_000L) { "Timeout at $total/$count" }
+                    if (publishing.isCompletedExceptionally) publishing.join()
+                    if (deliveries != null) {
+                        val frame = deliveries.next()
+                        sampleOutstanding()
+                        check(frame.valuesCount == minOf(batch, count - total) && frame.keysCount == frame.valuesCount)
+                        repeat(frame.valuesCount) { i ->
+                            verify(frame.getKeys(i).toByteArray(), frame.getValues(i).toByteArray())
+                        }
+                    } else {
+                        val records = consumer.poll(Duration.ofMillis(250))
+                        sampleOutstanding()
+                        for (record in records) verify(record.key(), record.value())
                     }
                 }
                 val verifiedAt = System.nanoTime()
                 val publishedAt = publishing.get(185, TimeUnit.SECONDS)
+                if (full) {
+                    val cpuEnd = cpuMicros()
+                    val cpu = if (cpuStart >= 0 && cpuEnd >= cpuStart) cpuEnd - cpuStart else -1
+                    println("round=$round cpu_us=$cpu container_peak_bytes=${peakBytes()}")
+                }
                 check(seen.all { it })
                 val ends = consumer.endOffsets(partitions)
                 check(partitions.sumOf { ends.getValue(it) - starts.getValue(it) } == count.toLong())
@@ -240,6 +280,7 @@ private fun kafkaRun(mode: String, channel: io.grpc.ManagedChannel?) {
                     if (!localGo) report(round, "$mode-publish-then-drain", start, received, verifiedAt)
                 }
             }
+            if (deliveries != null) check(!deliveries.hasNext()) { "Excess delivery frame" }
         }
     }
 }

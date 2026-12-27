@@ -2,7 +2,7 @@
 
 [Agent handoff](../AGENTS.md) · [Architecture](ARCHITECTURE.md) · [Protocol](PROTOCOL.md) · [Operations](OPERATIONS.md) · [Verification](VERIFICATION.md)
 
-**Current state** — M1 in progress. [Local harness](../bench/README.md) written. [Offline results and next test](evidence/M1-local.md). Producer comparison passed. Next run `bench/smoke.ps1 -Paced` for concurrent Kotlin verification. Client selection remains open.
+**Current state** — M1 in progress. [Local harness](../bench/README.md) written. [Offline results and next test](evidence/M1-local.md). Paced publication passed with the Kotlin reader. Next run `bench/smoke.ps1 -FullPath` for streaming Go readers and resource measurement. Client selection remains open.
 
 Mark a milestone complete only when its exit evidence is linked here. Dates and production throughput remain open. Use the gates below to decide whether to proceed.
 
@@ -17,7 +17,8 @@ Evidence is the linked design set above. The historical baseline is `5901687`.
 
 - [x] Create `bench/` with deterministic small Avro fixtures, a reproducible local broker setup, native Kotlin baseline and independent gRPC loopback load generator.
 - [x] Compare both Go producers directly and via gRPC with a common verification reader. [Burst results](evidence/M1-local.md).
-- [ ] Verify paced producer tests, compare Go consumption and complete the [experiment matrix](VERIFICATION.md), including resource cost.
+- [x] Verify paced publication with concurrent Kotlin reading. [Counters](evidence/M1-paced.txt).
+- [ ] Compare Go consumption and complete the [experiment matrix](VERIFICATION.md), including resource cost.
 - [ ] Collect representative workload limits from a pilot team. Record a client decision, tradeoffs and provisional batching and resource budgets.
 
 **Exit** — Reproducible results and a written decision under `docs/evidence/`. Separate local and cloud evidence. If the additional hop is too costly, report the bottleneck and revisit transport or deployment before M2.

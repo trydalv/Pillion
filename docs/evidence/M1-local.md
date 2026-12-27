@@ -51,4 +51,21 @@ Each latency column is the median of the three round percentiles. Configuration 
 
 The franz-go streaming median was 78.5% higher than confluent-kafka-go. Relative to each client's direct median, streaming was 21.3% lower for franz-go and 19.0% lower for confluent-kafka-go. These gaps include batching and differences in timing and runtime. All samples lasted under 0.53 seconds. Fixed execution order, variation across samples and the local single broker limit interpretation. Prefer franz-go for the next prototype while retaining both adapters until sustained load, consumer behaviour, resources and cloud compatibility are tested.
 
-**Next** — Run the paced comparison with the same Kotlin consumer active throughout publication. Measure scheduled-to-verified latency and backlog before choosing a client.
+## Paced publication with a Kotlin verifier (454c138)
+
+The user's Docker run of `./smoke.ps1 -Paced` passed all six combinations. [Raw counters](M1-paced.txt) include warm-up. Each path used one warm-up and three measured rounds of 500,000 records at each rate. All nine million measured records passed verification, twelve million including warm-ups. Each 256-byte Avro datum had a synthetic ID and one of 1,024 keys. The Kotlin reader checked schema framing, key, payload, uniqueness and counts against broker offsets.
+
+| Publisher | Target/s | Verified/s | Confirmation p99 ms | Verified p50 ms | Verified p95 ms | Verified p99 ms | Peak outstanding |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| native | 50000 | 49994 | 8.267 | 4.366 | 7.232 | 8.973 | 1077 |
+| franz | 50000 | 49982 | 15.367 | 4.523 | 8.566 | 14.849 | 1683 |
+| confluent | 50000 | 49954 | 28.941 | 4.705 | 12.350 | 25.178 | 1981 |
+| native | 100000 | 99977 | 4.493 | 2.822 | 4.433 | 4.924 | 895 |
+| franz | 100000 | 99915 | 20.709 | 2.873 | 11.205 | 21.239 | 2892 |
+| confluent | 100000 | 99871 | 118.053 | 5.146 | 73.669 | 94.851 | 9208 |
+
+Each value is the median across three rounds. Verification measures scheduled submission through Kotlin payload checking. Confirmation includes ordered frame receipts for Go. A record can reach the consumer before its confirmation returns. The outstanding count samples scheduled minus verified records, including work awaiting admission.
+
+All paths kept within 0.2% of the offered rate. At 100k/s franz-go verified p99 ranged from 15.475 to 23.022 ms. Confluent ranged from 5.673 to 231.774 ms and peaked at 21,401 outstanding records in its second round. Native Kotlin ranged from 4.919 to 5.703 ms. The paced results favour franz-go among Go publishers, with native Kotlin setting the latency baseline. The cause of the spikes remains unknown. Rounds lasted about 5 or 10 seconds. No sustained capacity, broker lag or cloud performance conclusion follows.
+
+**Next** — Compare both Go read paths as well as the native path. Retain both adapters until consumption, resources and longer runs are characterized.
