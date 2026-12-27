@@ -65,8 +65,8 @@ private fun rounds(run: (String) -> Unit) {
     repeat(runs) { run("sample-${it + 1}") }
 }
 
-private fun report(round: String, mode: String, start: Long, latencies: LongArray) {
-    val elapsed = System.nanoTime() - start
+private fun report(round: String, mode: String, start: Long, latencies: LongArray, end: Long = System.nanoTime()) {
+    val elapsed = end - start
     latencies.sort()
     fun us(p: Int) = latencies[(latencies.size - 1) * p / 100] / 1000
     println("round=$round mode=$mode records=$count datum_bytes=$size records_per_sec=${count * 1000000000L / elapsed} " +
@@ -74,6 +74,17 @@ private fun report(round: String, mode: String, start: Long, latencies: LongArra
 }
 
 private const val window = 8192
+private val rate = System.getenv("RATE")?.toInt() ?: 0
+
+// Absolute deadlines retain queueing delay when the producer falls behind.
+// Release both producers in the same microbursts to avoid per-record timer overhead.
+private fun pace(deadline: Long) {
+    while (true) {
+        val remaining = deadline - System.nanoTime()
+        if (remaining <= 0L) return
+        java.util.concurrent.locks.LockSupport.parkNanos(remaining)
+    }
+}
 
 private fun viaSidecar(channel: io.grpc.ManagedChannel, schema: Int, sent: LongArray, confirmed: LongArray) {
     val done = CompletableFuture<Unit>()
@@ -102,11 +113,12 @@ private fun viaSidecar(channel: io.grpc.ManagedChannel, schema: Int, sent: LongA
         .withDeadlineAfter(180, TimeUnit.SECONDS).publish(receipts)
     for (i in 0 until count step batch) {
         val n = minOf(batch, count - i)
+        if (rate > 0) pace(sent[i + n - 1])
         check(credits.tryAcquire(n, 90, TimeUnit.SECONDS))
         if (done.isDone) { done.get(); error("Premature completion") }
         val frame = Frame.newBuilder().setSequence(i).setSchemaId(schema)
         for (j in i until i + n) {
-            sent[j] = System.nanoTime()
+            if (rate == 0) sent[j] = System.nanoTime()
             frame.addRecords(ByteString.copyFrom(source, j * size, size))
         }
         stream.onNext(frame.build())
@@ -126,6 +138,7 @@ private fun direct(channel: io.grpc.ManagedChannel, schema: Int, round: String, 
 
 private fun kafkaRun(mode: String, channel: io.grpc.ManagedChannel?) {
     require(batch in 1..1024 && batch * size <= 2_000_000)
+    require(rate == 0 || (rate in 10000..500000 && !mode.endsWith("-direct") && count <= rate * 60))
     val schema = schemaId()
     val config = mapOf("bootstrap.servers" to broker)
     Admin.create(config).use { admin ->
@@ -154,38 +167,49 @@ private fun kafkaRun(mode: String, channel: io.grpc.ManagedChannel?) {
                 val failure = java.util.concurrent.atomic.AtomicReference<Exception>()
                 val start = System.nanoTime()
                 val localGo = mode.endsWith("-direct")
-                if (localGo) {
-                    direct(checkNotNull(channel), schema, round, mode)
-                } else if (producer == null) {
-                    viaSidecar(checkNotNull(channel), schema, sent, confirmed)
-                } else {
-                    val credits = Semaphore(window)
-                    repeat(count) { i ->
-                        check(credits.tryAcquire(90, TimeUnit.SECONDS))
-                        sent[i] = System.nanoTime()
-                        val bytes = ByteBuffer.allocate(size + 5).put(0.toByte()).putInt(schema)
-                            .put(source, i * size, size).array()
-                        val key = ByteBuffer.allocate(4).putInt(i % 1024).array()
-                        producer.send(ProducerRecord(topic, key, bytes)) { _, error ->
-                            if (error != null) failure.compareAndSet(null, error)
-                            confirmed[i] = System.nanoTime() - sent[i]
-                            credits.release()
+                if (rate > 0) {
+                    for (i in sent.indices) sent[i] = start + i * 1_000_000_000L / rate
+                }
+                fun publish(): Long {
+                    if (localGo) {
+                        direct(checkNotNull(channel), schema, round, mode)
+                    } else if (producer == null) {
+                        viaSidecar(checkNotNull(channel), schema, sent, confirmed)
+                    } else {
+                        val credits = Semaphore(window)
+                        repeat(count) { i ->
+                            if (rate > 0 && i % batch == 0) pace(sent[minOf(i + batch, count) - 1])
+                            check(credits.tryAcquire(90, TimeUnit.SECONDS))
+                            if (rate == 0) sent[i] = System.nanoTime()
+                            val bytes = ByteBuffer.allocate(size + 5).put(0.toByte()).putInt(schema)
+                                .put(source, i * size, size).array()
+                            val key = ByteBuffer.allocate(4).putInt(i % 1024).array()
+                            producer.send(ProducerRecord(topic, key, bytes)) { _, error ->
+                                if (error != null) failure.compareAndSet(null, error)
+                                confirmed[i] = System.nanoTime() - sent[i]
+                                credits.release()
+                            }
                         }
+                        producer.flush()
+                        failure.get()?.let { throw it }
                     }
-                    producer.flush()
-                    failure.get()?.let { throw it }
+                    return System.nanoTime()
                 }
-                if (!localGo) {
-                    check(confirmed.all { it > 0 })
-                    report(round, "$mode-confirm", start, confirmed)
-                }
-                val ends = consumer.endOffsets(partitions)
-                check(partitions.sumOf { ends.getValue(it) - starts.getValue(it) } == count.toLong())
+                val publishing = if (rate > 0) CompletableFuture.supplyAsync { publish() }
+                    else CompletableFuture.completedFuture(publish())
+                // KafkaConsumer stays confined to this thread, even during concurrent publication.
+                var maxOutstanding = 0L
                 val drain = System.nanoTime()
                 var total = 0
                 while (total < count) {
                     check(System.nanoTime() - drain < 120_000_000_000L) { "Timeout at $total/$count" }
-                    for (record in consumer.poll(Duration.ofMillis(250))) {
+                    if (publishing.isCompletedExceptionally) publishing.join()
+                    val records = consumer.poll(Duration.ofMillis(250))
+                    if (rate > 0) {
+                        val due = minOf(count.toLong(), (System.nanoTime() - start) * rate / 1_000_000_000L + 1)
+                        maxOutstanding = maxOf(maxOutstanding, due - total)
+                    }
+                    for (record in records) {
                         val bytes = record.value()
                         val buf = ByteBuffer.wrap(bytes)
                         check(bytes.size == size + 5 && buf.get() == 0.toByte() && buf.int == schema)
@@ -199,9 +223,22 @@ private fun kafkaRun(mode: String, channel: io.grpc.ManagedChannel?) {
                         total++
                     }
                 }
+                val verifiedAt = System.nanoTime()
+                val publishedAt = publishing.get(185, TimeUnit.SECONDS)
                 check(seen.all { it })
-                println("round=$round drain_ms=${(System.nanoTime() - drain) / 1000000}")
-                if (!localGo) report(round, "$mode-publish-then-drain", start, received)
+                val ends = consumer.endOffsets(partitions)
+                check(partitions.sumOf { ends.getValue(it) - starts.getValue(it) } == count.toLong())
+                if (!localGo) {
+                    check(confirmed.all { it > 0 })
+                    report(round, "$mode-confirm", start, confirmed, publishedAt)
+                }
+                if (rate > 0) {
+                    println("round=$round target_rate=$rate peak_scheduled_outstanding=$maxOutstanding")
+                    report(round, "$mode-concurrent", start, received, verifiedAt)
+                } else {
+                    println("round=$round drain_ms=${(verifiedAt - drain) / 1000000}")
+                    if (!localGo) report(round, "$mode-publish-then-drain", start, received, verifiedAt)
+                }
             }
         }
     }

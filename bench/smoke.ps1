@@ -1,6 +1,8 @@
 # Run from a normal PowerShell terminal with Docker Desktop running.
-param([switch]$Measure, [switch]$Compare)
-if ($Compare) { $Measure = $true }
+param([switch]$Measure, [switch]$Compare, [switch]$Paced)
+if ($Compare -and $Paced) { throw 'Choose either -Compare or -Paced.' }
+if ($Compare -or $Paced) { $Measure = $true }
+$rate = 0
 
 $ErrorActionPreference = 'Stop'
 $cli = Get-Command docker.exe -ErrorAction SilentlyContinue
@@ -20,10 +22,15 @@ function Invoke-Sample([string]$mode, [string[]]$expected) {
     $runs = if ($Measure) { 3 } else { 1 }
     $warmups = if ($Measure) { 1 } else { 0 }
     $records = if ($Measure) { 100000 } else { 10000 }
-    $file = Join-Path $PSScriptRoot "$mode-results.log"
+    $label = $mode
+    if ($Paced) {
+        $records = 500000
+        $label = "$mode-$rate"
+    }
+    $file = Join-Path $PSScriptRoot "$label-results.log"
     # Capture stdout synchronously. Windows PowerShell transcripts can omit
     # the last native command's output when Stop-Transcript runs immediately.
-    & $docker compose run --rm --no-deps -T -e "WARMUPS=$warmups" -e "RUNS=$runs" -e "COUNT=$records" -e SIZE=256 -e BATCH=64 bench $mode |
+    & $docker compose run --rm --no-deps -T -e "WARMUPS=$warmups" -e "RUNS=$runs" -e "COUNT=$records" -e "RATE=$rate" -e SIZE=256 -e BATCH=64 bench $mode |
         Tee-Object -FilePath $file | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "Docker $mode failed with exit code $LASTEXITCODE" }
     $lines = Get-Content -LiteralPath $file
@@ -44,13 +51,22 @@ try {
         Invoke-BenchDocker compose --profile run config -q
         Invoke-BenchDocker version
         Invoke-BenchDocker compose build bench
-        Invoke-Sample loop @('loop-echo-batch-64')
         Invoke-BenchDocker compose up -d --wait --wait-timeout 240 kafka registry
-        Invoke-Sample native @('native-confirm', 'native-publish-then-drain')
-        if ($Compare) {
-            foreach ($client in 'franz','confluent') {
-                Invoke-Sample "$client-direct" @("$client-direct-confirm")
-                Invoke-Sample $client @("$client-confirm", "$client-publish-then-drain")
+        if ($Paced) {
+            foreach ($rate in 50000,100000) {
+                $order = if ($rate -eq 50000) { 'native','franz','confluent' } else { 'confluent','franz','native' }
+                foreach ($client in $order) {
+                    Invoke-Sample $client @("$client-confirm", "$client-concurrent")
+                }
+            }
+        } else {
+            Invoke-Sample loop @('loop-echo-batch-64')
+            Invoke-Sample native @('native-confirm', 'native-publish-then-drain')
+            if ($Compare) {
+                foreach ($client in 'franz','confluent') {
+                    Invoke-Sample "$client-direct" @("$client-direct-confirm")
+                    Invoke-Sample $client @("$client-confirm", "$client-publish-then-drain")
+                }
             }
         }
         Write-Host 'Requested checks passed. Kafka and Registry are still running.'

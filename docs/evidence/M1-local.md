@@ -34,4 +34,21 @@ User ran `./smoke.ps1 -Measure` successfully on Docker Desktop. Each path used o
 
 Latency columns are medians of round percentiles, not pooled percentiles. Each measured burst took less than 0.30 s. Echo p99 was much lower than in the original short test, but both warm-up and corpus size changed. Kafka confirmation measures submission through asynchronous receipt, including producer queueing. The native producer previously allowed the full burst to queue. Polling started only after producer flush. The drain took 71, 60 and 85 ms respectively. No inference about concurrent consumer latency, sidecar overhead or sustained cloud throughput is warranted.
 
-**Next** — Run `./smoke.ps1 -Compare` for a new bounded Kotlin baseline and direct versus streaming Go publication. The standalone Go callback/framing tests and runner checks with synthetic output passed. Container compilation and live validation of the new adapters are pending. Do not choose a client until those runs and sustained concurrent consumption tests are complete.
+## Bounded producer comparison (22aeb2e)
+
+The user's Docker run of `./smoke.ps1 -Compare` passed all six paths. [Raw counters](M1-compare.txt) include warm-ups and drain timings. Each Kafka producer delivered three measured bursts of 100,000 records, verified by the Kotlin reader after publishing. These five producer paths cover 1.5 million measured Kafka records. Echo is separate. No application effect, business transaction or concurrent consumption was tested.
+
+| Mode | Records/s by round | Median records/s | p50 ms | p95 ms | p99 ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| loop-echo-batch-64 | 458087 / 429350 / 433189 | 433189 | 1.015 | 1.571 | 2.112 |
+| native-confirm | 541849 / 305820 / 261529 | 305820 | 20.215 | 53.954 | 65.230 |
+| franz-direct-confirm | 423894 / 500195 / 544241 | 500195 | 13.247 | 33.754 | 40.791 |
+| franz-confirm | 450351 / 393606 / 346666 | 393606 | 19.337 | 27.665 | 30.139 |
+| confluent-direct-confirm | 260289 / 287502 / 272191 | 272191 | 27.001 | 59.835 | 63.964 |
+| confluent-confirm | 228827 / 220522 / 189589 | 220522 | 37.191 | 49.130 | 51.839 |
+
+Each latency column is the median of the three round percentiles. Configuration was 256-byte Avro data, six partitions, 1,024 keys, no compression, 16 KiB target Kafka batches, 5 ms linger and an 8,192-record producer window. Kotlin sent 64 records per gRPC frame. Direct timings end at individual delivery callbacks. Streaming timings end at ordered frame confirmations. Both exclude waiting for admission.
+
+The franz-go streaming median was 78.5% higher than confluent-kafka-go. Relative to each client's direct median, streaming was 21.3% lower for franz-go and 19.0% lower for confluent-kafka-go. These gaps include batching and differences in timing and runtime. All samples lasted under 0.53 seconds. Fixed execution order, variation across samples and the local single broker limit interpretation. Prefer franz-go for the next prototype while retaining both adapters until sustained load, consumer behaviour, resources and cloud compatibility are tested.
+
+**Next** — Run the paced comparison with the same Kotlin consumer active throughout publication. Measure scheduled-to-verified latency and backlog before choosing a client.
