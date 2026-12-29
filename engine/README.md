@@ -1,0 +1,48 @@
+# Go delivery engine
+
+The engine uses the [v1 contract](../docs/PROTOCOL.md). Select an explicit Mode. The local configuration uses plaintext Kafka and a synthetic transfer catalog for isolated development. The [Confluent Cloud template](../deployment/confluent/README.md) uses TLS, mounted credentials and pinned registry lookups. Production qualification remains open.
+
+## Run the Kafka test
+
+From the root of the project in PowerShell with Docker Desktop running Linux containers, run
+
+```powershell
+.\engine\test.ps1
+```
+
+The script builds the Go binary, runs vet and tests with race detection, and uses a uniquely named Compose project. It starts only Kafka and the test runner, creates a one-partition fixture topic, and tears down that project's containers and volumes on exit. There are no published ports. Inspect `engine/build/test.log` for `M3_KAFKA_OK` and both Go package results. The M1 Compose file supplies the broker definition. No M1 volumes, application data or real credentials are used.
+
+The test publishes 500 small events. It cancels a stream, drains a batch with a gap and checks the next committed position through replay. A separate ordered subscription retries the first record before processing the rest. Finally, a third group stalls after one delivery while the publisher adds 16,384 events with 2 KiB header values. A second server instance opens the same group and must reconcile every ID after the first stream disconnects. The test uses a 15-second page budget. The local sample uses 10 seconds.
+
+With Go installed, run `go test -count=1 ./internal/delivery` from this directory for the dependency-free scheduling tests. Run `go test -race ./...` on a supported host with module access for the other unit tests. The broker test is opt-in. Set `M3_KAFKA=1` only in the disposable setup.
+
+## Run a local process
+
+Run `go run . local.json` from this directory with a reachable development broker and a pre-provisioned topic. The [sample](local.json) uses Docker DNS `kafka:29092`. For a host process provide a separate config with the actual host-accessible broker listener. The process binds to the configured loopback IP. Clients must share its network namespace. Send a logical binding and catalog in the first frame, then wait for opened.
+
+| Setting | Meaning |
+| --- | --- |
+| Mode | local for this sample, confluent for the cloud template |
+| Listen | Literal loopback address and port for gRPC |
+| Broker | One development bootstrap address |
+| Source, Catalog, Writers | Trusted producer identity, immutable catalog name and writer-to-schema-ID mapping |
+| Destinations | Logical publisher names mapped to pre-existing Kafka topics |
+| Subscriptions | Up to eight local bindings with topic, unique group and explicit `partition` or `none` ordering |
+| PollRecords | Maximum of 500 records. Reduce for large events or slow ordered handlers |
+| PageSeconds | Processing budget of 1–15 seconds per poll including retries and commits |
+
+## Delivery policy
+
+One shared idempotent producer waits for all in-sync replicas. Up to four publish streams submit one batch apiece concurrently. Records within a batch use asynchronous callbacks. Receipts are returned after all callbacks finish. A broker error is conservatively unknown. A bad envelope or unrecognized writer is definitively rejected before submission. The sidecar reserves `sidecar.event-id` and `sidecar.source` headers. This local format requires both on consume. Missing metadata or malformed framing stops the stream. Datum validation and a legacy identity fallback are still open.
+
+Each active subscription owns one group consumer. Auto-commit is disabled. The engine keeps all records from one poll in fetched order, limits the poll to 16 MiB of encoded events, and uses the client's separate byte and count window. Capacity zero stops dispatch. Lowering capacity leaves active work intact. Deliveries are grouped into frames of up to 64 records. Partition ordering permits one outstanding record per partition. Unordered mode allows later completions behind a gap. A retry gets a new token and jittered backoff. Exhaustion after three attempts blocks progress. Ordered handlers finish other partitions in the current poll before the stream stops. Only an explicit rejection under a configured unordered quarantine policy can resolve a failed record, after broker confirmation. See the [recovery policies and fault test](../docs/RECOVERY.md). Retry counts reset after reconnect.
+
+The engine commits the last successful record in each contiguous partition prefix at page completion, during drain and periodically during processing. It never commits the fetch position. It serializes these writes and abandons the consumer on commit failure. A group rebalance may proceed between polls. While processing a poll the consumer defers rebalancing for a bounded interval. A page deadline, canceled stream or unrecoverable error invalidates tokens and closes the consumer. A fresh stream starts at committed progress. Successful effects can repeat. Handlers must tolerate duplicates.
+
+A client drain stops new dispatch and permits outstanding results. Unsent records and unresolved retries replay on the next subscription. SIGTERM requests subscriber drain and gives gRPC 15 seconds before forced stop. Idle publishers should send drain before shutdown. Missing receipts remain uncertain.
+
+The engine holds the subscription name through consumer close. A second live owner gets ALREADY_EXISTS. During drain or after RPC cancellation the engine returns UNAVAILABLE until cleanup completes. The [Kotlin SDK](../sdk/README.md#supervise-a-worker) reopens after a sidecar drain. To pause longer than a page budget, drain the client and reopen later. Setting credit to zero mid-page leaves the original deadline in force. See [restart and pause results](../docs/evidence/lifecycle.md).
+
+## Limits to qualify
+
+A slow partition can delay the next poll for every partition on that subscription. The short page budget is deliberately conservative. Tune it with measured handler times. The encoded page limit excludes Kafka fetch buffers, decompression, gRPC framing and Go runtime overhead. Oversized polls fail closed and require a smaller poll count. Verify process memory under sustained load, multi-member rebalances and coordinator outages before production use. See [M3 evidence](../docs/evidence/M3-local.md).

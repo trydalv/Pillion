@@ -1,0 +1,50 @@
+# Example only. Supply the actual namespace, workload, broker, group and topic.
+# Assumes an existing SASL/PLAIN credential Secret and a TLS listener.
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: replace-lag-reader
+spec:
+  secretTargetRef:
+    - parameter: username
+      name: replace-lag-api-v1
+      key: username
+    - parameter: password
+      name: replace-lag-api-v1
+      key: password
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: replace-worker
+spec:
+  scaleTargetRef:
+    name: replace-worker
+  minReplicaCount: 2
+  maxReplicaCount: 12
+  fallback:
+    failureThreshold: 3
+    replicas: 2
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 300
+          policies:
+            - type: Pods
+              value: 1
+              periodSeconds: 60
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: "replace-bootstrap.invalid:9092"
+        consumerGroup: "replace-environment-service-group"
+        topic: "replace-input-topic"
+        lagThreshold: "20000"
+        offsetResetPolicy: earliest
+        allowIdleConsumers: "false"
+        tls: enable
+        unsafeSsl: "false"
+        sasl: plaintext
+      authenticationRef:
+        name: replace-lag-reader

@@ -1,0 +1,10 @@
+services:
+  sdk-test:
+    build:
+      context: ..
+      dockerfile: sdk/Dockerfile
+    volumes:
+      - ../sdk/build/maven/com/github/trydalv/sidecar-kotlin:/results
+    depends_on:
+      kafka:
+        condition: service_healthy

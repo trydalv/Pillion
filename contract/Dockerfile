@@ -7,7 +7,7 @@ RUN ["buf", "lint"]
 RUN ["buf", "breaking", "--against", "/baseline"]
 RUN ["buf", "build", "-o", "/v1.binpb"]
 
-FROM golang:1.24-bookworm AS go
+FROM golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS go
 RUN apt-get update && apt-get install -y --no-install-recommends protobuf-compiler \
  && go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.6 \
  && go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.5.1

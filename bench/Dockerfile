@@ -1,4 +1,4 @@
-FROM golang:1.24-bookworm AS go
+FROM golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS go
 WORKDIR /src
 COPY fixture/ fixture/
 RUN cd fixture && CGO_ENABLED=0 go build -o /fixture .

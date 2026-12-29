@@ -1,0 +1,16 @@
+{
+ "Mode":"local",
+ "Listen":"127.0.0.1:7000",
+ "MetricsListen": "127.0.0.1:9464",
+ "Broker":"kafka:29092",
+ "Catalog":"transfers-v1",
+ "Source":"urn:local:transfers",
+ "Writers":{"transfer/1":41,"transfer/2":42},
+ "Destinations":{"transfers":"m3-transfers"},
+ "Subscriptions":{
+  "ledger":{"Topic":"m3-transfers","Group":"local-ledger","MissingOffset":"earliest","Ordering":"partition"},
+  "analytics":{"Topic":"m3-transfers","Group":"local-analytics","MissingOffset":"earliest","Ordering":"none"}
+ },
+ "PollRecords":500,
+ "PageSeconds":10
+}

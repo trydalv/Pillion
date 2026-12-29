@@ -1,0 +1,26 @@
+rule_files: [rules.yaml]
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'sidecar_events_total{namespace="dev",workload="worker",pod="a",binding="orders",operation="recovery",result="blocked"}'
+        values: '0 0 1 1 1 1'
+      - series: 'sidecar_inflight_records{namespace="dev",workload="worker",pod="a",binding="orders"}'
+        values: '0 1 1 1 1 1'
+      - series: 'sidecar_inflight_records{namespace="dev",workload="worker",pod="b",binding="orders"}'
+        values: '0 1 1 1 1 1'
+      - series: 'sidecar_events_total{namespace="dev",workload="worker",pod="b",binding="orders",operation="handler",result="success"}'
+        values: '0+1x5'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: SidecarRecoveryRequired
+        exp_alerts:
+          - exp_labels: {namespace: dev, workload: worker, binding: orders, result: blocked, severity: warning}
+            exp_annotations:
+              summary: Check orders for blocked and follow the recovery runbook
+      - eval_time: 5m
+        alertname: SidecarDeliveryStalled
+        exp_alerts:
+          - exp_labels: {namespace: dev, workload: worker, pod: a, binding: orders, severity: critical}
+            exp_annotations:
+              summary: Outstanding deliveries without handler success on a/orders

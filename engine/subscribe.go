@@ -1,0 +1,333 @@
+package main
+
+import (
+	"context"
+	"errors"
+	pb "github.com/trydalv/kafka-tcp-sidecar/contract/gen/sidecar/v1"
+	"github.com/trydalv/kafka-tcp-sidecar/contract/session"
+	"github.com/trydalv/kafka-tcp-sidecar/engine/internal/delivery"
+	"github.com/twmb/franz-go/pkg/kerr"
+	"github.com/twmb/franz-go/pkg/kgo"
+	"github.com/twmb/franz-go/pkg/kmsg"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
+	"log"
+	"sync/atomic"
+	"time"
+)
+
+type input struct {
+	msg *pb.SubscribeRequest
+	err error
+}
+
+// Keep the binding reserved until the old consumer has left its group.
+// A replacement may retry teardown, but a second live owner is a caller error.
+type subscriptionOwner struct {
+	ctx     context.Context
+	closing atomic.Bool
+}
+
+func (s *server) claimSubscription(ctx context.Context, name string) (*subscriptionOwner, error) {
+	owner := &subscriptionOwner{ctx: ctx}
+	if current, busy := s.active.LoadOrStore(name, owner); busy {
+		previous := current.(*subscriptionOwner)
+		if previous.ctx.Err() != nil || previous.closing.Load() {
+			return nil, status.Error(codes.Unavailable, "previous subscription closing")
+		}
+		return nil, status.Error(codes.AlreadyExists, "subscription active")
+	}
+	return owner, nil
+}
+
+func receive(ctx context.Context, stream pb.EventService_SubscribeServer, ch chan<- input) {
+	for {
+		m, err := stream.Recv()
+		select {
+		case ch <- input{m, err}:
+		case <-ctx.Done():
+			return
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+type poll struct {
+	*delivery.Page
+	records              []*kgo.Record
+	events               []*pb.Event
+	deadline, lastCommit time.Time
+}
+
+func (s *server) fetch(ctx context.Context, c *kgo.Client, w *session.Window, ordered bool) (*poll, error) {
+	wait, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+	defer cancel()
+	f := c.PollRecords(wait, s.cfg.PollRecords)
+	for _, failure := range f.Errors() {
+		if errors.Is(failure.Err, kerr.OffsetOutOfRange) {
+			log.Printf("event=offset_out_of_range partition=%d", failure.Partition)
+			return nil, status.Error(codes.FailedPrecondition, "offset outside retention")
+		}
+		if !errors.Is(failure.Err, context.DeadlineExceeded) {
+			return nil, status.Error(codes.Unavailable, "fetch failed")
+		}
+	}
+	if f.NumRecords() == 0 {
+		c.AllowRebalance()
+		return nil, nil
+	}
+	now := time.Now()
+	p := &poll{records: f.Records(), deadline: now.Add(s.cfg.deadline()), lastCommit: now}
+	var items []delivery.Item
+	var total uint64
+	for _, r := range p.records {
+		e, err := s.decode(r)
+		if err != nil {
+			return nil, status.Error(codes.FailedPrecondition, "unrecognized record or writer")
+		}
+		size := uint64(proto.Size(e))
+		total += size
+		if total > session.MaxBytes {
+			return nil, status.Error(codes.ResourceExhausted, "reduce poll size")
+		}
+		p.events = append(p.events, e)
+		items = append(items, delivery.Item{Partition: r.Partition, Offset: r.Offset, Size: size})
+	}
+	page, err := delivery.New(items, w, ordered)
+	if err != nil {
+		return nil, status.Error(codes.ResourceExhausted, "invalid poll")
+	}
+	p.Page = page
+	return p, nil
+}
+
+func (p *poll) commit(ctx context.Context, c *kgo.Client, s *server, name string) error {
+	return p.Commit(func(indices []int) error {
+		var records []*kgo.Record
+		for _, i := range indices {
+			records = append(records, p.records[i])
+		}
+		wait, cancel := context.WithTimeout(ctx, min(time.Until(p.deadline), 3*time.Second))
+		defer cancel()
+		_, finish := s.metrics.begin(ctx, name, "commit", len(records))
+		if err := s.commit(c, wait, records...); err != nil {
+			finish(true)
+			s.metrics.count(name, "commit", "uncertain", 1)
+			return status.Error(codes.Unavailable, "commit uncertain")
+		}
+		finish(false)
+		s.metrics.count(name, "commit", "confirmed", 1)
+		return nil
+	})
+}
+
+func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
+	first, err := stream.Recv()
+	if err != nil {
+		return recvError(err)
+	}
+	req := first.GetOpen()
+	hello, err := s.open(req.GetBinding())
+	if err != nil {
+		return err
+	}
+	name := req.Binding.Name
+	cfg, ok := s.cfg.Subscriptions[name]
+	if !ok {
+		return status.Error(codes.PermissionDenied, "unknown subscription")
+	}
+	w := session.New([16]byte(hello.Session))
+	capacity := req.Capacity
+	if capacity == nil || w.Set(capacity.Records, capacity.BytesLimit) != nil {
+		return invalid()
+	}
+	owner, err := s.claimSubscription(stream.Context(), name)
+	if err != nil {
+		return err
+	}
+	defer s.active.Delete(name)
+	gauge := s.metrics.active.WithLabelValues(name, "subscribe")
+	gauge.Inc()
+	defer gauge.Dec()
+	pending := s.metrics.inflight.WithLabelValues(name)
+	defer pending.Set(0)
+	value, _ := s.recovery.LoadOrStore(name, &recoveryState{})
+	state := value.(*recoveryState)
+	if state.breaker.Open(time.Now()) {
+		return unavailable
+	}
+	var missing atomic.Bool
+	checkOffsets := func(_ context.Context, _ *kgo.Client, response *kmsg.OffsetFetchResponse) error {
+		if (cfg.MissingOffset == "stop" || cfg.MissingOffset == "" && s.cfg.Mode == "confluent") && missingOffset(response) {
+			missing.Store(true)
+			return errors.New("uninitialized group position")
+		}
+		return nil
+	}
+	var c *kgo.Client
+	defer func() {
+		owner.closing.Store(true)
+		if c != nil {
+			c.CloseAllowingRebalance()
+		}
+	}()
+	defer w.Invalidate()
+	ctx, cancel := context.WithCancel(stream.Context())
+	defer cancel()
+	mode := pb.Ordering_ORDERING_NONE
+	if cfg.Ordering == "partition" {
+		mode = pb.Ordering_ORDERING_PARTITION
+	}
+	opened := &pb.Subscribed{Stream: hello, Ordering: mode}
+	if err := stream.Send(&pb.SubscribeResponse{Frame: &pb.SubscribeResponse_Opened{Opened: opened}}); err != nil {
+		return err
+	}
+	ch := make(chan input, 1)
+	go receive(ctx, stream, ch)
+	var p *poll
+	stop := s.stop
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if p != nil {
+			if time.Now().After(p.deadline) {
+				return status.Error(codes.DeadlineExceeded, "poll processing expired")
+			}
+			if p.Done() || p.Stalled() || w.Drained() || time.Since(p.lastCommit) >= 250*time.Millisecond {
+				if err := p.commit(ctx, c, s, name); err != nil {
+					return err
+				}
+				p.lastCommit = time.Now()
+				if p.Stalled() {
+					return status.Error(codes.FailedPrecondition, "ordered partition blocked")
+				}
+				if p.Done() {
+					c.AllowRebalance()
+					p = nil
+				}
+			}
+		}
+		if w.Drained() {
+			return stream.Send(&pb.SubscribeResponse{Frame: &pb.SubscribeResponse_Drained{Drained: &pb.Drained{}}})
+		}
+		var in input
+		select {
+		case <-stop:
+			stop = nil
+			if !owner.closing.Swap(true) {
+				w.Drain()
+				if err := bounded(ctx, time.Second, func() error {
+					return stream.Send(&pb.SubscribeResponse{Frame: &pb.SubscribeResponse_Drain{Drain: &pb.Drain{}}})
+				}); err != nil {
+					return err
+				}
+			}
+			continue
+		case in = <-ch:
+		default:
+			if !owner.closing.Load() && capacity.Records > 0 && capacity.BytesLimit > 0 {
+				if p == nil {
+					// Opening with no credit must not join a group or block shutdown on Kafka.
+					if c == nil {
+						// One bounded page per ownership interval. No poll or commit survives a
+						// rebalance boundary. Abandoning a page always closes this consumer.
+						c, err = newKafka(s.kafka, kgo.ConsumerGroup(cfg.Group), kgo.ConsumeTopics(cfg.Topic),
+							kgo.DisableAutoCommit(), kgo.OnOffsetsFetched(checkOffsets), kgo.ConsumeResetOffset(kgo.NoResetOffset().AtStart()), kgo.BlockRebalanceOnPoll(),
+							kgo.RebalanceTimeout(45*time.Second), kgo.MaxConcurrentFetches(1), kgo.FetchMaxBytes(4<<20), kgo.FetchMaxPartitionBytes(2<<20))
+						if err != nil {
+							return status.Error(codes.Internal, "consumer configuration")
+						}
+					}
+					p, err = s.fetch(ctx, c, w, cfg.Ordering == "partition")
+					if missing.Load() {
+						s.metrics.count(name, "fetch", "missing_offset", 1)
+						log.Printf("event=offset_missing subscription=%q", name)
+						return status.Error(codes.FailedPrecondition, "missing committed position")
+					}
+					if p != nil {
+						prev := state.lastWarning
+						now := time.Now()
+						state.watch(name, cfg, p, now)
+						if prev != state.lastWarning {
+							s.metrics.count(name, "recovery", "retention_risk", 1)
+						}
+						var oldest time.Time
+						for _, r := range p.records {
+							if !r.Timestamp.IsZero() && (oldest.IsZero() || r.Timestamp.Before(oldest)) {
+								oldest = r.Timestamp
+							}
+						}
+						if !oldest.IsZero() {
+							s.metrics.age.WithLabelValues(name).Observe(max(0, now.Sub(oldest).Seconds()))
+						}
+					}
+					if err != nil {
+						s.metrics.count(name, "fetch", "error", 1)
+						return err
+					}
+					continue
+				}
+				batch, err := p.Next(time.Now(), 64)
+				if err != nil {
+					return status.Error(codes.ResourceExhausted, "delivery exceeds capacity")
+				}
+				if len(batch) > 0 {
+					b := &pb.Deliveries{}
+					for _, x := range batch {
+						b.Records = append(b.Records, &pb.Delivery{Token: []byte(x.Token), Event: p.events[x.Index]})
+					}
+					response := &pb.SubscribeResponse{Frame: &pb.SubscribeResponse_Batch{Batch: b}}
+					pending.Set(float64(p.Pending()))
+					span, finish := s.metrics.begin(ctx, name, "deliver", len(batch))
+					for _, d := range b.Records {
+						linkEvent(span, d.Event)
+					}
+					err = bounded(ctx, time.Until(p.deadline), func() error { return stream.Send(response) })
+					finish(err != nil)
+					if err == nil {
+						s.metrics.count(name, "deliver", "sent", len(batch))
+					}
+					if err != nil {
+						return err
+					}
+					continue
+				}
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case in = <-ch:
+			case <-ticker.C:
+				continue
+			}
+		}
+		if in.err != nil {
+			return recvError(in.err)
+		}
+		switch {
+		case in.msg.GetDrain() != nil:
+			owner.closing.Store(true)
+			w.Drain()
+		case in.msg.GetCapacity() != nil:
+			capacity = in.msg.GetCapacity()
+			if w.Set(capacity.Records, capacity.BytesLimit) != nil {
+				return invalid()
+			}
+		case in.msg.GetResults() != nil:
+			if err := s.resolve(ctx, name, cfg, state, p, in.msg.GetResults()); err != nil {
+				return err
+			}
+			if p != nil {
+				pending.Set(float64(p.Pending()))
+			}
+		default:
+			return invalid()
+		}
+	}
+}

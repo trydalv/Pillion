@@ -1,0 +1,30 @@
+{
+  "engine": {
+    "github.com/prometheus/client_golang": 1,
+    "github.com/twmb/franz-go": 1,
+    "github.com/twmb/franz-go/pkg/kmsg": 1,
+    "go.opentelemetry.io/otel": 1,
+    "go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc": 1,
+    "go.opentelemetry.io/otel/sdk": 1,
+    "go.opentelemetry.io/otel/trace": 1,
+    "google.golang.org/grpc": 1,
+    "google.golang.org/protobuf": 1
+  },
+  "contract": {
+    "google.golang.org/grpc": 1,
+    "google.golang.org/protobuf": 1
+  },
+  "sdkApi": {
+    "org.apache.avro:avro": 1,
+    "org.jetbrains.kotlin:kotlin-stdlib": 2,
+    "org.jetbrains.kotlinx:kotlinx-coroutines-core": 1
+  },
+  "sdkRuntime": {
+    "com.google.protobuf:protobuf-kotlin": 3,
+    "io.grpc:grpc-kotlin-stub": 1,
+    "io.grpc:grpc-netty-shaded": 1,
+    "io.grpc:grpc-protobuf": 1,
+    "io.grpc:grpc-stub": 1
+  },
+  "exceptions": []
+}

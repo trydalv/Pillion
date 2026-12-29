@@ -1,0 +1,11 @@
+**
+!contract/
+!contract/go/
+!contract/go/**
+!engine/
+!engine/*.go
+!engine/go.mod
+!engine/go.sum
+!engine/local.json
+!engine/internal/
+!engine/internal/**

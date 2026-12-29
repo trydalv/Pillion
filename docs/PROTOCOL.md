@@ -4,6 +4,15 @@
 
 The [v1 schema](../proto/sidecar/v1/events.proto) and [executable example](../contract/README.md) define the M2 candidate. The M1 benchmark protocol remains separate. See [open gates](evidence/M2-local.md) before adopting this API.
 
+## Implementation boundaries before v1
+
+The tables below describe the candidate wire contract. Current behavior is narrower in several places.
+
+- [Kotlin publication](../sdk/kotlin/src/main/kotlin/sidecar/Messaging.kt) uses one batch awaiting receipts per stream. The [server](../engine/publish.go) allows four publisher streams and waits for all callbacks in each batch. The advertised ceilings do not promise that much parallel work.
+- [Subscription dispatch](../engine/subscribe.go) uses a single page of at most 500 records and frames of at most 64. A zero window at open avoids joining. A later pause does not suspend the page deadline. The engine uses terminal RPC errors and does not currently emit StreamStatus frames.
+- The SDK checks for a recognized ordering enum. It does not check an application-declared ordering requirement. Verify the binding before deployment. A server-requested clean drain ends one session. The Kotlin subscription reconnects unless the application is stopping. See [lifecycle qualification](VERIFICATION.md#subscription-lifecycle).
+- Both local and cloud consumption require exactly one nonempty `sidecar.source` and `sidecar.event-id` header each. No fallback identity is implemented. Cloud startup resolves pinned writer versions and disallows schema references. The sidecar checks framing and mappings but does not decode each Avro datum.
+
 ## Stream lifecycle and compatibility
 
 Use separate bidirectional streams for `sidecar.v1.EventService/Publish` and `Subscribe`. Send one open first. Wait for opened before sending data. The logical name selects a configured binding, never a client-supplied topic. Catalog IDs must match. The client advertises its highest minor version, and the server selects the lower maximum (currently 0). All v1 implementations support minor 0. Send only negotiated features. A breaking change requires a parallel major package and RPC path. Reserve deleted names and numbers. Ignore additive message fields, fail closed on an unknown frame or required ordering mode and treat unknown publication outcomes as uncertain.
@@ -18,7 +27,11 @@ Use separate bidirectional streams for `sidecar.v1.EventService/Publish` and `Su
 
 An invalid first frame, repeated open, empty batch, invalid result or excessive capacity ends the stream with INVALID_ARGUMENT. Denied names return PERMISSION_DENIED, catalog mismatches FAILED_PRECONDITION and a competing subscriber ALREADY_EXISTS. An oversized frame or a delivery that cannot fit a positive window returns RESOURCE_EXHAUSTED. Reject invalid individual publish events independently. Use only non-sensitive reason codes.
 
+The Go engine keeps the local binding reserved until consumer cleanup finishes. During drain or after the previous RPC context has been cancelled, a new open receives UNAVAILABLE until release. A live competitor receives ALREADY_EXISTS. A client must surface that conflict. Older engines can also return ALREADY_EXISTS during teardown. Upgrade the engine alongside the SDK and investigate the owner before restarting a failed subscription.
+
 Publish drain follows the last batch. Return all receipts before drained. On subscribe, either peer can request drain. Stop dispatch once drain is observed and continue to accept outstanding results. Drained ends the stream after all attempts settle. It guarantees neither a commit nor a successful business effect. Set a bounded deadline. On timeout, cancellation or premature half-close, discard session state, treat missing receipts as unknown and leave unfinished deliveries eligible for replay. The probe reports premature half-close as FAILED_PRECONDITION. Reconnect with a fresh open, never reuse old tokens.
+
+The Kotlin subscriber reopens after a peer drain followed by Drained and normal end of stream, or after an RPC fails with UNAVAILABLE or DEADLINE_EXCEEDED. Application drain takes precedence if both peers drain. An unannounced Drained, a normal end without Drained or a handler failure terminates the call. The SDK does not reinterpret an application's own gRPC exception as a sidecar failure. Publishers retain their separate uncertainty rules.
 
 Reuse channels. Keep publish and subscription streams independent. Use one read loop and one serialized write loop per stream so neither direction waits for the other to drain. Do not issue a synchronous RPC per event. Consider `PublishOnce` later for diagnostics if justified. No public `Commit`, `Seek`, raw topic selection or administration calls.
 
@@ -64,18 +77,18 @@ Check whether existing topics use schema references, logical types, special subj
 
 ## Kotlin SDK
 
-Publish a thin coroutine-based library as an internal Maven artifact. Keep generated stubs available for other languages. The following calls illustrate intent.
+The [Kotlin SDK](../sdk/README.md) is packaged as a Maven artifact. Applications supply a codec and use logical bindings. The [plain Kotlin application](../sdk/sample/src/main/kotlin/Transfer.kt) provides a runnable example.
 
 ```kotlin
-messaging.publish("payment-completed", eventId, orderId, payment)
-messaging.publishAll("payment-completed", paymentFlow)
+messaging.publish("payment-completed", paymentCodec, Outgoing(eventId, payment, keyBytes))
+messaging.publishAll("payment-completed", paymentCodec, paymentFlow).collect { saveReceipt(it) }
 
-messaging.subscribe<OrderCreated>("order-created") { event ->
+messaging.subscribe("order-created", orderCodec) { event ->
     orderService.process(event)
 }
 ```
 
-A single publish suspends until its outcome is known or reported uncertain. Streaming publication must expose per-event failures and bound submissions. A successful handler return acknowledges work. A classified exception signals retry or rejection. Cancellation and unfinished work never imply success. A batch handler must return per-record outcomes or implement explicit all-or-retry semantics. Do not acknowledge unprocessed records after partial completion. Expose event identity and trace context to handlers for deduplication and diagnostics.
+A single publish suspends until its outcome is known or reported uncertain. Streaming publication must expose per-event failures and bound submissions. A successful handler return acknowledges work. A classified exception signals retry or rejection. Cancellation and unfinished work never imply success. A batch handler must return per-record outcomes or implement explicit all-or-retry semantics. Do not acknowledge unprocessed records after partial completion. Expose event identity and trace context to handlers for deduplication and diagnostics. The current handler receives raw headers. Batch spans link valid traceparent values already present on the event.
 
 The SDK owns channels, independent stream pumps, reconnection, bounded coroutine concurrency, batching and drain. It must work in a plain Kotlin process. Spring Boot support is an optional later adapter. A second language should pass the same protocol tests using generated stubs.
 

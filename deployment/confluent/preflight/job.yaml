@@ -1,0 +1,59 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: replace-worker-preflight
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 120
+  template:
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: preflight
+          image: registry.invalid/replace/sidecar:replace-version
+          args: ["-require-cloud", "-action=preflight", "/etc/sidecar/sidecar.json"]
+          securityContext:
+            runAsUser: 10001
+            runAsGroup: 10001
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/sidecar
+              readOnly: true
+            - name: kafka
+              mountPath: /var/run/sidecar/kafka
+              readOnly: true
+            - name: registry
+              mountPath: /var/run/sidecar/registry
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: messaging-config
+        - name: kafka
+          secret:
+            secretName: replace-kafka-api-v1
+            defaultMode: 0440
+            items:
+              - key: api-key
+                path: key
+              - key: api-secret
+                path: secret
+        - name: registry
+          secret:
+            secretName: replace-registry-api-v1
+            defaultMode: 0440
+            items:
+              - key: api-key
+                path: key
+              - key: api-secret
+                path: secret

@@ -1,0 +1,28 @@
+FROM golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS engine
+WORKDIR /src/engine
+COPY contract/go/ /src/contract/go/
+COPY engine/go.mod engine/go.sum ./
+RUN go mod download
+COPY engine/ ./
+RUN CGO_ENABLED=0 go build -o /sidecar . && CGO_ENABLED=0 go build -o /verify ./cmd/verify-sdk
+
+FROM gradle:8.13-jdk21 AS jvm
+USER root
+WORKDIR /src/sdk/kotlin
+COPY proto/ /src/proto/
+COPY sdk/kotlin/ ./
+RUN gradle --no-daemon --console=plain test publishToMavenLocal -Dmaven.repo.local=/maven
+WORKDIR /src/sdk/sample
+COPY sdk/sample/ ./
+RUN gradle --no-daemon --console=plain installDist -Dmaven.repo.local=/maven
+
+FROM eclipse-temurin:21-jre
+WORKDIR /test
+COPY --from=engine /sidecar /verify ./
+COPY --from=jvm /src/sdk/sample/build/install/transfer-sample/ ./
+COPY --from=jvm /maven/com/github/trydalv/sidecar-kotlin/ /artifact/
+COPY contract/fixtures/ fixtures/
+COPY engine/local.json ./
+COPY sdk/run.sh ./
+RUN sed -i 's/\r$//' run.sh
+ENTRYPOINT ["sh","run.sh"]
