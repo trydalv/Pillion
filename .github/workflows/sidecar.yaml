@@ -68,23 +68,40 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: docker build -f contract/Dockerfile --output type=local,dest=contract/build/ci .
+  # The engine, recovery and image jobs run in parallel to shorten the wait.
   engine:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - run: go -C engine/simulator test -count=1 -v -run '^TestLeaders$' .
       - run: pwsh -File engine/test.ps1
-      - run: pwsh -File engine/recovery.ps1
-      - run: |
-          docker build -f deployment/confluent/Dockerfile -t sidecar:ci .
-          docker save sidecar:ci | gzip > sidecar.tar.gz
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: engine-evidence
           path: engine/build/**/*.log
           retention-days: 7
+  recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: pwsh -File engine/recovery.ps1
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: recovery-evidence
+          path: engine/build/**/*.log
+          retention-days: 7
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: go -C engine/simulator test -count=1 -v -run '^TestLeaders$' .
+      - run: |
+          docker build -f deployment/confluent/Dockerfile -t sidecar:ci .
+          docker save sidecar:ci | gzip > sidecar.tar.gz
       - uses: actions/upload-artifact@v7
         with:
           name: sidecar-image
