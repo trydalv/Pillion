@@ -84,6 +84,8 @@ It works only with Kafka. That keeps partitions, offsets, ordering and replay vi
 | Kubernetes and Confluent Cloud | Template only | SASL/PLAIN over TLS and Schema Registry lookups are implemented. [Wiring guide](deployment/confluent/README.md) |
 | Autoscaling on consumer lag | Template only | [KEDA](https://keda.sh/) adds workers when events pile up and removes them once the backlog clears. [How it works](#autoscaling) |
 
+**Can you trust the files?** The SDK is signed. Every code change is checked for known vulnerabilities, and the released image is scanned again [every week](docs/evidence/vulnerability-scans.md). From the version after 0.1.0-alpha.1, anyone can [rebuild the SDK](docs/operations/RELEASING.md#rebuild-a-release) and get identical files.
+
 ### Autoscaling
 
 **Why it is included.** A consumer can fall far behind while its CPU stays low, for example when handlers wait on a database. CPU-based scaling misses that. Lag, the number of events waiting in Kafka, shows it directly.
@@ -113,11 +115,7 @@ It is optional and off by default. The template has been checked offline, but no
 
 ## What is being worked on
 
-**Now**
-
-- Release hardening: reproducible builds, automatic vulnerability scans and a review of the build and test tools
-
-**Before a first pilot**
+**Next, before a first pilot**
 
 - Checks on Confluent Cloud with real Avro topics
 - Measured limits per pod, plus readiness and alert wiring
@@ -202,7 +200,7 @@ The [documentation index](docs/README.md) lists everything, including test evide
 | `deployment/` | Kubernetes, autoscaling and monitoring templates |
 | `bench/` | Benchmarks and load tests |
 | `docs/` | Design, operations, project plans and evidence |
-| `tools/` | Dependency checks |
+| `tools/` | Dependency checks, vulnerability scans and release scripts |
 
 ## License
 
