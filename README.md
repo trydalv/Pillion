@@ -7,8 +7,10 @@ A small Go process runs beside your application in the same pod. It handles Kafk
 **Publish** and get a receipt that says whether Kafka confirmed the event.
 
 ```kotlin
-val receipt = messaging.publish("orders", orderCodec, Outgoing(order.id, order))
+val receipt = messaging.publish("orders", orderCodec, Outgoing(order.id, order, key = order.id.encodeToByteArray()))
 ```
+
+Events with the same key go to the same partition, which is what keeps them in order.
 
 **Consume** with a handler.
 
