@@ -44,6 +44,7 @@ Keep [delivery state](../../engine/internal/delivery/) independent of Kafka, gRP
 | --- | --- |
 | `org.jetbrains.kotlin:kotlin-stdlib`, `org.jetbrains.kotlinx:kotlinx-coroutines-core` | Kotlin runtime, suspending APIs, flows and cancellation. |
 | `org.apache.avro:avro` | Avro codecs and the schema and record types already exposed by the SDK. |
+| `com.fasterxml.jackson.core:jackson-databind` | Version floor for the copy Avro uses to parse schemas. Do not import it. Remove it once Avro asks for a fixed version. |
 | `io.grpc:grpc-kotlin-stub`, `io.grpc:grpc-stub`, `io.grpc:grpc-protobuf`, `io.grpc:grpc-netty-shaded`, `com.google.protobuf:protobuf-kotlin` | Generated bindings and transport implementation. Keep transport types out of the developer-facing messaging API. |
 
 Use implementation scope unless a type must cross the SDK boundary. Check the published Maven metadata and run a separate consuming application. Keep broker clients, registry credentials, logging backends, Spring and Kubernetes libraries out of the core SDK.

@@ -1,0 +1,52 @@
+# First release review
+
+30 December 2026 · [Policy](../project/DEPENDENCIES.md) · [Earlier Go checks](dependency-checks.md)
+
+Vulnerabilities and licenses of what the first release would ship: the sidecar image and the Kotlin SDK. Scanned with osv-scanner 2.8.1 against the OSV database of the same day. A module with known vulnerabilities was scanned as a control and was reported.
+
+## Vulnerabilities
+
+| Component | Before | After |
+| --- | --- | --- |
+| Sidecar | 3 advisories in OpenTelemetry 1.47.0 | 1 listed, not applicable |
+| Kotlin SDK runtime | Advisories in Jackson, Guava, gRPC and Commons Lang | None |
+| Netty inside `grpc-netty-shaded` | 4.1.110 with many advisories | 4.2.17, none |
+| Kotlin build plugins | 1 advisory | 1, accepted for now |
+
+**Exposure was low.** The SDK opens one plaintext connection to its own sidecar on loopback, and Jackson only parses schemas from the platform's catalog. The scanners of teams that use the SDK would still report these findings.
+
+**Still listed**
+
+- `GHSA-fjhj-hvgg-j937` on `otlptrace` 1.48.0. The advisory limits that module to versions before 1.3.0. The exporter the engine uses, `otlptracegrpc`, is fixed in 1.48.0.
+- `GHSA-r937-wjx7-w2jp` on the Kotlin Gradle plugin 2.1.20, through build cache metadata. The plugin is not shipped and the build uses no shared cache. The fix needs Kotlin 2.4.20, which would also raise the Kotlin version for SDK users.
+
+## Updates
+
+| Module | From | To |
+| --- | --- | --- |
+| OpenTelemetry Go | 1.47.0 | 1.48.0 |
+| gRPC Go, required by OpenTelemetry | 1.83.2 | 1.85.0 |
+| Avro | 1.12.0 | 1.12.2 |
+| gRPC Java | 1.71.0 | 1.86.0 |
+| Protobuf Java and Kotlin | 3.25.6 | 3.25.9 |
+| Jackson Databind | 2.17.2, through Avro | 2.22.4, direct |
+
+**Review record for `jackson-databind`.** Avro 1.12.2 asks for 2.22.1, which has known vulnerabilities fixed by 2.22.3. A direct runtime dependency is the only way to raise the version for both Maven and Gradle users. It adds no new library because Avro already brings it in. The code does not import it. Apache-2.0, maintained by FasterXML. Remove it once Avro asks for a fixed version.
+
+OpenTelemetry also moves the indirect `cenkalti/backoff` from v5 to v7, from the same upstream.
+
+## Licenses
+
+| Component | Licenses |
+| --- | --- |
+| Sidecar, 32 Go modules and the Go standard library | Apache-2.0, BSD-3-Clause and MIT |
+| Kotlin SDK, 36 runtime artifacts | Apache-2.0, BSD-3-Clause and MIT, plus `javax.annotation-api` under CDDL or GPLv2 with the classpath exception |
+
+No license blocks an Apache-2.0 release. The SDK refers to its dependencies and does not bundle them. The image does contain compiled Go modules, and their licenses require the notices to ship with it. **The image has no license files yet.**
+
+## Before publishing
+
+- [ ] Add the project license and third-party notices to the image, and the license to the SDK jar.
+- [ ] Choose the Maven group. Maven Central does not accept new `com.github` groups. `io.github.trydalv` can be verified with the GitHub account.
+- [ ] Add the project URL, license, developer and source details to the Maven metadata. Maven Central also needs signatures and a documentation jar.
+- [ ] Choose the version and where to publish.

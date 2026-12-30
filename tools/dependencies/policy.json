@@ -20,6 +20,7 @@
     "org.jetbrains.kotlinx:kotlinx-coroutines-core": 1
   },
   "sdkRuntime": {
+    "com.fasterxml.jackson.core:jackson-databind": 2,
     "com.google.protobuf:protobuf-kotlin": 3,
     "io.grpc:grpc-kotlin-stub": 1,
     "io.grpc:grpc-netty-shaded": 1,
