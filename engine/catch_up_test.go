@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/binary"
 	"fmt"
@@ -26,6 +27,8 @@ type catchPlan struct {
 	topic         string
 	backlog, live int
 	kib, slots    int
+	waitMS        int // broker wait, 0 for the client default
+	pad           int // extra payload bytes
 	keys          []uint32
 	limit         time.Duration
 	// Record a consumer that cannot finish within limit instead of failing.
@@ -53,14 +56,7 @@ func TestOrderedCatchUp(t *testing.T) {
 func TestBrokerCatchUp(t *testing.T) {
 	cfg := simulatorConfig(t)
 	profile := os.Getenv("CATCH_PROFILE")
-	keys := map[string][]uint32{"balanced": allKeys(), "idle": nil, "hot": {0}}
-	placement := kgo.StickyKeyPartitioner(nil).ForTopic(profile)
-	for _, key := range allKeys() {
-		r := &kgo.Record{Key: binary.BigEndian.AppendUint32(nil, key)}
-		if placement.Partition(r, 12)%3 == 0 {
-			keys["idle"] = append(keys["idle"], key)
-		}
-	}
+	keys := profileKeys()
 	if len(keys[profile]) == 0 {
 		t.Fatalf("unknown profile %q", profile)
 	}
@@ -76,6 +72,18 @@ func TestBrokerCatchUp(t *testing.T) {
 	}
 }
 
+func profileKeys() map[string][]uint32 {
+	keys := map[string][]uint32{"balanced": allKeys(), "idle": nil, "hot": {0}}
+	placement := kgo.StickyKeyPartitioner(nil).ForTopic("")
+	for _, key := range allKeys() {
+		r := &kgo.Record{Key: binary.BigEndian.AppendUint32(nil, key)}
+		if placement.Partition(r, 12)%3 == 0 {
+			keys["idle"] = append(keys["idle"], key)
+		}
+	}
+	return keys
+}
+
 func checkLeaders(t *testing.T, cfg Config, topic string) {
 	t.Helper()
 	c, err := kgo.NewClient(kgo.SeedBrokers(cfg.Broker))
@@ -88,8 +96,10 @@ func checkLeaders(t *testing.T, cfg Config, topic string) {
 	if len(m.Brokers) != 3 || len(m.Topics) != 1 || len(m.Topics[0].Partitions) != 12 {
 		t.Fatal("expected three brokers and twelve partitions")
 	}
+	// Simulated nodes start at 0 and Kafka nodes at 1.
+	lowest := min(m.Brokers[0].NodeID, m.Brokers[1].NodeID, m.Brokers[2].NodeID)
 	for _, p := range m.Topics[0].Partitions {
-		if p.Leader != p.Partition%3 {
+		if p.Leader != lowest+p.Partition%3 {
 			t.Fatalf("partition %d led by %d", p.Partition, p.Leader)
 		}
 	}
@@ -107,11 +117,12 @@ func liveDue(first time.Time, i int) time.Time {
 func measureCatchUp(t *testing.T, cfg Config, plan catchPlan) {
 	t.Setenv("PARTITION_FETCH_KIB", strconv.Itoa(plan.kib))
 	t.Setenv("FETCH_SLOTS", strconv.Itoa(plan.slots))
+	if plan.waitMS > 0 {
+		t.Setenv("FETCH_WAIT_MS", strconv.Itoa(plan.waitMS))
+	}
 	topic := plan.topic
 	group := topic + "-ledger"
 	cfg.Subscriptions = map[string]Subscription{"ledger": {Topic: topic, Group: group, Ordering: "partition", MissingOffset: "earliest"}}
-	ctx, cancel := context.WithTimeout(t.Context(), plan.limit)
-	defer cancel()
 	s, err := start(cfg, t.Context().Done())
 	check(t, err)
 	defer s.producer.Close()
@@ -125,9 +136,9 @@ func measureCatchUp(t *testing.T, cfg Config, plan catchPlan) {
 			initial = ends
 		}
 		if i%catchBurst == 0 && i < plan.backlog {
-			batch, err := mixBatch(s, topic, i, catchBurst, plan.keys)
+			batch, err := mixBatch(s, topic, i, catchBurst, plan.keys, plan.pad)
 			check(t, err)
-			check(t, s.producer.ProduceSync(ctx, batch...).FirstErr())
+			check(t, s.producer.ProduceSync(t.Context(), batch...).FirstErr())
 			for j, r := range batch {
 				positions[i+j] = mixLocation{r.Partition, r.Offset}
 			}
@@ -162,6 +173,12 @@ func measureCatchUp(t *testing.T, cfg Config, plan catchPlan) {
 		return nil
 	}
 
+	// Preloading is excluded from the limit.
+	ctx, cancel := context.WithTimeout(t.Context(), plan.limit)
+	defer cancel()
+	baseRSS := resetPeakRSS()
+	benchBuffered.Store(0)
+	benchBufferedPeak.Store(0)
 	var first time.Time
 	published := make([]catchPoint, plan.live/catchBurst)
 	latency := make([]time.Duration, plan.live)
@@ -229,9 +246,10 @@ func measureCatchUp(t *testing.T, cfg Config, plan catchPlan) {
 		t.Fatal("delivery and poll counts disagree")
 	}
 	cleared, caught, lag, worst := recoveryTimes(first, initial, published, trace)
-	t.Logf("CATCH topic=%s kib=%d slots=%d complete=%t undelivered=%d startup_ms=%d backlog_ms=%d caught_ms=%d end_lag=%d worst_end_partition=%d input_ms=%d elapsed_ms=%d live_p99_ms=%d frames=%d fetches=%d polls=%d commits=%d",
-		topic, plan.kib, plan.slots, complete, unread, first.Sub(opened).Milliseconds(), cleared, caught, lag, worst, published[len(published)-1].at.Sub(first).Milliseconds(), elapsed.Milliseconds(),
-		p99, frames, metrics["fetch_requests"], metrics["polls"], len(trace)-1)
+	t.Logf("CATCH topic=%s kib=%d slots=%d wait_ms=%d complete=%t undelivered=%d startup_ms=%d backlog_ms=%d caught_ms=%d end_lag=%d worst_end_partition=%d input_ms=%d elapsed_ms=%d live_p99_ms=%d frames=%d fetches=%d polls=%d commits=%d buffered_peak_kib=%d rss_base_kib=%d rss_peak_kib=%d",
+		topic, plan.kib, plan.slots, cmp.Or(plan.waitMS, 5000), complete, unread, first.Sub(opened).Milliseconds(), cleared, caught, lag, worst, published[len(published)-1].at.Sub(first).Milliseconds(), elapsed.Milliseconds(),
+		p99, frames, metrics["fetch_requests"], metrics["polls"], len(trace)-1,
+		benchBufferedPeak.Load()>>10, baseRSS, statusKiB("VmHWM:"))
 }
 
 func publishLive(ctx context.Context, s *server, plan catchPlan, ready <-chan time.Time, positions []mixLocation, ends [12]int64, published []catchPoint) error {
@@ -248,7 +266,7 @@ func publishLive(ctx context.Context, s *server, plan catchPlan, ready <-chan ti
 			return ctx.Err()
 		case <-time.After(time.Until(liveDue(first, start))):
 		}
-		batch, err := mixBatch(s, plan.topic, plan.backlog+start, catchBurst, plan.keys)
+		batch, err := mixBatch(s, plan.topic, plan.backlog+start, catchBurst, plan.keys, plan.pad)
 		if err != nil {
 			return err
 		}

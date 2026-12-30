@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/binary"
 	"fmt"
 	"net"
@@ -42,7 +43,7 @@ func allKeys() []uint32 {
 	return keys
 }
 
-func mixBatch(s *server, topic string, first, burst int, keys []uint32) ([]*kgo.Record, error) {
+func mixBatch(s *server, topic string, first, burst int, keys []uint32, pad int) ([]*kgo.Record, error) {
 	var records []*kgo.Record
 	for i := first; i < first+burst; i++ {
 		key := keys[i%len(keys)]
@@ -50,6 +51,12 @@ func mixBatch(s *server, topic string, first, burst int, keys []uint32) ([]*kgo.
 		b := binary.AppendVarint(nil, int64(i))
 		b = binary.AppendVarint(b, int64(1000+i))
 		b = append(b, 6, 'E', 'U', 'R')
+		if pad > 0 {
+			// Incompressible filler. The engine does not decode the datum.
+			filler := make([]byte, pad)
+			rand.Read(filler)
+			b = append(b, filler...)
+		}
 		r, reason := s.encode(topic, &pb.Event{Id: strconv.Itoa(i), Writer: "transfer/2",
 			Key: binary.BigEndian.AppendUint32(nil, key), Payload: b})
 		if reason != "" {
@@ -82,7 +89,7 @@ func TestOrderedPollMix(t *testing.T) {
 		var ends [12]int64
 		locations := make([]mixLocation, profile.count)
 		for first := 0; first < profile.count; first += profile.burst {
-			records, err := mixBatch(s, profile.topic, first, profile.burst, profile.keys)
+			records, err := mixBatch(s, profile.topic, first, profile.burst, profile.keys, 0)
 			check(t, err)
 			check(t, s.producer.ProduceSync(ctx, records...).FirstErr())
 			for j, r := range records {
@@ -222,6 +229,17 @@ func measureMixRPC(t *testing.T, ctx context.Context, cfg Config, topic string, 
 		kib, total, values["polls"], values["single_polls"], frames, values["fetch_requests"], elapsed.Milliseconds())
 }
 
+// The server can report the shared deadline just before the local timer fires.
+// An engine page deadline well before the limit is still a failure.
+func expired(ctx context.Context) bool {
+	select {
+	case <-ctx.Done():
+		return true
+	case <-time.After(250 * time.Millisecond):
+		return false
+	}
+}
+
 // Return the next offset per partition. With partial set, an expired ctx ends
 // the stream early without failing. Order and duplicate checks still apply.
 func receiveMix(t *testing.T, ctx context.Context, s *server, locations []mixLocation, partial bool, observe func(int, time.Time)) (int, [12]int64, time.Duration) {
@@ -242,7 +260,7 @@ func receiveMix(t *testing.T, ctx context.Context, s *server, locations []mixLoc
 	var first time.Time
 	for total < len(locations) {
 		response, err := sub.Recv()
-		if err != nil && partial && ctx.Err() != nil {
+		if err != nil && partial && expired(ctx) {
 			return frames, next, time.Since(first)
 		}
 		check(t, err)
@@ -279,7 +297,7 @@ func receiveMix(t *testing.T, ctx context.Context, s *server, locations []mixLoc
 			drain(t, sub)
 		}
 		err = sub.Send(&pb.SubscribeRequest{Frame: &pb.SubscribeRequest_Results{Results: results}})
-		if err != nil && partial && ctx.Err() != nil {
+		if err != nil && partial && expired(ctx) {
 			return frames, next, time.Since(first)
 		}
 		check(t, err)

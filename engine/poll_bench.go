@@ -4,6 +4,7 @@ package main
 
 import (
 	"os"
+	"sync/atomic"
 	"time"
 
 	"github.com/twmb/franz-go/pkg/kgo"
@@ -15,6 +16,32 @@ import (
 type benchFetches struct {
 	metrics *telemetry
 	name    string
+}
+
+// Encoded record bytes held by the client between a Fetch response and a poll.
+// This excludes struct overhead and pages held by the engine.
+var benchBuffered, benchBufferedPeak atomic.Int64
+
+func benchSize(r *kgo.Record) int64 {
+	n := len(r.Key) + len(r.Value)
+	for _, h := range r.Headers {
+		n += len(h.Key) + len(h.Value)
+	}
+	return int64(n)
+}
+
+func (benchFetches) OnFetchRecordBuffered(r *kgo.Record) {
+	n := benchBuffered.Add(benchSize(r))
+	for {
+		peak := benchBufferedPeak.Load()
+		if n <= peak || benchBufferedPeak.CompareAndSwap(peak, n) {
+			return
+		}
+	}
+}
+
+func (benchFetches) OnFetchRecordUnbuffered(r *kgo.Record, _ bool) {
+	benchBuffered.Add(-benchSize(r))
 }
 
 func (h benchFetches) OnBrokerWrite(_ kgo.BrokerMetadata, key int16, _ int, _, _ time.Duration, err error) {
@@ -41,10 +68,21 @@ func (s *server) newConsumer(name string, opts ...kgo.Opt) (*kgo.Client, error) 
 	// Later options win. Unset keeps the engine's single concurrent fetch.
 	switch os.Getenv("FETCH_SLOTS") {
 	case "":
+	case "0": // one per broker, the client's own default
+		opts = append(opts, kgo.MaxConcurrentFetches(0))
 	case "1":
 		opts = append(opts, kgo.MaxConcurrentFetches(1))
+	case "2":
+		opts = append(opts, kgo.MaxConcurrentFetches(2))
 	case "3":
 		opts = append(opts, kgo.MaxConcurrentFetches(3))
+	default:
+		return nil, badConfig
+	}
+	switch os.Getenv("FETCH_WAIT_MS") {
+	case "", "5000": // the client's default
+	case "250":
+		opts = append(opts, kgo.FetchMaxWait(250*time.Millisecond))
 	default:
 		return nil, badConfig
 	}

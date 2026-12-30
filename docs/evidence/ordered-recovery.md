@@ -100,9 +100,34 @@ The table uses the sequential run. An earlier run with the three profiles in par
 - The one-slot stalls match the pinned client's documentation. It issues requests to brokers in turn, and a broker with no data may hold the only slot for the whole wait. The one-slot runs in `idle` and `hot` made only eight or nine Fetch writes each. The test did not trace individual requests.
 - With three slots, smaller targets still improved `balanced` and `idle`. They did not help `hot`, as expected from the frame bound above, and increased its Fetch writes from 304 to 904.
 - Three slots equal three brokers here. A larger cluster can have more idle leaders than slots, so a fixed three is unproven there. Compare a shorter broker wait and the client's default of one slot per broker.
-- More slots allow more buffered data. The 4 MiB limit applies per request. Peak memory was not measured.
+- More slots allow more buffered data. The 4 MiB limit applies per request. Peak memory was not measured here. See the Kafka comparison below.
 
 These are simulator results. They establish the interaction. They do not predict Confluent Cloud timings. No release setting changed.
+
+### Fetch policies on three Kafka brokers
+
+**Result.** The stall reproduces on real Kafka with the release setting. One fetch slot per broker removes it in both rounds of the balanced, idle and hot profiles. Two slots over three brokers still fall behind, so a fixed count is unsafe on a larger cluster. A 250 ms broker wait with one slot shortens the delay but does not keep up.
+
+[The runner](../../engine/fetch-policy.ps1) started three disposable cp-kafka 7.8.0 brokers with replication factor three on a 4-CPU Linux host, 30 December 2026. It used the same profiles, load and gRPC peer as the simulator sweep. Two rounds ran in opposite policy order. All 57 cases passed their order, duplicate and offset checks. See the [raw observations](fetch-policy.csv). An earlier attempt was discarded after the test misreported an unfinished case as a transport error. Its completed cases showed the same pattern.
+
+Each traffic cell gives time to catch up with live input / live p99, in seconds, for rounds 1 and 2. `behind` means the consumer had not caught up when input stopped. `unfinished` means records were still undelivered after 30 seconds.
+
+| Policy | Balanced | Idle brokers | Hot partition | Peak buffered MiB | Peak process MiB |
+| --- | --- | --- | --- | --- | --- |
+| 2,048 KiB, 1 slot, 5 s (release) | 1.9 / 1.3; 3.2 / 1.9 | behind / 14.0; behind / 13.6 | behind / 11.2; behind / 11.2 | 4.1 ; 4.1 | 57 ; 63 |
+| 2,048 KiB, 2 slots, 5 s | 1.9 / 1.4; 2.7 / 1.8 | behind / 7.4; behind / 7.9 | behind / 6.9; behind / 7.0 | 8.0 ; 8.0 | 74 ; 80 |
+| 2,048 KiB, 3 slots, 5 s | 2.9 / 1.9; 2.1 / 1.5 | 2.9 / 2.0; 2.9 / 1.9 | 3.4 / 1.6; 3.1 / 1.9 | 12.1 ; 12.1 | 93 ; 88 |
+| 2,048 KiB, per broker, 5 s | 1.5 / 1.1; 2.0 / 1.5 | 2.6 / 1.8; 2.4 / 1.7 | 4.4 / 1.7; 2.3 / 1.2 | 12.1 ; 12.1 | 92 ; 98 |
+| 2,048 KiB, 1 slot, 250 ms | 2.6 / 1.9; 2.5 / 1.5 | behind / 2.9; behind / 2.2 | behind / 2.1; behind / 1.7 | 4.1 ; 4.1 | 57 ; 56 |
+| 8 KiB, per broker, 5 s | 1.5 / 1.0; 1.0 / 0.8 | 1.6 / 1.1; 1.9 / 1.4 | 3.9 / 1.8; 3.4 / 1.8 | 0.1 ; 0.1 | 34 ; 34 |
+| 8 KiB, 1 slot, 250 ms | 1.8 / 1.2; 1.9 / 1.2 | unfinished | unfinished | 0.0 ; 0.0 | 34 ; 34 |
+
+- The memory columns come from a separate profile with a 48 MiB backlog of incompressible 1 KiB payloads. Buffered bytes count encoded keys, values and headers held by the Kafka client. Each extra slot added about 4 MiB, matching the per-request limit. Process size covers the test process including producer and peer, so compare differences only. Compressible data can exceed these figures because the limit applies before decompression.
+- 8 KiB with one slot per broker kept up and buffered far less, at the cost of many more requests in the memory profile (about 3,140 against 25). It gave no consistent gain for idle or hot traffic. Treat it as a later tuning option.
+- The release setting also stalled once in the evenly keyed memory profile. Round 2 reached a 14.2 s live p99, against 5.0 s in round 1.
+- 8 KiB with one slot remained unfinished with idle brokers and hot partitions even at a 250 ms wait.
+
+**Proposal.** Set `MaxConcurrentFetches(0)`, the client's default, and keep the 2 MiB target and broker wait. Before release, confirm the pod memory budget for one 4 MiB response per broker, or lower `FetchMaxBytes`. This run excludes the Kotlin SDK, handler work, leader changes, compressible payloads and clusters above three brokers. No release setting changed.
 
 ## Constraints on a fix
 
@@ -113,6 +138,6 @@ These are simulator results. They establish the interaction. They do not predict
 
 ## Next decision
 
-The simulator now covers catch-up under live traffic with idle leaders and a hot partition. Reproduce the one-slot stall on the three-broker Docker cluster at the current 2 MiB target, then compare three slots, unbounded slots and a shorter broker wait. Measure peak memory for each. Vary the per-partition target only after choosing a slot count and wait. Include a leader change, more brokers than slots and realistic producer batches. Track time to resume steady lag, worst partition lag, live p99, Fetch writes per second and commit latency. Check deadline failures, offset gaps, duplicate effects and orderly handoff before any rollout.
+The simulator now covers catch-up under live traffic with idle leaders and a hot partition. The [fetch policy comparison](#fetch-policies-on-three-kafka-brokers) confirms it on real Kafka. Review and apply one slot per broker, then repeat the engine, recovery and Kotlin SDK checks. Include a leader change, compressible payloads and realistic producer batches. Vary the per-partition target only after that. Track time to resume steady lag, worst partition lag, live p99, Fetch writes per second and commit latency. Check deadline failures, offset gaps, duplicate effects and orderly handoff before any rollout.
 
 Prefer the largest target that clears the pilot recovery objective within the request and memory budgets. Those budgets are still open. Leave the option confined to the [benchmark build](../../engine/poll_bench.go) until those checks pass. The [regular build](../../engine/poll_policy.go) keeps the existing 2 MiB behavior.
