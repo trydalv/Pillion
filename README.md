@@ -102,17 +102,16 @@ It is optional and off by default. The template has been checked offline, but no
 - **An unknown receipt is not retried for you.** The event may or may not be in Kafka. Your application decides whether to send it again.
 - **Each publishing stream waits for one batch before sending the next.** This favors clear receipts over maximum throughput.
 - **Avro only.** Schema references are not supported in Confluent mode.
-- **Memory depends on compression.** Highly compressible messages can exceed the template's 512 MiB limit. Test with your own data.
-- **A broker failure can pause delivery for up to about a minute** when that broker coordinates the consumer group.
+- **Memory depends on compression.** In [load tests](docs/evidence/pod-limits.md) at the template's 512 MiB limit, consuming peaked at 115 MiB for typical messages and 239 MiB for extremely compressible ones. Test with your own data.
+- **A broker failure pauses delivery.** In the same tests, the pause was about 25 seconds when the broker coordinated the consumer group and about 13 seconds otherwise. A few events can be delivered again.
 - **Not offered:** exactly-once business effects, order across partitions, per-key concurrency, or topic and ACL management.
 
 ## What is being worked on
 
 **Now**
 
-- Memory use with compressed messages at the deployment limits
-- Faster recovery after a broker failure, with clearer logs
-- Load tests that run the Kotlin SDK on three brokers, starting with consuming and then publishing
+- Load tests for publishing at the deployment limits, including a broker failure
+- Shorter pauses when a broker fails
 
 **Before a first pilot**
 
