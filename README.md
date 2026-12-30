@@ -77,6 +77,24 @@ It works only with Kafka. That keeps partitions, offsets, ordering and replay vi
 | Other languages | Contract only | The [gRPC contract](docs/PROTOCOL.md) is language-neutral and tested from Go. Kotlin has the only SDK. |
 | Metrics and tracing | Tested locally | Prometheus metrics and OpenTelemetry traces. [Operations](docs/OPERATIONS.md) |
 | Kubernetes and Confluent Cloud | Template only | SASL/PLAIN over TLS and Schema Registry lookups are implemented. [Wiring guide](deployment/confluent/README.md) |
+| Autoscaling on consumer lag | Template only | [KEDA](https://keda.sh/) adds workers when events pile up and removes them once the backlog clears. [How it works](#autoscaling) |
+
+### Autoscaling
+
+**Why it is included.** A consumer can fall far behind while its CPU stays low, for example when handlers wait on a database. CPU-based scaling misses that. Lag, the number of events waiting in Kafka, shows it directly.
+
+**When it kicks in.** KEDA is a separate Kubernetes add-on. It checks the consumer group's lag and changes the number of pods, each with your application and its own sidecar. The [example settings](deployment/scaled/lag.yaml) do the following:
+
+| Situation | What happens |
+| --- | --- |
+| Normal traffic | Two pods run at all times. It does not scale to zero. |
+| More than about 20,000 waiting events per pod | Pods are added, up to 12. With two pods, that is roughly 40,000 events in total. |
+| Backlog clears | After five minutes of lower demand, one pod is removed per minute. |
+| Lag cannot be read | After three failed checks, it falls back to two pods. |
+
+The numbers are starting points to tune. Kafka gives each partition to one pod at a time, so pods beyond the partition count add nothing, and one busy partition cannot be split. New pods also need time to start, so very short bursts can pass before they help.
+
+It is optional and off by default. The template has been checked offline, but not yet on a live cluster. Read the [setup and rollback guide](deployment/scaled/README.md) and the [scaling plan](docs/SCALING.md).
 
 ### Know before you try it
 
@@ -101,6 +119,7 @@ It works only with Kafka. That keeps partitions, offsets, ordering and replay vi
 - Checks on Confluent Cloud with real Avro topics
 - Measured limits per pod, plus readiness and alert wiring
 - A staging rollout with rollback
+- Autoscaling on a live cluster
 
 **Later**
 
