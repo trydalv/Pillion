@@ -60,6 +60,10 @@ func (s *server) newConsumer(name string, opts ...kgo.Opt) (*kgo.Client, error) 
 		limit = 2 << 10
 	case "8":
 		limit = 8 << 10
+	case "256":
+		limit = 256 << 10
+	case "512":
+		limit = 512 << 10
 	case "", "2048":
 	default:
 		return nil, badConfig
@@ -85,6 +89,18 @@ func (s *server) newConsumer(name string, opts ...kgo.Opt) (*kgo.Client, error) 
 		opts = append(opts, kgo.FetchMaxWait(250*time.Millisecond))
 	default:
 		return nil, badConfig
+	}
+	switch os.Getenv("SESSION_SECONDS") {
+	case "", "45": // the client's default
+	case "12":
+		opts = append(opts, kgo.SessionTimeout(12*time.Second))
+	default:
+		return nil, badConfig
+	}
+	if os.Getenv("CLIENT_LOG") == "1" {
+		opts = append(opts, kgo.WithLogger(kgo.BasicLogger(os.Stderr, kgo.LogLevelInfo, func() string {
+			return time.Now().UTC().Format("15:04:05.000 ")
+		})))
 	}
 	return newKafka(s.kafka, opts...)
 }

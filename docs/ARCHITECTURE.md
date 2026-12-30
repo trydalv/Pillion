@@ -4,6 +4,38 @@
 
 The [engineering review](REVIEW.md) separates the target design below from verified behavior. The [work order](MILESTONES.md) lists the remaining decisions before adoption.
 
+## Direction
+
+The maintainer set this direction on 30 December 2026. The aim is a refined, dependable way for platform teams to offer Kafka to application teams in any language.
+
+**Decided**
+
+- **Kafka only.** Provide strict partition order, commits only after the handler succeeds, quarantine and replay, and schema checks before business code runs. Other brokers and a general application runtime are out of scope.
+- **Sidecar per pod.** Each application keeps its own credentials, limits and failures. Kafka logic stays in the Go process and SDKs stay thin. A Kotlin-only organization may be better served by a shared library.
+- **Growth without needless complexity.** The product can expand beyond today's scope when an addition fits the rules below.
+
+**Rules for additions**
+
+An addition should meet all four.
+
+1. It solves a Kafka problem that platform or application teams have today.
+2. It belongs in the sidecar. Handlers and SDKs do not become harder to use.
+3. It needs no new datastore or control plane, and teams that do not use it pay nothing.
+4. It ships with failure tests, measured cost and a runbook entry.
+
+**Proposed order**
+
+| Stage | Focus | Move on when |
+| --- | --- | --- |
+| 1. Solid core | Broker failure recovery, memory limits, clear logs and alerts, one internal pilot | Published per-pod limits hold in staging and the pilot |
+| 2. Platform experience | Shared deployment template, safe upgrades and rollback, simple quarantine and replay tools, dashboards that answer common questions | A second team adopts it without help from the authors |
+| 3. More languages | A second SDK chosen by demand, with one conformance suite for every SDK | Both SDKs pass the same delivery and failure tests |
+| 4. Wider use | Other Kafka providers, more schema formats, public documentation and possible open-source release | Several months of internal production use and an agreed support model |
+
+Candidates to assess against the rules include retry topics with delays, transactional consume and produce, and a shared proxy for very small services. None is committed.
+
+**Proof before promises.** Publish the failure tests and measured per-pod limits alongside the software. Prefer a predictable limit to the highest throughput. Compare delivery behavior with [the alternatives](../README.md#alternatives) from their current documentation before making public claims.
+
 ## Confirmed environment
 
 - Confluent Cloud with an existing Schema Registry. Avro is the event format. A centralized Kubernetes controller already provisions topics and ACLs. Assume access exists.

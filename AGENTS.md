@@ -19,6 +19,7 @@ Run the [automated checks](docs/DEPENDENCIES.md#automated-checks) for dependency
 
 ## Project boundaries
 
+- Follow the [direction](docs/ARCHITECTURE.md#direction): Kafka only, one sidecar per pod and thin SDKs. Check proposed features against its rules for additions. Support for other brokers is out of scope.
 - Go server, bidirectional gRPC, Avro events, Kotlin-first SDK with no required framework. No HTTP messaging API or application-controlled commits. Keep the wire contract usable from other languages.
 - Topic and ACL provisioning already exists. Do not add a controller, grant permissions or auto-create production resources. Use synthetic data and local test credentials. Never commit credentials, customer records or payload dumps.
 - Keep experiments separate from the historical Gradle modules. Suggested paths are `bench/`, `proto/sidecar/v1/`, `cmd/sidecar/`, `internal/` and `sdk/kotlin/`. The M2 probe is isolated under `contract/`.

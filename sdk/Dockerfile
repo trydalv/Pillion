@@ -35,6 +35,11 @@ COPY engine/local.json bench/perf/run.sh ./
 RUN sed -i 's/\r$//' run.sh
 ENTRYPOINT ["sh","run.sh"]
 
+# Load test with the regular build. The benchmark build is kept for comparisons.
+FROM performance AS load
+RUN mv sidecar sidecar-bench
+COPY --from=engine /sidecar ./
+
 # Independent native Kafka producer and reader. Keep its classpath out of the
 # sample distribution and out of the SDK's exported Maven repository.
 FROM gradle:8.13-jdk21 AS benchmark

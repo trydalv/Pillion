@@ -1,12 +1,101 @@
 # Kafka Sidecar
 
-**Local prototype, v1 candidate.** Local Kafka checks covered [transaction visibility, schema mismatches and ordering](docs/evidence/transactions.md). The packaged Kotlin worker [recovered after graceful and forced sidecar restarts](docs/evidence/lifecycle.md). Pinned bindings require a matched SDK, schema bundle and engine. Production capacity, compatibility with existing topics and live rollout remain open. See the [engineering review](docs/REVIEW.md) and [revised plan](docs/MILESTONES.md).
+**Safe, ordered Kafka consumption without putting a Kafka client in your application.**
 
-A Go sidecar for Kotlin and other applications that exchange large numbers of small Avro events through Confluent Cloud. Application teams publish typed events and implement handlers. The platform operates Kafka connectivity, delivery, recovery and observability.
+A small Go process runs beside your application in the same pod. It handles Kafka connections, consumer groups, offsets, retries and schema checks. Your code publishes typed events and writes handlers.
 
-Start with the [Kotlin SDK quick start](sdk/README.md), [Go delivery engine and local Kafka test](engine/README.md) and the [v1 contract and interoperability test](contract/README.md). For performance work start with the [packaged Kotlin SDK and native Kafka comparison](bench/perf/README.md). The [original Docker benchmark](bench/README.md) and [M1 evidence](docs/evidence/M1-local.md) cover the earlier prototype. The legacy server code, root Gradle build, examples and historical deployment manifests still belong to the Kotlin prototype at `5901687`. Do not deploy them as the new service.
+```kotlin
+messaging.subscribe("order-created", orderCodec) { event ->
+    orderService.applyOnce(event.source, event.id, event.value)
+}
+```
 
-## Start here
+When the handler returns, the work counts as done and its offset can be committed. If the application or sidecar crashes first, the event is delivered again. Handlers must tolerate duplicates.
+
+> **Status: pre-release.** Tested on local Kafka, including broker failures. It has not run in production or against a live Confluent Cloud cluster. There is no published image or Maven release yet, and the v1 contract can still change.
+
+## Why it exists
+
+Kafka clients leave difficult decisions to every application: when to commit, how to keep order while retrying, what to do with a bad event and how to shut down without losing work. Each team and language solves them again. This project moves those decisions into one process that a platform team can configure, test and upgrade.
+
+It works only with Kafka. That keeps partitions, offsets, ordering and replay visible instead of hiding them behind a generic messaging API.
+
+## What is supported
+
+"Tested" means covered by automated tests on local Kafka. Follow the links for conditions and limits.
+
+| Capability | Status | Details |
+| --- | --- | --- |
+| Ordered delivery per partition | Tested | At most one unfinished event per partition. A failed event blocks its partition and is never skipped. [Ordering checks](docs/evidence/transactions.md#schema-and-ordering-checks) |
+| Unordered delivery | Tested | Events in one partition can be handled concurrently. |
+| At-least-once processing | Tested | Offsets advance only past completed work. [Recovery results](docs/evidence/M6-local.md) |
+| Retries | Tested | Up to three attempts, then delivery stops for investigation. |
+| Quarantine and replay | Tested, unordered only | Rejected events can go to an approved topic. Replay is a reviewed, one-event procedure. [Runbook](docs/RECOVERY.md) |
+| Publishing with receipts | Tested | Each event is reported as published, rejected or unknown. |
+| Avro with pinned schemas | Tested | A schema mismatch stops the stream before a handler runs. [Compatibility](docs/evidence/compatibility.md) |
+| Transactional topics | Tested, read only | Only committed records are delivered. The sidecar does not write transactions. |
+| Broker, application and sidecar failure | Tested | Three-broker tests with forced kills. [Recovery](docs/evidence/M6-local.md) and [restarts](docs/evidence/lifecycle.md) |
+| Kotlin SDK | Tested | No Spring or other framework required. [Quick start](sdk/README.md) |
+| Other languages | Contract only | The [gRPC contract](docs/PROTOCOL.md) is language-neutral and tested from Go. Kotlin has the only SDK. |
+| Metrics and tracing | Tested locally | Prometheus metrics and OpenTelemetry traces. [Operations](docs/OPERATIONS.md) |
+| Kubernetes and Confluent Cloud | Template only | SASL/PLAIN over TLS and Schema Registry lookups are implemented. [Wiring guide](deployment/confluent/README.md) |
+
+### Know before you try it
+
+- **Existing topics need two headers.** Consumed records must carry `sidecar.source` and `sidecar.event-id`. Without them the subscription stops.
+- **Avro only.** Schema references are not supported in Confluent mode.
+- **Memory depends on compression.** Highly compressible messages can exceed the template's 512 MiB limit. Test with your own data.
+- **A broker failure can pause delivery for up to about a minute** when that broker coordinates the consumer group.
+- **Not offered:** exactly-once business effects, order across partitions, per-key concurrency, or topic and ACL management.
+
+## What is being worked on
+
+**Now**
+
+- Memory use with compressed messages at the deployment limits
+- Faster recovery after a broker failure, with clearer logs
+- Load tests that run the Kotlin SDK on three brokers
+
+**Before a first pilot**
+
+- Checks on Confluent Cloud with real Avro topics
+- Measured limits per pod, plus readiness and alert wiring
+- A staging rollout with rollback
+
+**Later**
+
+- Shared deployment template and simpler replay tools
+- A second language SDK, chosen by demand
+- Other Kafka providers and schema formats
+
+The [milestones](docs/MILESTONES.md) track the details. New features must meet the [rules for additions](docs/ARCHITECTURE.md#direction).
+
+## Alternatives
+
+A sidecar costs memory in every pod, adds a local network hop and gives you another process to roll out. Another tool may suit you better.
+
+| Option | Choose it when | How it differs |
+| --- | --- | --- |
+| Native Kafka client | You need the highest throughput or full control, and your teams know Kafka | No extra process. Each application owns commits, retries and shutdown. In [our benchmarks](docs/evidence/worker-benchmark.md) the native client is the reference to beat. |
+| Shared in-house library | Nearly all services use one language | Simpler to run. Every application must upgrade, and each language needs its own implementation. |
+| [Dapr](https://docs.dapr.io/developing-applications/building-blocks/pubsub/pubsub-overview/) | You want one API across many brokers, plus state, secrets and workflows | A broader runtime with a [Kafka component](https://docs.dapr.io/reference/components-reference/supported-pubsub/setup-apache-kafka/) that supports Avro. Check its [handling of exhausted retries](https://github.com/dapr/components-contrib/pull/4592). This project stops the partition instead. |
+| [Kafka share consumers](https://kafka.apache.org/42/getting-started/upgrade/) | You want queue-style processing with per-record acknowledgement and do not need order | Built into Kafka and production-ready from 4.2. Record order is given up. |
+| [Confluent REST Proxy](https://docs.confluent.io/platform/current/kafka-rest/index.html) | You need HTTP access, for example for occasional producers | A shared service. Consumer instances are tied to one proxy instance. |
+| [Confluent Parallel Consumer](https://github.com/confluentinc/parallel-consumer) | You run on the JVM and need order per key | A Java library. Its repository states that it is no longer maintained and links to an active fork. |
+
+This project fits best when several teams or languages share Kafka, partition order matters and a platform team wants to own the Kafka behavior. Comparison checked on 30 December 2026. Check each project's current documentation before deciding.
+
+## Try it
+
+You need Docker with Linux containers and PowerShell. The script starts a disposable Kafka broker, builds the SDK and runs the sample. No Kafka account is needed.
+
+```powershell
+.\sdk\test.ps1
+```
+
+Look for `M4_SDK_OK`. Continue with the [Kotlin quick start](sdk/README.md) or the [engine guide](engine/README.md).
+
+## Documentation
 
 | If you need to… | Read |
 | --- | --- |
@@ -19,18 +108,8 @@ Start with the [Kotlin SDK quick start](sdk/README.md), [Go delivery engine and 
 | Handle failed records and replay | [Recovery runbook](docs/RECOVERY.md) and [M6 results](docs/evidence/M6-local.md) |
 | Measure performance and test correctness | [Verification plan](docs/VERIFICATION.md) |
 
-## Kotlin developer experience
+The root Gradle build, `modules/`, `examples/` and older deployment files belong to an earlier Kotlin prototype. Do not deploy them.
 
-A service declares a named subscription. The platform maps that name to an authorized topic, stable group and Avro contract. The [runnable sample](sdk/sample/src/main/kotlin/Transfer.kt) supplies the codec. With a configured codec and a duplicate-safe handler, the SDK call looks like this.
+## License
 
-```kotlin
-messaging.subscribe("order-created", orderCodec) { event ->
-    orderService.applyOnce(event.source, event.id, event.value)
-}
-```
-
-A successful return means the work is complete. A crash after applying business changes can cause redelivery. Handlers must tolerate duplicates. No Spring dependency, broker credentials, polling loop or offset arithmetic is required in the application.
-
-## Performance decision
-
-Use franz-go for the prototype and retain the native Kotlin and Confluent Go benchmarks. The [local M1 evidence](docs/evidence/M1-local.md) supports a 64-record baseline for further tests. Repeated runs at 100,000 records/s showed substantial latency variation. The early benchmark used a different publisher. Measure the packaged SDK and current engine together before sizing workers.
+[Apache License 2.0](LICENSE)

@@ -1,0 +1,47 @@
+# Use with engine/recovery.yaml, which defines the three disposable brokers.
+# Every broker answers to "kafka", like a cloud bootstrap address.
+x-broker: &broker
+  networks:
+    default:
+      aliases: [kafka]
+services:
+  broker1: *broker
+  broker2: *broker
+  broker3: *broker
+  # Limits match deployment/confluent/worker.yaml. An OOM kill ends the case.
+  sidecar:
+    build:
+      context: ..
+      dockerfile: sdk/Dockerfile
+      target: load
+    cpus: 1
+    mem_limit: 512m
+    memswap_limit: 512m
+    environment:
+      TOPIC: "${LOAD_TOPIC:-unset}"
+      BINARY: "${LOAD_BINARY:-sidecar}"
+      GOMEMLIMIT: "${LOAD_GOMEMLIMIT:-off}"
+      PARTITION_FETCH_KIB: "${LOAD_FETCH_KIB:-}"
+      SESSION_SECONDS: "${LOAD_SESSION:-}"
+      CLIENT_LOG: "1"
+    entrypoint: ["sh","-c"]
+    command:
+      - >-
+        sed -e "s/m3-transfers/$$TOPIC/g" -e "s/local-ledger/$$TOPIC-ledger/" local.json > /tmp/worker.json
+        && exec ./$$BINARY /tmp/worker.json
+    healthcheck:
+      test: ["CMD","./sidecar","-action=probe","/tmp/worker.json"]
+      interval: 2s
+      timeout: 4s
+      retries: 20
+  worker:
+    build:
+      context: ..
+      dockerfile: sdk/Dockerfile
+      target: load
+    network_mode: "service:sidecar"
+    cpus: 2
+    mem_limit: 1536m
+    volumes:
+      - ../bench/perf/build/${M6_RUN_ID:?use load.ps1}:/results
+    entrypoint: ["java","-Xms256m","-Xmx1g","-Dorg.slf4j.simpleLogger.defaultLogLevel=error","-cp","lib/*","perf.load.LoadKt"]
