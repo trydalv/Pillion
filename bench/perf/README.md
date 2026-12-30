@@ -109,7 +109,13 @@ Run the release sidecar with the packaged Kotlin SDK on three disposable brokers
 
 Each case drains a backlog, then handles steady traffic for a minute. The `broker-loss` case kills the group's coordinator and `leader-loss` kills another broker, both for about 15 seconds. Cases ending in `-old` use the settings from before January 2027. Omit `-Cases` to run everything.
 
-Results go to `bench/perf/build/<project>/load.csv`. An `oom` outcome is a measurement and does not fail the script. Missing records do. The test covers consuming only. A native producer writes the messages. See the [results](../../docs/evidence/pod-limits.md).
+In the `publish` cases the SDK sends an unpaced burst over four streams, then steady traffic. An independent client reads the topic back and compares every event with its receipt. The `both` cases also consume through the same sidecar.
+
+```powershell
+.\bench\perf\load.ps1 -Runs 3 -Cases publish,publish-plain,publish-large,publish-max,publish-loss,both,both-loss
+```
+
+Results go to `bench/perf/build/<project>/load.csv`. An `oom` outcome is a measurement and does not fail the script. Missing records do. A native producer writes the messages for the consuming cases. See the [results](../../docs/evidence/pod-limits.md).
 
 ## What a round measures
 
