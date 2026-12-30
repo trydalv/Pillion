@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
+	"net"
 	"time"
 
 	pb "github.com/trydalv/kafka-tcp-sidecar/contract/gen/sidecar/v1"
@@ -32,6 +34,36 @@ func (r *recoveryState) lost(name, operation string, err error, now time.Time) {
 		r.lostAt = now
 	}
 	log.Printf("event=consumer_lost subscription=%q operation=%s reason=%s", name, operation, failureReason(err))
+}
+
+const outageLimit = 25 * time.Second
+
+// Keep the consumer through a short outage. A longer one closes the stream, so
+// the application sees it.
+func (r *recoveryState) tolerate(now time.Time) bool {
+	return now.Sub(r.lostAt) < outageLimit
+}
+
+var errRetryCommit = errors.New("commit will be retried")
+
+// Outages that the same consumer can survive. Anything else, including failed
+// authentication and an outdated group generation, closes it.
+func transient(err error) bool {
+	var code *kerr.Error
+	if errors.As(err, &code) {
+		switch code {
+		case kerr.NotCoordinator, kerr.CoordinatorNotAvailable, kerr.CoordinatorLoadInProgress, kerr.RequestTimedOut:
+			return true
+		}
+		return false
+	}
+	var network net.Error
+	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, io.EOF) || errors.As(err, &network)
+}
+
+// Without a page, a member that lost its place can safely join again.
+func lostMembership(err error) bool {
+	return errors.Is(err, kerr.UnknownMemberID) || errors.Is(err, kerr.IllegalGeneration) || errors.Is(err, kerr.RebalanceInProgress)
 }
 
 func (r *recoveryState) resumed(name string, now time.Time) {
