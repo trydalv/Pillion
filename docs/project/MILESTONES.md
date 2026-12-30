@@ -14,7 +14,7 @@
 | 4 | Platform, clean checkout and staging | Reproduce the candidate in CI. Validate fixed replicas, permissions, rotation, recovery and rollback with the same artifacts. Repeat load and fault tests under agreed limits. |
 | 5 | Platform and service owner, staging | Test KEDA against the fixed baseline only where lag scaling is useful. Complete the soak, agree on-call responsibilities and record the M8 decision for each workload. |
 
-**Next local task** — Prepare the first release: image and JVM scans, license review and where to publish. The consumer now [survives a broker failure](../evidence/coordinator-loss.md). Keep [M5 wiring](../../deployment/confluent/README.md), live authorization and Argo CD in the work environment. Defer the shared application template. No changes to topic or ACL ownership.
+**Next local task** — Finish the open items in the [first release review](../evidence/release-review.md#before-publishing). The consumer now [survives a broker failure](../evidence/coordinator-loss.md). Keep [M5 wiring](../../deployment/confluent/README.md), live authorization and Argo CD in the work environment. Defer the shared application template. No changes to topic or ACL ownership.
 
 ## Planned work environment checks, from January 2027
 
