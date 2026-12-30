@@ -41,5 +41,5 @@ All 15 runs passed with no missing records. Each broker failure redelivered at m
 
 - Smaller fetches cost more broker requests during catch-up. A broker still returns one whole batch if it exceeds the limit.
 - A sidecar cut off from Kafka for more than 12 seconds loses its partitions. The client heartbeats every three seconds.
-- Most of the remaining pause needs a consumer that survives a broker failure. That is a larger change.
+- Most of the remaining pause needs a consumer that survives a broker failure. That is [now done](coordinator-loss.md).
 - The test covers consuming. [Publishing](publish-limits.md) is measured separately.
