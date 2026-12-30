@@ -32,6 +32,11 @@ spec:
           restartPolicy: Always
           image: registry.invalid/replace/sidecar:replace-version
           args: ["-require-cloud", "/etc/sidecar/sidecar.json"]
+          env:
+            # Keep about 80% of the memory limit below. Go then frees memory
+            # earlier instead of growing until the container is killed.
+            - name: GOMEMLIMIT
+              value: 400MiB
           securityContext:
             runAsUser: 10001
             runAsGroup: 10001

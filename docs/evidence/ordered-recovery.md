@@ -2,6 +2,8 @@
 
 30 December 2026 · [Previous worker results](worker-benchmark.md#twelve-partitions-and-ordering) · [Reproduction](../../bench/perf/README.md#ordered-fetch-comparison)
 
+**Update.** Later [load tests at the pod limits](pod-limits.md) lowered the per-partition target to 256 KiB to bound memory. The results below use 2 MiB unless stated.
+
 **Decision.** Keep the delivery contract and release settings. The current scheduler already processes independent partition heads concurrently when a poll contains them. The limiting factor for this backlog is the mix of records reaching the scheduler. Take 8 KiB and 2 KiB forward as experimental settings. A global reduction carries a significant broker request cost and can penalize a hot partition. Do not reduce the target while the engine uses one fetch slot. [Three-broker catch-up](#live-catch-up-across-three-brokers) stalled in that configuration, and the current setting also fell behind with idle brokers.
 
 ## Docker results with the packaged Kotlin SDK

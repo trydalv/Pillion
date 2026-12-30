@@ -3,7 +3,7 @@ param(
     [ValidateRange(3,10)][int]$Runs = 3,
     [ValidateRange(0,1000000)][int]$Rate = 0,
     [ValidateSet(8,16,32,64)][int]$Concurrency = 8,
-    [ValidateSet(2,8,2048)][int]$PartitionFetchKiB = 2048,
+    [ValidateSet(2,8,256,2048)][int]$PartitionFetchKiB = 256,
     [ValidateSet(1,12)][int]$Partitions = 1,
     [ValidateSet('none','partition')][string]$Ordering = 'none',
     [switch]$HotKey, [switch]$NativeFirst,

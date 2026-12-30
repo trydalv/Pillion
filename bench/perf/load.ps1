@@ -20,12 +20,11 @@ $all = @(
     @{ Name='large';         Bytes=131072; Unique=16;  Backlog=4096;  Rate=40 }
     @{ Name='broker-loss';   Bytes=16384;  Unique=16;  Backlog=12800; Rate=300; Fault='coordinator' }
     @{ Name='leader-loss';   Bytes=16384;  Unique=16;  Backlog=12800; Rate=300; Fault='leader' }
-    @{ Name='broker-loss-12s'; Bytes=16384; Unique=16; Backlog=12800; Rate=300; Fault='coordinator'; Session=12 }
-    @{ Name='extreme-limit'; Bytes=16384;  Unique=4;   Backlog=51200; Rate=300; GoLimit='400MiB' }
-    @{ Name='extreme-256k';  Bytes=16384;  Unique=4;   Backlog=51200; Rate=300; FetchKiB=256 }
-    @{ Name='extreme-both';  Bytes=16384;  Unique=4;   Backlog=51200; Rate=300; FetchKiB=256; GoLimit='400MiB' }
-    @{ Name='large-256k';    Bytes=131072; Unique=16;  Backlog=4096;  Rate=40; FetchKiB=256 }
-    @{ Name='typical-256k';  Bytes=16384;  Unique=16;  Backlog=25600; Rate=300; FetchKiB=256 }
+    # The settings used before January 2027, for comparison.
+    @{ Name='typical-old';     Bytes=16384;  Unique=16; Backlog=25600; Rate=300; FetchKiB=2048; GoLimit='off' }
+    @{ Name='extreme-old';     Bytes=16384;  Unique=4;  Backlog=51200; Rate=300; FetchKiB=2048; GoLimit='off' }
+    @{ Name='large-old';       Bytes=131072; Unique=16; Backlog=4096;  Rate=40; FetchKiB=2048; GoLimit='off' }
+    @{ Name='broker-loss-old'; Bytes=16384;  Unique=16; Backlog=12800; Rate=300; Fault='coordinator'; FetchKiB=2048; Session=45; GoLimit='off' }
 )
 $names = @($all | ForEach-Object { $_.Name })
 # pwsh -File passes a comma-separated list as one string.
@@ -66,7 +65,7 @@ try {
             $group = "$topic-ledger"
             $env:LOAD_TOPIC = $topic
             $env:LOAD_BINARY = if ($case.FetchKiB -or $case.Session) { 'sidecar-bench' } else { 'sidecar' }
-            $env:LOAD_GOMEMLIMIT = if ($case.GoLimit) { $case.GoLimit } else { 'off' }
+            $env:LOAD_GOMEMLIMIT = if ($case.GoLimit) { $case.GoLimit } else { '400MiB' }
             $env:LOAD_FETCH_KIB = "$($case.FetchKiB)"
             $env:LOAD_SESSION = "$($case.Session)"
             Invoke-LoadDocker up -d --wait broker1 broker2 broker3
@@ -105,8 +104,8 @@ try {
             }
             $ErrorActionPreference = 'Stop'
             $state = (& $docker inspect -f '{{.State.Running}} {{.State.OOMKilled}}' $sidecar).Trim()
-            $row = [ordered]@{ case=$case.Name; run=$run; outcome=''; fetch_kib=$(if ($case.FetchKiB) { $case.FetchKiB } else { 2048 }); go_limit=$env:LOAD_GOMEMLIMIT
-                session_s=$(if ($case.Session) { $case.Session } else { 45 })
+            $row = [ordered]@{ case=$case.Name; run=$run; outcome=''; fetch_kib=$(if ($case.FetchKiB) { $case.FetchKiB } else { 256 }); go_limit=$env:LOAD_GOMEMLIMIT
+                session_s=$(if ($case.Session) { $case.Session } else { 12 })
                 rss_peak_mib=''; container_peak_mib=''; lost_broker=$lost }
             if ($state -eq 'true false') {
                 $peak = & $docker exec $sidecar sh -c 'sed -n "s/^VmHWM:[^0-9]*\([0-9]*\).*/\1/p" /proc/1/status; cat /sys/fs/cgroup/memory.peak 2>/dev/null || cat /sys/fs/cgroup/memory/memory.max_usage_in_bytes'

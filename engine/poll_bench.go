@@ -54,17 +54,17 @@ func (s *server) newConsumer(name string, opts ...kgo.Opt) (*kgo.Client, error) 
 	if s.cfg.Mode != "local" {
 		return nil, badConfig
 	}
-	limit := int32(2 << 20)
+	limit := int32(partitionFetch)
 	switch os.Getenv("PARTITION_FETCH_KIB") {
 	case "2":
 		limit = 2 << 10
 	case "8":
 		limit = 8 << 10
-	case "256":
-		limit = 256 << 10
 	case "512":
 		limit = 512 << 10
-	case "", "2048":
+	case "2048":
+		limit = 2 << 20
+	case "", "256": // the release setting
 	default:
 		return nil, badConfig
 	}
@@ -91,9 +91,9 @@ func (s *server) newConsumer(name string, opts ...kgo.Opt) (*kgo.Client, error) 
 		return nil, badConfig
 	}
 	switch os.Getenv("SESSION_SECONDS") {
-	case "", "45": // the client's default
-	case "12":
-		opts = append(opts, kgo.SessionTimeout(12*time.Second))
+	case "", "12": // the release setting
+	case "45": // the client's default
+		opts = append(opts, kgo.SessionTimeout(45*time.Second))
 	default:
 		return nil, badConfig
 	}

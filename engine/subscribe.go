@@ -55,6 +55,15 @@ func receive(ctx context.Context, stream pb.EventService_SubscribeServer, ch cha
 	}
 }
 
+const (
+	// A broker sends compressed batches, and the client decompresses a whole
+	// response at once. This bounds what each partition can expand to.
+	partitionFetch = 256 << 10
+	// After a crash or the loss of the group's coordinator, the old member holds
+	// its partitions for this long. The client heartbeats every three seconds.
+	sessionTimeout = 12 * time.Second
+)
+
 type poll struct {
 	*delivery.Page
 	records              []*kgo.Record
@@ -62,7 +71,7 @@ type poll struct {
 	deadline, lastCommit time.Time
 }
 
-func (s *server) fetch(ctx context.Context, c *kgo.Client, w *session.Window, ordered bool) (*poll, error) {
+func (s *server) fetch(ctx context.Context, c *kgo.Client, w *session.Window, name string, state *recoveryState, ordered bool) (*poll, error) {
 	wait, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
 	defer cancel()
 	f := c.PollRecords(wait, s.cfg.PollRecords)
@@ -72,6 +81,9 @@ func (s *server) fetch(ctx context.Context, c *kgo.Client, w *session.Window, or
 			return nil, status.Error(codes.FailedPrecondition, "offset outside retention")
 		}
 		if !errors.Is(failure.Err, context.DeadlineExceeded) {
+			if ctx.Err() == nil {
+				state.lost(name, "fetch", failure.Err, time.Now())
+			}
 			return nil, status.Error(codes.Unavailable, "fetch failed")
 		}
 	}
@@ -80,6 +92,7 @@ func (s *server) fetch(ctx context.Context, c *kgo.Client, w *session.Window, or
 		return nil, nil
 	}
 	now := time.Now()
+	state.resumed(name, now)
 	p := &poll{records: f.Records(), deadline: now.Add(s.cfg.deadline()), lastCommit: now}
 	var items []delivery.Item
 	for _, r := range p.records {
@@ -98,7 +111,7 @@ func (s *server) fetch(ctx context.Context, c *kgo.Client, w *session.Window, or
 	return p, nil
 }
 
-func (p *poll) commit(ctx context.Context, c *kgo.Client, s *server, name string) error {
+func (p *poll) commit(ctx context.Context, c *kgo.Client, s *server, name string, state *recoveryState) error {
 	return p.Commit(func(indices []int) error {
 		var records []*kgo.Record
 		for _, i := range indices {
@@ -110,6 +123,9 @@ func (p *poll) commit(ctx context.Context, c *kgo.Client, s *server, name string
 		if err := s.commit(c, wait, records...); err != nil {
 			finish(true)
 			s.metrics.count(name, "commit", "uncertain", 1)
+			if ctx.Err() == nil {
+				state.lost(name, "commit", err, time.Now())
+			}
 			return status.Error(codes.Unavailable, "commit uncertain")
 		}
 		finish(false)
@@ -191,7 +207,7 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 				return status.Error(codes.DeadlineExceeded, "poll processing expired")
 			}
 			if p.Done() || p.Stalled() || w.Drained() || time.Since(p.lastCommit) >= 250*time.Millisecond {
-				if err := p.commit(ctx, c, s, name); err != nil {
+				if err := p.commit(ctx, c, s, name, state); err != nil {
 					return err
 				}
 				p.lastCommit = time.Now()
@@ -233,12 +249,12 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 						c, err = s.newConsumer(name, kgo.ConsumerGroup(cfg.Group), kgo.ConsumeTopics(cfg.Topic),
 							kgo.FetchIsolationLevel(kgo.ReadCommitted()),
 							kgo.DisableAutoCommit(), kgo.OnOffsetsFetched(checkOffsets), kgo.ConsumeResetOffset(kgo.NoResetOffset().AtStart()), kgo.BlockRebalanceOnPoll(),
-							kgo.RebalanceTimeout(45*time.Second), kgo.MaxConcurrentFetches(0), kgo.FetchMaxBytes(4<<20))
+							kgo.RebalanceTimeout(45*time.Second), kgo.SessionTimeout(sessionTimeout), kgo.MaxConcurrentFetches(0), kgo.FetchMaxBytes(4<<20), kgo.FetchMaxPartitionBytes(partitionFetch))
 						if err != nil {
 							return status.Error(codes.Internal, "consumer configuration")
 						}
 					}
-					p, err = s.fetch(ctx, c, w, cfg.Ordering == "partition")
+					p, err = s.fetch(ctx, c, w, name, state, cfg.Ordering == "partition")
 					if missing.Load() {
 						s.metrics.count(name, "fetch", "missing_offset", 1)
 						log.Printf("event=offset_missing subscription=%q", name)

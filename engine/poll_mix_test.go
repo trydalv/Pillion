@@ -137,11 +137,12 @@ func measureMix(t *testing.T, ctx context.Context, s *server, topic string, coun
 	seen := make([]bool, count)
 	var next [12]int64
 	var total, polls, single, distinct, peakSum, frames int
+	state := &recoveryState{}
 	for total < count {
 		if ctx.Err() != nil {
 			t.Fatalf("deadline after %d records, %d polls", total, polls)
 		}
-		p, err := s.fetch(ctx, c, w, true)
+		p, err := s.fetch(ctx, c, w, "ledger", state, true)
 		check(t, err)
 		if p == nil {
 			continue
@@ -185,7 +186,7 @@ func measureMix(t *testing.T, ctx context.Context, s *server, topic string, coun
 				check(t, p.Resolve(d.Token, delivery.Success, time.Now()))
 			}
 		}
-		check(t, p.commit(ctx, c, s, "ledger"))
+		check(t, p.commit(ctx, c, s, "ledger", state))
 		c.AllowRebalance()
 	}
 	if next != ends || frames != peakSum {
