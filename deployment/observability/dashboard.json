@@ -265,7 +265,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "process_resident_memory_bytes{namespace=\"$namespace\",workload=\"$workload\",job=\"kafka-sidecar\"}",
+          "expr": "process_resident_memory_bytes{namespace=\"$namespace\",workload=\"$workload\",job=\"pillion\"}",
           "legendFormat": "{{pod}}"
         }
       ]

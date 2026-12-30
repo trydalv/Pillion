@@ -70,7 +70,7 @@ go -C tools/dependencies run . -check
 .\engine\test.ps1
 .\sdk\test.ps1
 .\sdk\verify.ps1
-$sdk = Get-ChildItem sdk/build/maven/com/github/trydalv/sidecar-kotlin/*/*.module
+$sdk = Get-ChildItem sdk/build/maven/com/github/trydalv/pillion-kotlin/*/*.module
 go -C tools/dependencies run . -check -sdk $sdk.FullName
 ```
 

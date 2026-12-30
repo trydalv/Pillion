@@ -1,4 +1,4 @@
-# Kafka Sidecar agent handoff
+# Pillion agent handoff
 
 This project standardizes Kafka access for application teams with limited Kafka experience. The platform team owns the sidecar. The design on this branch supersedes the Kotlin server prototype at `5901687335442bdf34975e51112611681d235107`.
 
@@ -19,6 +19,7 @@ Run the [automated checks](docs/DEPENDENCIES.md#automated-checks) for dependency
 
 ## Project boundaries
 
+- The product is **Pillion**, a sidecar for Apache Kafka. Do not put Kafka in the product name. Keep the technical `sidecar` names in message headers, the gRPC contract and metrics. The repository and Go module paths keep their old name until the maintainer renames the repository.
 - Follow the [direction](docs/ARCHITECTURE.md#direction): Kafka only, one sidecar per pod and thin SDKs. Check proposed features against its rules for additions. Support for other brokers is out of scope.
 - Go server, bidirectional gRPC, Avro events, Kotlin-first SDK with no required framework. No HTTP messaging API or application-controlled commits. Keep the wire contract usable from other languages.
 - Topic and ACL provisioning already exists. Do not add a controller, grant permissions or auto-create production resources. Use synthetic data and local test credentials. Never commit credentials, customer records or payload dumps.

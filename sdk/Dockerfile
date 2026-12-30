@@ -56,7 +56,7 @@ WORKDIR /test
 COPY --from=benchmark /home/gradle/project/build/install/m1/lib/ /bench/lib/
 COPY --from=engine /sidecar /verify ./
 COPY --from=jvm /src/sdk/sample/build/install/transfer-sample/ ./
-COPY --from=jvm /maven/com/github/trydalv/sidecar-kotlin/ /artifact/
+COPY --from=jvm /maven/com/github/trydalv/pillion-kotlin/ /artifact/
 COPY contract/fixtures/ fixtures/
 COPY sdk/fixtures/ fixtures/
 COPY engine/local.json ./

@@ -1,4 +1,4 @@
-package sidecar
+package pillion
 
 import com.google.protobuf.ByteString
 import org.apache.avro.Schema

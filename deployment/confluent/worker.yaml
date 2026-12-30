@@ -28,7 +28,7 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       initContainers:
-        - name: kafka-sidecar
+        - name: pillion
           restartPolicy: Always
           image: registry.invalid/replace/sidecar:replace-version
           args: ["-require-cloud", "/etc/sidecar/sidecar.json"]

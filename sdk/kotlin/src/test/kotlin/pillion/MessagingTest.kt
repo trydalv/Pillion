@@ -1,4 +1,4 @@
-package sidecar
+package pillion
 
 import com.google.protobuf.ByteString
 import io.grpc.Status

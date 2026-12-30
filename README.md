@@ -1,8 +1,8 @@
-<h1><img src="docs/assets/logo.svg" alt="" height="44" align="center">&nbsp; Kafka Sidecar</h1>
+<h1><img src="docs/assets/logo.svg" alt="" height="44" align="center">&nbsp; Pillion</h1>
 
 **Publish to Kafka and process events safely and in order, without putting a Kafka client in your application.**
 
-A small Go process runs beside your application in the same pod. It handles Kafka connections, consumer groups, offsets, retries and schema checks. Your code publishes typed events and writes handlers.
+Pillion is a sidecar for Apache Kafka. A small Go process runs beside your application in the same pod. It handles Kafka connections, consumer groups, offsets, retries and schema checks. Your code publishes typed events and writes handlers.
 
 **Publish** and get a receipt that says whether Kafka confirmed the event.
 
@@ -30,7 +30,7 @@ When the handler returns, the work counts as done and its offset can be committe
 flowchart LR
     subgraph pod["Your pod"]
         app["<b>Your application</b><br/>handlers and typed events"]
-        sidecar["<b>Kafka Sidecar</b><br/>order, retries, commits<br/>schema checks, receipts"]
+        sidecar["<b>Pillion sidecar</b><br/>order, retries, commits<br/>schema checks, receipts"]
     end
     kafka[("<b>Kafka</b>")]
     registry["<b>Schema Registry</b>"]
@@ -45,6 +45,8 @@ flowchart LR
 Your application talks only to the sidecar and never holds Kafka credentials. The platform team configures topics, consumer groups and limits. Read the [architecture](docs/ARCHITECTURE.md) for the full design.
 
 ## Why it exists
+
+A pillion is the passenger seat on a motorcycle. Your application drives and Pillion rides along.
 
 Kafka clients leave difficult decisions to every application: what to do when a publish times out, when to commit, how to keep order while retrying, what to do with a bad event and how to shut down without losing work. Each team and language solves them again. This project moves those decisions into one process that a platform team can configure, test and upgrade.
 
@@ -151,3 +153,5 @@ The root Gradle build, `modules/`, `examples/` and older deployment files belong
 ## License
 
 [Apache License 2.0](LICENSE)
+
+Apache Kafka is a trademark of the Apache Software Foundation. Pillion is an independent project and is not affiliated with or endorsed by the foundation.

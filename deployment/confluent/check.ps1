@@ -6,7 +6,7 @@ $docker = if ($cli) { $cli.Source } else {
 }
 if (!(Test-Path -LiteralPath $docker)) { throw 'Docker Desktop CLI not found.' }
 $log = Join-Path $PSScriptRoot 'check.log'
-$image = 'kafka-sidecar:m5-local'
+$image = 'pillion:m5-local'
 function Invoke-TemplateDocker {
     $ErrorActionPreference = 'Continue'
     & $docker @args 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $log -Append | Out-Host

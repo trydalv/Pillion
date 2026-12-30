@@ -1,6 +1,6 @@
 # Dependency policy
 
-Effective 29 December 2026 · Owner — Kafka Sidecar platform maintainers · Applies to contributors, agents and automated updates
+Effective 29 December 2026 · Owner — Pillion platform maintainers · Applies to contributors, agents and automated updates
 
 Use established libraries for complex work such as Kafka, Avro and tracing. Prefer the standard library or an existing dependency when it meets the need cleanly. A small independent project can qualify on the same evidence as a foundation project. We set no minimum star count, maintainer count or release frequency.
 
@@ -38,7 +38,7 @@ Keep [delivery state](../engine/internal/delivery/) independent of Kafka, gRPC a
 
 ### Kotlin SDK
 
-[SDK manifest](../sdk/kotlin/build.gradle.kts) · [Public types](../sdk/kotlin/src/main/kotlin/sidecar/Types.kt)
+[SDK manifest](../sdk/kotlin/build.gradle.kts) · [Public types](../sdk/kotlin/src/main/kotlin/pillion/Types.kt)
 
 | Artifact | Approved use |
 | --- | --- |
@@ -81,7 +81,7 @@ From the project root with Go 1.27.5, run the following in PowerShell. The SDK c
 ```powershell
 go -C tools/dependencies test ./...
 go -C tools/dependencies run . -check
-$sdk = Get-ChildItem sdk/build/maven/com/github/trydalv/sidecar-kotlin/*/*.module
+$sdk = Get-ChildItem sdk/build/maven/com/github/trydalv/pillion-kotlin/*/*.module
 go -C tools/dependencies run . -check -sdk $sdk.FullName
 ```
 

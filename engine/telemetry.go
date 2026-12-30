@@ -91,7 +91,7 @@ func (m *telemetry) start(ctx context.Context, c Config) error {
 			conn.Close()
 			return err
 		}
-		m.provider = sdk.NewTracerProvider(sdk.WithResource(resource.NewSchemaless(attribute.String("service.name", "kafka-sidecar"))),
+		m.provider = sdk.NewTracerProvider(sdk.WithResource(resource.NewSchemaless(attribute.String("service.name", "pillion"))),
 			sdk.WithSampler(sdk.TraceIDRatioBased(c.TraceSample)), sdk.WithBatcher(exporter, sdk.WithMaxQueueSize(512), sdk.WithMaxExportBatchSize(64), sdk.WithBatchTimeout(time.Second)))
 		m.tracer = m.provider.Tracer("sidecar.engine")
 	}
