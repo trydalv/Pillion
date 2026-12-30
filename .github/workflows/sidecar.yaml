@@ -15,6 +15,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# A new push to a pull request replaces its older run. Runs on main always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 env:
   GOTOOLCHAIN: go1.27.5
   GOWORK: "off"
@@ -23,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Check production imports and the resolved Go inventory
@@ -53,7 +57,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: pwsh -File deployment/verify.ps1
       - working-directory: deployment/observability
         run: |
@@ -62,26 +66,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: docker build -f contract/Dockerfile --output type=local,dest=contract/build/ci .
   engine:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: go -C engine/simulator test -count=1 -v -run '^TestLeaders$' .
       - run: pwsh -File engine/test.ps1
       - run: pwsh -File engine/recovery.ps1
       - run: |
           docker build -f deployment/confluent/Dockerfile -t sidecar:ci .
           docker save sidecar:ci | gzip > sidecar.tar.gz
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: engine-evidence
           path: engine/build/**/*.log
           retention-days: 7
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: sidecar-image
           path: sidecar.tar.gz
@@ -91,7 +95,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: pwsh -File sdk/test.ps1
       - name: Check published Kotlin API and runtime dependencies
         shell: bash
@@ -99,7 +103,7 @@ jobs:
           sdk=("$PWD"/sdk/build/maven/com/github/trydalv/sidecar-kotlin/*/*.module)
           test "${#sdk[@]}" -eq 1
           go -C tools/dependencies run . -check -sdk "${sdk[0]}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: kotlin-maven
           path: sdk/build/maven/
