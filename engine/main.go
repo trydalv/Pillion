@@ -44,7 +44,9 @@ func start(c Config, stop <-chan struct{}) (*server, error) {
 	if err != nil {
 		return nil, err
 	}
-	producer, err := newKafka(opts, kgo.RequiredAcks(kgo.AllISRAcks()), kgo.ProducerLinger(3*time.Millisecond), kgo.RecordDeliveryTimeout(15*time.Second), kgo.MaxBufferedRecords(session.MaxRecords), kgo.MaxBufferedBytes(session.MaxBytes), kgo.ProducerBatchMaxBytes(2<<20))
+	// Brokers refuse record batches over about 1 MiB by default. The client does
+	// not split a refused batch, so every event in it would fail.
+	producer, err := newKafka(opts, kgo.RequiredAcks(kgo.AllISRAcks()), kgo.ProducerLinger(3*time.Millisecond), kgo.RecordDeliveryTimeout(15*time.Second), kgo.MaxBufferedRecords(session.MaxRecords), kgo.MaxBufferedBytes(session.MaxBytes), kgo.ProducerBatchMaxBytes(1<<20))
 	if err != nil {
 		return nil, err
 	}
