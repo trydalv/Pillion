@@ -16,6 +16,16 @@
 
 **Next local task** — Use the [ordered recovery investigation](evidence/ordered-recovery.md) to qualify the [idle-broker fix](evidence/ordered-recovery.md#fix-applied-to-the-engine) under load. Run the packaged Kotlin worker on several brokers with compressible payloads, a leader change and the pod memory limit. Keep [M5 wiring](../deployment/confluent/README.md), live authorization and Argo CD in the work environment. Defer the shared application template. No changes to topic or ACL ownership.
 
+## Planned work environment checks, from January 2027
+
+The maintainer will run these on a work computer and then in a proper work environment. Follow the organization's rules for data and credentials. Bring back only synthetic or approved results.
+
+- [ ] **Work computer** — Pull `main` and run `.\engine\test.ps1`, `.\engine\recovery.ps1` and `.\sdk\test.ps1`. This confirms the scripts on Windows with Docker Desktop.
+- [ ] **Work computer** — Run `.\bench\perf\load.ps1 -Runs 3` on an otherwise idle machine. Compare memory and broker failure pauses with the cloud sandbox results.
+- [ ] **Work environment** — Run the [preflight job](../deployment/confluent/README.md#preflight-rollout-and-rollback) against non-production Confluent Cloud. Check sign-in, schema lookup, topic access and group permissions.
+- [ ] **Work environment** — Check a real topic's Avro format, compression ratio, record sizes and required `sidecar.source` and `sidecar.event-id` headers.
+- [ ] **Work environment** — Deploy one replica with approved test data. Measure memory, latency and restart behavior, then rehearse rollback.
+
 ## Follow-up acceptance checks
 
 - [x] **M3/M4** — Verify sidecar-only restarts, competing opens, application drain and visible decoder failures with the [packaged SDK](evidence/lifecycle.md). Expose stream state independently of listener health.
