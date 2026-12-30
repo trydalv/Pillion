@@ -8,7 +8,7 @@ services:
   broker1: *broker
   broker2: *broker
   broker3: *broker
-  # Limits match deployment/confluent/worker.yaml. An OOM kill ends the case.
+  # Limits and GOMEMLIMIT match deployment/confluent/worker.yaml. An OOM kill ends the case.
   sidecar:
     build:
       context: ..
@@ -20,7 +20,7 @@ services:
     environment:
       TOPIC: "${LOAD_TOPIC:-unset}"
       BINARY: "${LOAD_BINARY:-sidecar}"
-      GOMEMLIMIT: "${LOAD_GOMEMLIMIT:-off}"
+      GOMEMLIMIT: "${LOAD_GOMEMLIMIT:-400MiB}"
       PARTITION_FETCH_KIB: "${LOAD_FETCH_KIB:-}"
       SESSION_SECONDS: "${LOAD_SESSION:-}"
       CLIENT_LOG: "1"

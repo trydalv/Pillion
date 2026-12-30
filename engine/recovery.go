@@ -11,6 +11,7 @@ import (
 	pb "github.com/trydalv/kafka-tcp-sidecar/contract/gen/sidecar/v1"
 	"github.com/trydalv/kafka-tcp-sidecar/contract/session"
 	"github.com/trydalv/kafka-tcp-sidecar/engine/internal/delivery"
+	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/pkg/kmsg"
 	"google.golang.org/grpc/codes"
@@ -21,6 +22,36 @@ import (
 type recoveryState struct {
 	breaker     delivery.Breaker
 	lastWarning time.Time
+	lostAt      time.Time
+}
+
+// Losing Kafka closes the consumer, and the application reconnects. Several
+// attempts can fail before messages flow again, so the pause spans all of them.
+func (r *recoveryState) lost(name, operation string, err error, now time.Time) {
+	if r.lostAt.IsZero() {
+		r.lostAt = now
+	}
+	log.Printf("event=consumer_lost subscription=%q operation=%s reason=%s", name, operation, failureReason(err))
+}
+
+func (r *recoveryState) resumed(name string, now time.Time) {
+	if r.lostAt.IsZero() {
+		return
+	}
+	log.Printf("event=consumer_resumed subscription=%q paused_ms=%d", name, now.Sub(r.lostAt).Milliseconds())
+	r.lostAt = time.Time{}
+}
+
+// Fixed names only. Error text can contain broker addresses.
+func failureReason(err error) string {
+	var code *kerr.Error
+	switch {
+	case errors.As(err, &code):
+		return code.Message
+	case errors.Is(err, context.DeadlineExceeded):
+		return "TIMEOUT"
+	}
+	return "CONNECTION"
 }
 
 func (r *recoveryState) watch(name string, cfg Subscription, p *poll, now time.Time) {

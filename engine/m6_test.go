@@ -114,9 +114,6 @@ func TestM6Child(t *testing.T) {
 	s, err := start(m6Config(t), ctx.Done())
 	check(t, err)
 	defer s.producer.Close()
-	if os.Getenv("M6_SIMULATOR") != "" {
-		s.kafka = append(s.kafka, kgo.SessionTimeout(12*time.Second))
-	}
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	check(t, err)
 	s.commit = func(c *kgo.Client, ctx context.Context, rs ...*kgo.Record) error {
