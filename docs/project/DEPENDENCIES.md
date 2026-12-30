@@ -82,7 +82,7 @@ From the project root with Go 1.27.5, run the following in PowerShell. The SDK c
 ```powershell
 go -C tools/dependencies test ./...
 go -C tools/dependencies run . -check
-$sdk = Get-ChildItem sdk/build/maven/com/github/trydalv/pillion-kotlin/*/*.module
+$sdk = Get-ChildItem sdk/build/maven/io/github/trydalv/pillion-kotlin/*/*.module
 go -C tools/dependencies run . -check -sdk $sdk.FullName
 ```
 

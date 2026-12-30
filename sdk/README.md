@@ -22,7 +22,7 @@ repositories {
     mavenCentral()
 }
 dependencies {
-    implementation("com.github.trydalv:pillion-kotlin:0.1.0-SNAPSHOT")
+    implementation("io.github.trydalv:pillion-kotlin:0.1.0-SNAPSHOT")
 }
 ```
 

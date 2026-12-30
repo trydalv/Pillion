@@ -142,8 +142,8 @@ func TestPublishedSDK(t *testing.T) {
 	p := current(t)
 	const api = `{"group":"org.apache.avro","module":"avro","version":{"requires":"1.12.0"}}`
 	const runtime = `{"group":"io.grpc","module":"grpc-stub","version":{"requires":"1.71.0"}}`
-	const data = `{"component":{"group":"com.github.trydalv","module":"pillion-kotlin","version":"1"},"variants":[{"name":"apiElements","dependencies":[` + api + `]}, {"name":"runtimeElements","dependencies":[` + api + "," + runtime + `]}]}`
-	const metadata = `<project><groupId>com.github.trydalv</groupId><artifactId>pillion-kotlin</artifactId><version>1</version>
+	const data = `{"component":{"group":"io.github.trydalv","module":"pillion-kotlin","version":"1"},"variants":[{"name":"apiElements","dependencies":[` + api + `]}, {"name":"runtimeElements","dependencies":[` + api + "," + runtime + `]}]}`
+	const metadata = `<project><groupId>io.github.trydalv</groupId><artifactId>pillion-kotlin</artifactId><version>1</version>
  <dependencies><dependency><groupId>org.apache.avro</groupId><artifactId>avro</artifactId><version>1.12.0</version><scope>compile</scope></dependency>
  <dependency><groupId>io.grpc</groupId><artifactId>grpc-stub</artifactId><version>1.71.0</version><scope>runtime</scope></dependency></dependencies></project>`
 	if _, err := p.checkPublication([]byte(data), []byte(metadata)); err != nil {

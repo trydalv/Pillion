@@ -4,7 +4,7 @@ services:
       context: ..
       dockerfile: sdk/Dockerfile
     volumes:
-      - ../sdk/build/maven/com/github/trydalv/pillion-kotlin:/results
+      - ../sdk/build/maven/io/github/trydalv/pillion-kotlin:/results
     depends_on:
       kafka:
         condition: service_healthy

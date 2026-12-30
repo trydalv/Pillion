@@ -58,7 +58,7 @@ func (p policy) checkPublication(data, metadata []byte) ([]string, error) {
 		return nil, err
 	}
 	id := published.Component
-	if id.Group != "com.github.trydalv" || id.Module != "pillion-kotlin" || id.Version == "" ||
+	if id.Group != "io.github.trydalv" || id.Module != "pillion-kotlin" || id.Version == "" ||
 		maven.Group != id.Group || maven.Name != id.Module || maven.Version != id.Version {
 		return nil, fmt.Errorf("unexpected or inconsistent SDK identity")
 	}
