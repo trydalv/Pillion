@@ -34,13 +34,18 @@ func simulatorConfig(t *testing.T) Config {
 	return cfg
 }
 
-func mixBatch(s *server, topic string, first, burst int, hot bool) ([]*kgo.Record, error) {
+func allKeys() []uint32 {
+	keys := make([]uint32, 256)
+	for i := range keys {
+		keys[i] = uint32(i)
+	}
+	return keys
+}
+
+func mixBatch(s *server, topic string, first, burst int, keys []uint32) ([]*kgo.Record, error) {
 	var records []*kgo.Record
 	for i := first; i < first+burst; i++ {
-		key := uint32(i % 256)
-		if hot {
-			key = 0
-		}
+		key := keys[i%len(keys)]
 		// Match the worker's Avro v2 transfer (number, amount, EUR).
 		b := binary.AppendVarint(nil, int64(i))
 		b = binary.AppendVarint(b, int64(1000+i))
@@ -68,16 +73,16 @@ func TestOrderedPollMix(t *testing.T) {
 	for _, profile := range []struct {
 		topic        string
 		count, burst int
-		hot          bool
+		keys         []uint32
 	}{
-		{"mix-backlog", 65536, 64, false},
-		{"mix-hot", 8192, 64, true},
-		{"mix-large", 16384, 1024, false},
+		{"mix-backlog", 65536, 64, allKeys()},
+		{"mix-hot", 8192, 64, []uint32{0}},
+		{"mix-large", 16384, 1024, allKeys()},
 	} {
 		var ends [12]int64
 		locations := make([]mixLocation, profile.count)
 		for first := 0; first < profile.count; first += profile.burst {
-			records, err := mixBatch(s, profile.topic, first, profile.burst, profile.hot)
+			records, err := mixBatch(s, profile.topic, first, profile.burst, profile.keys)
 			check(t, err)
 			check(t, s.producer.ProduceSync(ctx, records...).FirstErr())
 			for j, r := range records {
@@ -203,8 +208,11 @@ func measureMixRPC(t *testing.T, ctx context.Context, cfg Config, topic string, 
 	s, err := start(cfg, ctx.Done())
 	check(t, err)
 	defer s.producer.Close()
-	frames, elapsed := receiveMix(t, ctx, s, locations, ends, nil)
 	total := len(locations)
+	frames, next, elapsed := receiveMix(t, ctx, s, locations, false, nil)
+	if next != ends {
+		t.Fatalf("stream ended at %v, expected %v", next, ends)
+	}
 	checkMixOffsets(t, ctx, s, topic, group, ends)
 	values := mixCounters(t, s, "ledger")
 	if values["polled_records"] != total || values["largest_sum"] != frames || values["fetch_requests"] < 1 {
@@ -214,7 +222,9 @@ func measureMixRPC(t *testing.T, ctx context.Context, cfg Config, topic string, 
 		kib, total, values["polls"], values["single_polls"], frames, values["fetch_requests"], elapsed.Milliseconds())
 }
 
-func receiveMix(t *testing.T, ctx context.Context, s *server, locations []mixLocation, ends [12]int64, observe func(int, time.Time)) (int, time.Duration) {
+// Return the next offset per partition. With partial set, an expired ctx ends
+// the stream early without failing. Order and duplicate checks still apply.
+func receiveMix(t *testing.T, ctx context.Context, s *server, locations []mixLocation, partial bool, observe func(int, time.Time)) (int, [12]int64, time.Duration) {
 	t.Helper()
 	l, err := net.Listen("tcp4", "127.0.0.1:0")
 	check(t, err)
@@ -232,6 +242,9 @@ func receiveMix(t *testing.T, ctx context.Context, s *server, locations []mixLoc
 	var first time.Time
 	for total < len(locations) {
 		response, err := sub.Recv()
+		if err != nil && partial && ctx.Err() != nil {
+			return frames, next, time.Since(first)
+		}
 		check(t, err)
 		now := time.Now()
 		if frames == 0 {
@@ -265,13 +278,14 @@ func receiveMix(t *testing.T, ctx context.Context, s *server, locations []mixLoc
 		if total == len(locations) {
 			drain(t, sub)
 		}
-		check(t, sub.Send(&pb.SubscribeRequest{Frame: &pb.SubscribeRequest_Results{Results: results}}))
+		err = sub.Send(&pb.SubscribeRequest{Frame: &pb.SubscribeRequest_Results{Results: results}})
+		if err != nil && partial && ctx.Err() != nil {
+			return frames, next, time.Since(first)
+		}
+		check(t, err)
 	}
 	finish(t, sub)
-	if next != ends {
-		t.Fatalf("stream ended at %v, expected %v", next, ends)
-	}
-	return frames, time.Since(first)
+	return frames, next, time.Since(first)
 }
 
 func checkMixOffsets(t *testing.T, ctx context.Context, s *server, topic, group string, ends [12]int64) {

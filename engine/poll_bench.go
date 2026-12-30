@@ -37,7 +37,18 @@ func (s *server) newConsumer(name string, opts ...kgo.Opt) (*kgo.Client, error) 
 	default:
 		return nil, badConfig
 	}
-	return newKafka(s.kafka, append(opts, kgo.FetchMaxPartitionBytes(limit), kgo.WithHooks(benchFetches{s.metrics, name}))...)
+	opts = append(opts, kgo.FetchMaxPartitionBytes(limit), kgo.WithHooks(benchFetches{s.metrics, name}))
+	// Later options win. Unset keeps the engine's single concurrent fetch.
+	switch os.Getenv("FETCH_SLOTS") {
+	case "":
+	case "1":
+		opts = append(opts, kgo.MaxConcurrentFetches(1))
+	case "3":
+		opts = append(opts, kgo.MaxConcurrentFetches(3))
+	default:
+		return nil, badConfig
+	}
+	return newKafka(s.kafka, opts...)
 }
 
 func (s *server) observePoll(name string, records []*kgo.Record) {

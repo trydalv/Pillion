@@ -64,6 +64,13 @@ Run the [poll investigation](../../docs/evidence/ordered-recovery.md) in two sta
 go -C engine/simulator test -count=1 -v -run '^TestPollMix$' .
 ```
 
+Check recovery under live traffic on one broker, then on three with idle brokers and a hot partition. Allow about 75 seconds and four minutes. `FETCH_SLOTS` (1 or 3) exists only in the `pollbench` build. A case that cannot finish in 30 seconds logs `complete=false` and still passes, so read the `CATCH` lines.
+
+```powershell
+go -C engine/simulator test -count=1 -v -run '^TestLiveCatchUp$' .
+go -C engine/simulator test -count=1 -v -run '^TestBrokerCatchUp$' .
+```
+
 Use Docker for the actual Kotlin SDK comparison. Keep the native client's configuration constant. The only treatment is the Go consumer's per-partition fetch target in KiB.
 
 ```powershell

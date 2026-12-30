@@ -2,7 +2,7 @@
 
 30 December 2026 · [Previous worker results](worker-benchmark.md#twelve-partitions-and-ordering) · [Reproduction](../../bench/perf/README.md#ordered-fetch-comparison)
 
-**Decision.** Keep the delivery contract and release settings. The current scheduler already processes independent partition heads concurrently when a poll contains them. The limiting factor for this backlog is the mix of records reaching the scheduler. Take 8 KiB and 2 KiB forward as experimental settings. A global reduction carries a significant broker request cost and can penalize a hot partition.
+**Decision.** Keep the delivery contract and release settings. The current scheduler already processes independent partition heads concurrently when a poll contains them. The limiting factor for this backlog is the mix of records reaching the scheduler. Take 8 KiB and 2 KiB forward as experimental settings. A global reduction carries a significant broker request cost and can penalize a hot partition. Do not reduce the target while the engine uses one fetch slot. [Three-broker catch-up](#live-catch-up-across-three-brokers) stalled in that configuration, and the current setting also fell behind with idle brokers.
 
 ## Docker results with the packaged Kotlin SDK
 
@@ -77,6 +77,33 @@ For a bounded follow-up, the simulator alone set a 25 ms Fetch wait for all thre
 
 The smaller target and extra slots can improve partition coverage together. More slots also allow more buffered data, and shorter broker waits can increase idle request volume. These are simulator diagnostics. The Docker comparison changes only the per-partition target. The release build changes none of these settings.
 
+### Live catch-up across three brokers
+
+**Result.** With one fetch slot and the client's default five-second broker wait, idle brokers stop an ordered consumer from keeping up. This includes the current 2 MiB release setting. Three slots kept up in all nine cases. Smaller fetches with one slot made the stall much worse. Treat the slot count as the first change to qualify, ahead of the per-partition target.
+
+The [broker test](../../engine/catch_up_test.go) drives the actual Subscribe loop over loopback gRPC against three simulated brokers. It preloads 16,384 records, then offers 40,960 more at 5,000 records/s from the first delivery. Partition `p` of 12 is led by broker `p % 3`, checked through metadata. `balanced` rotates 256 keys. `idle` uses only keys landing on the four partitions of broker 0. `hot` uses one key. Each case has a 30-second limit. The peer acknowledges immediately and does no Avro or business work.
+
+| Profile | Target | One slot: caught up | One slot: live p99 | Three slots: caught up | Three slots: live p99 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| balanced | 2,048 KiB | 3.06 s | 2.03 s | 3.14 s | 2.00 s |
+| balanced | 8 KiB | 1.54 s | 1.05 s | 1.13 s | 0.81 s |
+| balanced | 2 KiB | 0.96 s | 0.67 s | 0.37 s | 0.26 s |
+| idle | 2,048 KiB | not while input continued | 15.03 s | 3.91 s | 2.36 s |
+| idle | 8 KiB | unfinished, 53,945 of 57,344 undelivered | n/a | 1.73 s | 1.22 s |
+| idle | 2 KiB | unfinished, 56,825 undelivered | n/a | 0.85 s | 0.55 s |
+| hot | 2,048 KiB | not while input continued | 11.79 s | 4.55 s | 1.83 s |
+| hot | 8 KiB | unfinished, 56,064 undelivered | n/a | 4.73 s | 1.97 s |
+| hot | 2 KiB | unfinished, 57,152 undelivered | n/a | 4.07 s | 1.87 s |
+
+The table uses the sequential run. An earlier run with the three profiles in parallel gave the same completion and stall pattern with different timings. Both are in the [raw observations](broker-catch-up.csv), with a single-broker run of `TestLiveCatchUp`. Times start at the first delivery. `startup_ms` records the wait before it, which reached 10 seconds with one slot and at most 21 ms with three.
+
+- The one-slot stalls match the pinned client's documentation. It issues requests to brokers in turn, and a broker with no data may hold the only slot for the whole wait. The one-slot runs in `idle` and `hot` made only eight or nine Fetch writes each. The test did not trace individual requests.
+- With three slots, smaller targets still improved `balanced` and `idle`. They did not help `hot`, as expected from the frame bound above, and increased its Fetch writes from 304 to 904.
+- Three slots equal three brokers here. A larger cluster can have more idle leaders than slots, so a fixed three is unproven there. Compare a shorter broker wait and the client's default of one slot per broker.
+- More slots allow more buffered data. The 4 MiB limit applies per request. Peak memory was not measured.
+
+These are simulator results. They establish the interaction. They do not predict Confluent Cloud timings. No release setting changed.
+
 ## Constraints on a fix
 
 - Preserve read-committed isolation, one unresolved attempt per ordered partition, byte and record limits, page deadlines, drain, and prefix-only commits. Retain every polled record until resolved or safely abandoned. Never advance past a failed or unacknowledged head.
@@ -86,6 +113,6 @@ The smaller target and extra slots can improve partition coverage together. More
 
 ## Next decision
 
-Replay the same backlog with a publisher continuing at 5,000 records/s throughout recovery. Compare the current setting with 8 KiB and 2 KiB in randomized or reversed order, including one hot partition and realistic producer batches. Track time to resume steady lag, worst partition lag, live p99, Fetch writes per second, commit latency and peak memory. Repeat with multiple real brokers, an idle leader and a leader change. Keep the one-fetch limit and broker wait fixed for the first comparison, then vary them separately with bounded memory. Check deadline failures, offset gaps, duplicate effects and orderly handoff before any rollout.
+The simulator now covers catch-up under live traffic with idle leaders and a hot partition. Reproduce the one-slot stall on the three-broker Docker cluster at the current 2 MiB target, then compare three slots, unbounded slots and a shorter broker wait. Measure peak memory for each. Vary the per-partition target only after choosing a slot count and wait. Include a leader change, more brokers than slots and realistic producer batches. Track time to resume steady lag, worst partition lag, live p99, Fetch writes per second and commit latency. Check deadline failures, offset gaps, duplicate effects and orderly handoff before any rollout.
 
 Prefer the largest target that clears the pilot recovery objective within the request and memory budgets. Those budgets are still open. Leave the option confined to the [benchmark build](../../engine/poll_bench.go) until those checks pass. The [regular build](../../engine/poll_policy.go) keeps the existing 2 MiB behavior.

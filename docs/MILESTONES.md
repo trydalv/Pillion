@@ -14,7 +14,7 @@
 | 4 | Platform, clean checkout and staging | Reproduce the candidate in CI. Validate fixed replicas, permissions, rotation, recovery and rollback with the same artifacts. Repeat load and fault tests under agreed limits. |
 | 5 | Platform and service owner, staging | Test KEDA against the fixed baseline only where lag scaling is useful. Complete the soak, agree on-call responsibilities and record the M8 decision for each workload. |
 
-**Next local task** — Use the [ordered recovery investigation](evidence/ordered-recovery.md) to test catch-up while publication continues. Check hot partitions and idle leaders on multiple brokers before changing fetch or concurrency defaults. Keep [M5 wiring](../deployment/confluent/README.md), live authorization and Argo CD in the work environment. Defer the shared application template. No changes to topic or ACL ownership.
+**Next local task** — Use the [ordered recovery investigation](evidence/ordered-recovery.md) to reproduce the [idle-broker stall](evidence/ordered-recovery.md#live-catch-up-across-three-brokers) on the three-broker Docker cluster. The simulator shows the current single fetch slot falling behind when brokers are idle. Compare slot counts and broker waits with peak memory before changing defaults. Keep [M5 wiring](../deployment/confluent/README.md), live authorization and Argo CD in the work environment. Defer the shared application template. No changes to topic or ACL ownership.
 
 ## Follow-up acceptance checks
 
@@ -27,6 +27,8 @@
 - [ ] **M2/M5** — Repeat with the organization's serializer, partitioner and existing topic profile. Rehearse mixed application and sidecar image releases and rollback.
 - [x] **M1/M3/M4** — Both clients passed all three phases and [16 offset audits](evidence/worker-benchmark.md) on one partition with unordered handlers.
 - [x] **M1/M3/M4** — Check [worker concurrency, delays and ordering](evidence/worker-benchmark.md) and reproduce the [ordered recovery frame count](evidence/ordered-recovery.md) with direct poll measurements.
+- [x] **M1/M3** — Simulate [catch-up under live traffic on three brokers](evidence/ordered-recovery.md#live-catch-up-across-three-brokers) with balanced, idle-broker and hot-partition input.
+- [ ] **M3** — Confirm and fix the single-slot stall with idle brokers on real Kafka. Resolve before the pilot.
 - [ ] **M1/M3/M4** — Publish a capacity curve for the current SDK and engine. Capture slow-handler effects on frame completion, page deadlines and unrelated partitions before changing defaults.
 - [ ] **M6/M7** — Run failure injection during concurrent publishing and consumption. Verify group progress, per-partition lag, outage behavior across multiple workers, trace collector loss and alert firing and recovery.
 - [ ] **M2/M7** — Compare generated Go bindings with the checked-in bindings. Run [hosted checks](../.github/workflows/sidecar.yaml) from the candidate revision and record image, SDK, catalog and rollback versions together.
