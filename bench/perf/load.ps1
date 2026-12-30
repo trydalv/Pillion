@@ -129,6 +129,13 @@ try {
             $rows | Export-Csv -NoTypeInformation -Encoding ascii -Path (Join-Path $dir 'load.csv')
             "RESULT $(($row.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ' ')" | Tee-Object -FilePath $log -Append | Out-Host
             & $docker rm $worker | Out-Null
+            if ($row.outcome -eq 'failed') {
+                & $docker @stack logs --no-color --tail 300 broker1 broker2 broker3 2>&1 | ForEach-Object { "$_" } |
+                    Set-Content -LiteralPath (Join-Path $dir "$topic-brokers.log")
+            }
+            # Three replicas of every case would otherwise fill the disk.
+            Invoke-LoadDocker up -d --wait broker1 broker2 broker3
+            Invoke-LoadDocker exec -T broker2 kafka-topics --bootstrap-server broker2:29092 --delete --topic $topic
         }
     }
     $rows | Format-Table case, run, outcome, ratio, rss_peak_mib, container_peak_mib, caught_ms, live_p99_ms, live_max_ms, reconnects, duplicates -AutoSize | Out-Host
