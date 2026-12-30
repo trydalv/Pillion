@@ -10,7 +10,7 @@ Base commit `44e2138` plus the working-tree [benchmark](../../bench/perf/README.
 
 ## Docker Kafka smoke test passed
 
-The operator ran `.\bench\perf\test.ps1` in PowerShell. Project `perf-346aed32a5` built and ran the SDK first, then native Kotlin on the same broker. Each used one partition, rotating keys, unordered handlers, no simulated delays and no rate target. Each phase processed 4,096 events. The [24 CSV rows](worker-346aed32a5.csv) match the log field for field. Both clients passed eight audits each, ending at offset 32,772 per topic including four readiness markers. The groups committed through each observed end. The log confirms project cleanup.
+The operator ran `.\bench\perf\test.ps1` in PowerShell. Project `perf-346aed32a5` built and ran the SDK first, then native Kotlin on the same broker. Each used one partition, rotating keys, unordered handlers, no simulated delays and no rate target. Each phase processed 4,096 events. The [24 CSV rows](data/worker-346aed32a5.csv) match the log field for field. Both clients passed eight audits each, ending at offset 32,772 per topic including four readiness markers. The groups committed through each observed end. The log confirms project cleanup.
 
 ### Measured records per second
 
@@ -29,7 +29,7 @@ Concurrent p99 from submission to handler completion fell from 31.401 to 27.885 
 
 ## Native-first repeat passed
 
-The operator ran `.\bench\perf\test.ps1 -NativeFirst`. Project `perf-abfd9439da` used the same profile in reverse order. All [24 rows](worker-abfd9439da.csv) matched the log and all 16 audits passed. Both groups reached offset 32,772 and Compose removed the project.
+The operator ran `.\bench\perf\test.ps1 -NativeFirst`. Project `perf-abfd9439da` used the same profile in reverse order. All [24 rows](data/worker-abfd9439da.csv) matched the log and all 16 audits passed. Both groups reached offset 32,772 and Compose removed the project.
 
 | Phase | Client | Run 1 | Run 2 | Run 3 | Median records/s |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -46,7 +46,7 @@ Both clients made nine backlog commits per round. In round two, reported commit 
 
 ## First paced run passed with a timing caveat
 
-The operator ran `.\bench\perf\test.ps1 -Count 65536 -Rate 5000`. Project `perf-d106514b3e` ran SDK first with the same one-partition profile. All [24 phase rows](worker-d106514b3e.csv) matched the log. Eight audits per client verified 524,292 records each, including four markers, and both groups committed through the final offset. Cleanup completed.
+The operator ran `.\bench\perf\test.ps1 -Count 65536 -Rate 5000`. Project `perf-d106514b3e` ran SDK first with the same one-partition profile. All [24 phase rows](data/worker-d106514b3e.csv) matched the log. Eight audits per client verified 524,292 records each, including four markers, and both groups committed through the final offset. Cleanup completed.
 
 The target applied to publishing and concurrent traffic in bursts of 64 every 12.8 ms for about 13.1 seconds per phase. Backlog consumption ran without a rate limit. Rounding and the final burst explain small differences from the target.
 
@@ -71,9 +71,9 @@ Both Docker runs passed with 65,536 records per phase, 5,000 records/s offered, 
 
 | Run order and client | Publish receipt | Concurrent receipt | Concurrent handler completion from scheduled time | Concurrent records/s | Backlog records/s |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| [SDK first](worker-284825d35a.csv), SDK | 9.848 | 5.403 | 7.739 | 4,999 | 22,895 |
+| [SDK first](data/worker-284825d35a.csv), SDK | 9.848 | 5.403 | 7.739 | 4,999 | 22,895 |
 | SDK first, native | 6.517 | 5.095 | 6.185 | 5,003 | 675,746 |
-| [Native first](worker-3990b899c1.csv), SDK | 5.060 | 5.301 | 7.647 | 4,999 | 23,335 |
+| [Native first](data/worker-3990b899c1.csv), SDK | 5.060 | 5.301 | 7.647 | 4,999 | 23,335 |
 | Native first, native | 3.888 | 3.880 | 4.127 | 5,003 | 620,669 |
 
 The previous 17.634 ms standalone SDK median did not recur. The SDK-first project still had standalone SDK p99s from 4.974 to 10.147 ms and native p99s from 3.980 to 7.375 ms. Timing remains variable. Each measured SDK backlog used 8,258 frames and 132 commits in both orders. The rate cap limits concurrent throughput comparisons, so use backlog drain time and concurrent tail latency to judge the next runs.
@@ -86,10 +86,10 @@ Each setting links to the raw rounds. Rates and p99s are medians across three me
 
 | Handler limit | SDK backlog records/s (range) | Native backlog records/s | SDK frames per backlog | SDK concurrent p99 ms | Native concurrent p99 ms |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| [8](worker-be4c71a19f.csv) | 22,761 (22,507–22,838) | 632,869 | 8,258 | 8.490 | 4.578 |
-| [16](worker-f3ddfcf3a4.csv) | 44,459 (43,843–44,770) | 702,144 | 4,195 | 6.340 | 4.391 |
-| [32](worker-99b064a8a8.csv) | 71,969 (70,915–77,158) | 674,145 | 2,098 | 5.914 | 4.368 |
-| [64](worker-eebaf0e490.csv) | 120,403 (107,571–121,773) | 668,358 | 1,049 | 5.820 | 4.299 |
+| [8](data/worker-be4c71a19f.csv) | 22,761 (22,507–22,838) | 632,869 | 8,258 | 8.490 | 4.578 |
+| [16](data/worker-f3ddfcf3a4.csv) | 44,459 (43,843–44,770) | 702,144 | 4,195 | 6.340 | 4.391 |
+| [32](data/worker-99b064a8a8.csv) | 71,969 (70,915–77,158) | 674,145 | 2,098 | 5.914 | 4.368 |
+| [64](data/worker-eebaf0e490.csv) | 120,403 (107,571–121,773) | 668,358 | 1,049 | 5.820 | 4.299 |
 
 CPU is the median of the JVM and Go CPU times summed within each SDK round. Peaks are the highest observed process readings across each project, including warm-up and prior audit work. They need not coincide.
 
@@ -112,12 +112,12 @@ Each row links to the raw rounds. Values are medians of the three measured round
 
 | Limit | Delay | SDK backlog | Native backlog | SDK p99 | Native p99 | SDK CPU ms |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: |
-| 8 | [None](worker-8178948560.csv) | 23,569 | 580,108 | 7.330 | 4.417 | 4,080 |
-| 8 | [25 ms](worker-b622c620f7.csv) | 10,827 | 19,310 | 31.963 | 28.993 | 4,030 |
-| 32 | [None](worker-edcced8b08.csv) | 77,857 | 685,546 | 5.908 | 4.380 | 1,280 |
-| 32 | [25 ms](worker-f66cb49222.csv) | 15,752 | 19,314 | 30.140 | 28.956 | 1,360 |
-| 64 | [None](worker-3ce300c41b.csv) | 119,522 | 644,323 | 5.604 | 4.341 | 950 |
-| 64 | [25 ms](worker-f9344e2d70.csv) | 16,995 | 19,300 | 18.556 | 16.786 | 920 |
+| 8 | [None](data/worker-8178948560.csv) | 23,569 | 580,108 | 7.330 | 4.417 | 4,080 |
+| 8 | [25 ms](data/worker-b622c620f7.csv) | 10,827 | 19,310 | 31.963 | 28.993 | 4,030 |
+| 32 | [None](data/worker-edcced8b08.csv) | 77,857 | 685,546 | 5.908 | 4.380 | 1,280 |
+| 32 | [25 ms](data/worker-f66cb49222.csv) | 15,752 | 19,314 | 30.140 | 28.956 | 1,360 |
+| 64 | [None](data/worker-3ce300c41b.csv) | 119,522 | 644,323 | 5.604 | 4.341 | 950 |
+| 64 | [25 ms](data/worker-f9344e2d70.csv) | 16,995 | 19,300 | 18.556 | 16.786 | 920 |
 
 At 64 the delayed SDK backlog drained 57% faster than at eight and 8% faster than at 32. Both clients slowed substantially. Each phase injected 131 waits totaling 3.275 seconds if serialized. The interval of 500 matches the configured poll limit. That alignment and the 64-record publication bursts may favor particular settings. This is a deterministic stress case, not a model of a production database.
 
@@ -133,10 +133,10 @@ Median of three measured rounds per project. Throughput is in records/s. The las
 
 | Mode and raw data | SDK backlog | Native backlog | SDK concurrent | SDK p99 | SDK undelayed p99 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| [Unordered](worker-e50f2711d4.csv) | 123,927 | 615,167 | 5,001 | 6.095 | 5.684 |
-| [Unordered with delays](worker-b2a29a13bf.csv) | 17,444 | 20,456 | 5,000 | 19.295 | 18.934 |
-| [Partition order](worker-309a21bb72.csv) | 3,265 | 680,138 | 5,000 | 8.365 | 8.044 |
-| [Partition order with delays](worker-f89624b257.csv) | 2,804 | 19,213 | 4,997 | 32.478 | 32.131 |
+| [Unordered](data/worker-e50f2711d4.csv) | 123,927 | 615,167 | 5,001 | 6.095 | 5.684 |
+| [Unordered with delays](data/worker-b2a29a13bf.csv) | 17,444 | 20,456 | 5,000 | 19.295 | 18.934 |
+| [Partition order](data/worker-309a21bb72.csv) | 3,265 | 680,138 | 5,000 | 8.365 | 8.044 |
+| [Partition order with delays](data/worker-f89624b257.csv) | 2,804 | 19,213 | 4,997 | 32.478 | 32.131 |
 
 The ordered worker kept pace with fresh traffic in short trials. It drained an existing backlog much more slowly. A continuously backlogged worker may therefore struggle to recover at the same incoming rate. The elevated undelayed p99 shows the impact extends beyond deliberately delayed records. These aggregate measurements cannot distinguish same-partition waits from cross-partition blocking.
 
@@ -154,4 +154,4 @@ The [ordered recovery investigation](ordered-recovery.md) measured the poll comp
 
 ## Open decisions
 
-Keep the current batch size, scheduling and replica defaults pending the [load and failure matrix](../VERIFICATION.md#sdk-and-engine-benchmark). The one-worker test has no production downstream effects, independent collector, continuous lag samples, fault injection, multi-worker handoff or cloud network. It cannot establish the production capacity curve or a KEDA threshold.
+Keep the current batch size, scheduling and replica defaults pending the [load and failure matrix](../project/VERIFICATION.md#sdk-and-engine-benchmark). The one-worker test has no production downstream effects, independent collector, continuous lag samples, fault injection, multi-worker handoff or cloud network. It cannot establish the production capacity curve or a KEDA threshold.

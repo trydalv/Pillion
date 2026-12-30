@@ -14,9 +14,9 @@ Each target links to all rounds including warm-up. The tables use medians of the
 
 | Per-partition target | Backlog records/s (range) | Time to drain | CPU seconds | Single-partition polls / polls | Delivery frames | Fetch writes |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [2,048 KiB](worker-44ae9d9d15.csv) | 2,952 (2,944–2,988) | 22.194 s | 32.29 | 121 / 132 | 64,296 | 3 |
-| [8 KiB](worker-f2e4fc3679.csv) | 7,048 (6,982–7,107) | 9.298 s | 13.51 | 34 / 159 | 27,375 | 40 |
-| [2 KiB](worker-6420fab237.csv) | 21,910 (21,377–21,979) | 2.991 s | 4.49 | 27 / 174 | 7,994 | 157 |
+| [2,048 KiB](data/worker-44ae9d9d15.csv) | 2,952 (2,944–2,988) | 22.194 s | 32.29 | 121 / 132 | 64,296 | 3 |
+| [8 KiB](data/worker-f2e4fc3679.csv) | 7,048 (6,982–7,107) | 9.298 s | 13.51 | 34 / 159 | 27,375 | 40 |
+| [2 KiB](data/worker-6420fab237.csv) | 21,910 (21,377–21,979) | 2.991 s | 4.49 | 27 / 174 | 7,994 | 157 |
 
 The 2 KiB setting delivered 7.42 times the baseline recovery rate while using about 86% less CPU time per backlog. Median Kafka Fetch writes per backlog rose from 3 to 157. These counts include prefetch. They are separate from commits, which rose from a median 132 to 174. Request cost per second matters for broker capacity because the faster worker also finishes sooner.
 
@@ -42,7 +42,7 @@ The [page tests](../../engine/internal/delivery/partition_mix_test.go) confirm t
 
 ## Loopback evidence
 
-The [simulator harness](../../engine/simulator/poll_mix_test.go) runs isolated one- and three-broker kfake clusters. It launches a separate [engine test](../../engine/poll_mix_test.go) so the consumer uses the engine's pinned client. No additional dependencies. The [30 observations](poll-mix.csv) came from a single run of `go -C engine/simulator test -count=1 -v -run '^TestPollMix$' .`.
+The [simulator harness](../../engine/simulator/poll_mix_test.go) runs isolated one- and three-broker kfake clusters. It launches a separate [engine test](../../engine/poll_mix_test.go) so the consumer uses the engine's pinned client. No additional dependencies. The [30 observations](data/poll-mix.csv) came from a single run of `go -C engine/simulator test -count=1 -v -run '^TestPollMix$' .`.
 
 - `MIX` uses actual Kafka group polls, decoding, the ordered scheduler, immediate in-process successes and one explicit commit per completed page. The test independently checks IDs, offset order, per-frame exclusion, total deliveries, predicted frames, metrics and final committed group offsets. It isolates poll composition from handler and transport time.
 - `RPC` drives the actual Subscribe loop over loopback gRPC with a Go peer that acknowledges each full frame immediately. It checks producer-recorded partition and offset positions, drain, group offsets and frame counts. Timing starts at the first received frame and ends at stream completion. This peer does no business work or Avro decoding. The run overlapped a Docker build, so treat timings as illustrative.
@@ -97,7 +97,7 @@ The [broker test](../../engine/catch_up_test.go) drives the actual Subscribe loo
 | hot | 8 KiB | unfinished, 56,064 undelivered | n/a | 4.73 s | 1.97 s |
 | hot | 2 KiB | unfinished, 57,152 undelivered | n/a | 4.07 s | 1.87 s |
 
-The table uses the sequential run. An earlier run with the three profiles in parallel gave the same completion and stall pattern with different timings. Both are in the [raw observations](broker-catch-up.csv), with a single-broker run of `TestLiveCatchUp`. Times start at the first delivery. `startup_ms` records the wait before it, which reached 10 seconds with one slot and at most 21 ms with three.
+The table uses the sequential run. An earlier run with the three profiles in parallel gave the same completion and stall pattern with different timings. Both are in the [raw observations](data/broker-catch-up.csv), with a single-broker run of `TestLiveCatchUp`. Times start at the first delivery. `startup_ms` records the wait before it, which reached 10 seconds with one slot and at most 21 ms with three.
 
 - The one-slot stalls match the pinned client's documentation. It issues requests to brokers in turn, and a broker with no data may hold the only slot for the whole wait. The one-slot runs in `idle` and `hot` made only eight or nine Fetch writes each. The test did not trace individual requests.
 - With three slots, smaller targets still improved `balanced` and `idle`. They did not help `hot`, as expected from the frame bound above, and increased its Fetch writes from 304 to 904.
@@ -110,7 +110,7 @@ These are simulator results. They establish the interaction. They do not predict
 
 **Result.** The stall reproduces on real Kafka with the release setting. One fetch slot per broker removes it in both rounds of the balanced, idle and hot profiles. Two slots over three brokers still fall behind, so a fixed count is unsafe on a larger cluster. A 250 ms broker wait with one slot shortens the delay but does not keep up.
 
-[The runner](../../engine/fetch-policy.ps1) started three disposable cp-kafka 7.8.0 brokers with replication factor three on a 4-CPU Linux host, 30 December 2026. It used the same profiles, load and gRPC peer as the simulator sweep. Two rounds ran in opposite policy order. All 57 cases passed their order, duplicate and offset checks. See the [raw observations](fetch-policy.csv). An earlier attempt was discarded after the test misreported an unfinished case as a transport error. Its completed cases showed the same pattern.
+[The runner](../../engine/fetch-policy.ps1) started three disposable cp-kafka 7.8.0 brokers with replication factor three on a 4-CPU Linux host, 30 December 2026. It used the same profiles, load and gRPC peer as the simulator sweep. Two rounds ran in opposite policy order. All 57 cases passed their order, duplicate and offset checks. See the [raw observations](data/fetch-policy.csv). An earlier attempt was discarded after the test misreported an unfinished case as a transport error. Its completed cases showed the same pattern.
 
 Each traffic cell gives time to catch up with live input / live p99, in seconds, for rounds 1 and 2. `behind` means the consumer had not caught up when input stopped. `unfinished` means records were still undelivered after 30 seconds.
 

@@ -2,7 +2,7 @@
 
 29 December 2026 · Working tree on `feature/m3-delivery-engin` based on `dbcc9b1`
 
-The [dependency policy](../DEPENDENCIES.md) accepts the current Go and Kotlin runtime components for their documented purposes. Existing experience with franz-go supports keeping it as the production client. New modules from the same publisher still need review. The Grafana integration currently consists of a dashboard.
+The [dependency policy](../project/DEPENDENCIES.md) accepts the current Go and Kotlin runtime components for their documented purposes. Existing experience with franz-go supports keeping it as the production client. New modules from the same publisher still need review. The Grafana integration currently consists of a dashboard.
 
 ## Evidence
 
@@ -15,4 +15,4 @@ The [dependency policy](../DEPENDENCIES.md) accepts the current Go and Kotlin ru
 
 This initial inventory predates [automated checks and Go updates](dependency-checks.md). It does not verify binary provenance, license compliance, vulnerability status or the complete resolved graph.
 
-Next, follow the [release checks](../MILESTONES.md#dependency-governance) and record the resolved versions and findings for the candidate revision. Keep the [subscription lifecycle experiment](../VERIFICATION.md#subscription-lifecycle) as the next engineering task.
+Next, follow the [release checks](../project/MILESTONES.md#dependency-governance) and record the resolved versions and findings for the candidate revision. Keep the [subscription lifecycle experiment](../project/VERIFICATION.md#subscription-lifecycle) as the next engineering task.

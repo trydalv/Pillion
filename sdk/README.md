@@ -52,7 +52,7 @@ fun transferCodec(schemas: Map<String, String>): AvroCodec<Transfer> =
     })
 ```
 
-The sample bundle contains `transfer/1` and `transfer/2`. Preserve exact text including whitespace. Reformatting a schema or omitting an older writer changes the [catalog ID](../docs/PROTOCOL.md#catalog-id-for-a-pinned-topic). The SDK computes it automatically. A mismatch stops the stream before the first event. Check the bundle and sidecar version together.
+The sample bundle contains `transfer/1` and `transfer/2`. Preserve exact text including whitespace. Reformatting a schema or omitting an older writer changes the [catalog ID](../docs/design/PROTOCOL.md#catalog-id-for-a-pinned-topic). The SDK computes it automatically. A mismatch stops the stream before the first event. Check the bundle and sidecar version together.
 
 The constructor that takes parsed Avro schemas and custom implementations of `Codec` send only the logical name. They work with unpinned local peers. For the pinned sample and Confluent mode pass the codec returned by `fromSchemaJson` directly. Do not wrap it in a generic codec.
 
@@ -88,7 +88,7 @@ suspend fun <T : Any> handle(
 }
 ```
 
-A normal return signals success. Throw `RetryEvent()` for a transient handler failure or `RejectEvent()` for permanent rejection. By default the engine stops on rejection. Only an approved unordered binding can quarantine an explicit rejection after durable confirmation. See the [recovery policy](../docs/RECOVERY.md). Other exceptions terminate processing. For partial success use `subscribeBatch` and return one `Decision` per input in order. Concurrent handlers may run on different partitions. The sidecar controls ordering. Move blocking work onto an appropriate dispatcher.
+A normal return signals success. Throw `RetryEvent()` for a transient handler failure or `RejectEvent()` for permanent rejection. By default the engine stops on rejection. Only an approved unordered binding can quarantine an explicit rejection after durable confirmation. See the [recovery policy](../docs/operations/RECOVERY.md). Other exceptions terminate processing. For partial success use `subscribeBatch` and return one `Decision` per input in order. Concurrent handlers may run on different partitions. The sidecar controls ordering. Move blocking work onto an appropriate dispatcher.
 
 Set `requirePartitionOrder = true` on `subscribe` or `subscribeBatch` when a handler relies on per-partition order. The SDK checks the sidecar's response on each open, including reconnects. An unordered binding fails before any delivery. Omitting the option accepts either mode. Neither mode guarantees order across partitions.
 
@@ -126,4 +126,4 @@ Read `subscriptionStates.value` from your application readiness check or collect
 
 Completing the shutdown signal during backoff stops retries. An interrupted drain can still throw. Cancellation aborts unfinished work and can cause redelivery after a business effect. A competing live owner, bad catalog, decoder error or unexpected handler exception requires investigation. An exception from a handler's own gRPC client propagates even if its code is UNAVAILABLE.
 
-The [protocol](../docs/PROTOCOL.md) and [engine guide](../engine/README.md) describe deadlines, replay, catalog restrictions and local security assumptions.
+The [protocol](../docs/design/PROTOCOL.md) and [engine guide](../engine/README.md) describe deadlines, replay, catalog restrictions and local security assumptions.

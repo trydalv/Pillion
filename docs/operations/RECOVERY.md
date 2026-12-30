@@ -1,0 +1,62 @@
+# Delivery recovery and controlled replay
+
+## Operating policy
+
+The current consumer processes one bounded poll per subscription. Configure policies on each subscription in the same JSON as the group and topic. All topic names below are examples. Access, retention, provisioning and authorization stay with the platform.
+
+```json
+{
+  "Topic": "orders",
+  "Group": "example.analytics",
+  "Ordering": "none",
+  "MissingOffset": "stop",
+  "WarnAgeSeconds": 3600,
+  "QuarantineTopic": "orders.analytics.quarantine"
+}
+```
+
+- `MissingOffset` defaults to `stop` in cloud mode and `earliest` in local mode. A genuinely new group or partition needs an approved starting point. To bootstrap from retained history, explicitly allow `earliest`, process and verify each partition's committed position, then roll back to `stop`. An empty partition may still lack a checkpoint. Verify the activation plan before adding partitions. An out-of-range fetch fails even when earliest bootstrap is enabled.
+- `WarnAgeSeconds` checks the timestamp of fetched records and emits `retention_risk` at most once per minute per subscription and process. Zero disables the check. The template's hour is an example. Subtract detection, remediation and catch-up time from effective retention when choosing the threshold. Also monitor broker log start, committed position, consumer lag and last progress externally. A stopped consumer cannot report the age of unfetched records. Size-based retention and incorrect producer clocks can invalidate age estimates.
+- Leave `QuarantineTopic` absent unless the service owner has explicitly agreed to skipping a permanently rejected event. It is valid only for `none`. Configure a separate pre-existing, access-restricted topic per subscription, with sufficient replication, minimum in-sync replicas, retention and message-size headroom for a JSON envelope carrying Base64 fields. A source broker topic must never double as a quarantine target.
+
+### Failure handling
+
+| Observed condition | Engine behavior | Operator action |
+| --- | --- | --- |
+| Transient handler failure | Retry with a new token up to three total attempts. Jittered waits are 50–99 ms and 100–199 ms. | Fix the dependency. Counts reset after reconnect. |
+| Rejection or exhausted retries under partition ordering | The failed head stays unresolved. Other partitions from the current poll can finish. The stream then stops. | Repair the event or handler and reopen. A hot partition can still stall the next poll. |
+| Exhausted retries under unordered delivery | Stop without resolving the failure. | Diagnose before resuming. Exhaustion alone never allows quarantine. |
+| Explicit unordered rejection with approved quarantine | Resolve only after the shared producer confirms the quarantine record. No destination or no confirmation means no progress past the rejection. | Inspect and deduplicate the quarantine records. On uncertainty reconcile before intervening. |
+| Five distinct failed positions in ten seconds | Stop before acting on the triggering result frame and return UNAVAILABLE for a 30-second cooldown. The next open probes recovery. | Investigate a handler-wide outage. Up to four earlier independent rejections may already have been quarantined. The breaker is local to a subscription and pod. |
+| Disconnected application or expired poll | Close the consumer, invalidate credits, rejoin from committed progress on reconnect. | Reconcile repeated effects using source and event ID. |
+| Lost broker or group coordinator | Log `consumer_lost` with the failed operation and a fixed reason. Close the consumer and rejoin from committed progress. Log `consumer_resumed` with the pause once records flow again. | Expect some redelivery. Check broker health if losses repeat or no resume follows. A quiet topic also delays the resume message. |
+| Missing checkpoint or offset outside retention | Report FAILED_PRECONDITION under the stop policy. | Preserve logs and compare group offsets against broker log start and end. Escalate loss. Never silently jump to the end. |
+
+Use the optional [Loki alert example](../../deployment/observability/recovery.loki.yaml) if your log pipeline exposes matching labels. It is deliberately outside the Argo CD manifests. Adapt routing, labels and windows and test notification delivery before relying on it. Monitor `offset_missing`, `offset_out_of_range`, `record_blocked`, `handler_outage`, `quarantine_uncertain` and `quarantine_confirmed`. These signals omit payloads and customer keys. A malformed record, missing sidecar identity or unrecognized writer fails the poll before handler dispatch. Correct the mapping or upstream defect. These failures never cause automatic quarantine.
+
+## Authorized replay of a single original position
+
+1. Obtain an incident ticket and service-owner approval. Record environment, cluster, topic incarnation, group, subscription, catalog, source partition and offset, reason, target, handler version and operator. Confirm the failing condition is fixed. Use a dedicated operator identity limited to reading the required quarantine data and writing the approved isolated recovery target. Do not give the runtime sidecar replay privileges.
+2. Verify the target feeds only the intended handler. A dedicated recovery binding needs its own group and the same approved schema IDs as the original data. Confirm authorization, identity deduplication, ordering implications and access to data before reading it. Never replay to the shared source by default. Do not reset the live group.
+3. Export the exact Kafka quarantine **values** for the approved position into a restricted temporary stream, one JSON object per copy. Use the original cluster and approved topic only. The Kafka key encodes subscription, group, original topic, partition and offset, so retries of the same position can be detected. Match the key to the envelope. Keep raw data out of logs, tickets and Git.
+4. Preview the values using the local tool below. It reads at most 16 MiB and rejects conflicting copies, missing identity headers, scope mismatches and invalid framing. It performs no network operations. It cannot grant access, establish provenance or verify your approvals.
+5. With the approved operator publisher, send **one** copy to the isolated target. Decode the envelope's Base64 `Key`, `Value` and `Headers[].Value` to their exact original Kafka bytes. Preserve nulls, empty bytes, duplicate headers, header order, original event ID, source and existing schema prefix. A null `Value` is a tombstone. Do not publish the JSON envelope as an event and do not frame the Avro value twice. Keep the original timestamp and coordinates in the audit record. Do not use offsets from another cluster.
+6. Wait for broker confirmation, then verify exactly one intended business effect or a known duplicate. Stop on an uncertain write. Record the target position, count, outcome and reviewer. Rate-limit to one reviewed position at a time. Dispose of temporary data under the organization's retention policy. Keep the quarantine evidence until the approved expiry.
+
+Example from `engine/` using an approved export in a secure directory outside Git. Use a byte-preserving shell redirect for UTF-8 input.
+
+```sh
+go run ./cmd/replay-plan -subscription analytics -group example.analytics -topic orders -partition 0 -offset 7 -catalog orders-v1 -target orders.analytics.recovery < /secure/approved-values.jsonl
+```
+
+### Duplicate effects and unknown publications
+
+A crash between durable quarantine and source commit can create two quarantine copies. A crash after the handler's effect but before the source commit can redeliver an already applied event. Use an atomic inbox entry keyed by `(source, event ID)` in the same transaction as the business change, or the receiving system's idempotency mechanism. Deduplicating quarantine copies by position addresses a different problem from deduplicating business events.
+
+Keep each publication's stable identity and individual receipt. Reconcile UNKNOWN and missing receipts against the originating outbox, a permitted readback or the downstream effect ledger. Retry only under an explicit duplicate-safe policy and preserve the ID. Never replay an entire mixed batch because a connection failed.
+
+## Local fault tests
+
+For a simulator run without Docker, run `go run .` from `engine/simulator/` with Go 1.26 or later. This changes simulated leadership and kills real test processes. Set `M6_SECONDS` to change the four-second publication window. The [local evidence](../evidence/M6-local.md) separates these results from real broker qualification.
+
+Run `.\engine\recovery.ps1` from the repository root with Docker Desktop using Linux containers. The script starts three disposable Kafka brokers and uses synthetic data with replication factor three and minimum ISR two. It kills the initial partition leader, checks replacement leadership, restarts the original broker, then executes the application and sidecar crash tests. No host ports, Docker socket mount or cloud credentials are required. The script cleans up only its own Compose project. Results remain under `engine/build/m6-*/`. The default publication window is 30 seconds. `-Seconds` accepts 20–150 seconds. This is a short fault exercise. Run a separate long soak and staging qualification before pilot approval.

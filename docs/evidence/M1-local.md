@@ -24,7 +24,7 @@ This short cold run includes initial stream setup and echo verification. It cont
 
 ## Warm burst results (dd7d0d3)
 
-User ran `./smoke.ps1 -Measure` successfully on Docker Desktop. Each path used one warm-up followed by three measured bursts of 100,000 × 256-byte Avro datums. Echo used 64 records per frame, up to eight frames in flight. The producer used idempotence, all ISR acknowledgements and 5 ms linger on a single local broker. The native consumer verified all measured records after publication. See [captured counters](M1-bursts.txt).
+User ran `./smoke.ps1 -Measure` successfully on Docker Desktop. Each path used one warm-up followed by three measured bursts of 100,000 × 256-byte Avro datums. Echo used 64 records per frame, up to eight frames in flight. The producer used idempotence, all ISR acknowledgements and 5 ms linger on a single local broker. The native consumer verified all measured records after publication. See [captured counters](data/M1-bursts.txt).
 
 | Mode | Records/s by round | Median records/s | p50 ms | p95 ms | p99 ms |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -36,7 +36,7 @@ Latency columns are medians of round percentiles, not pooled percentiles. Each m
 
 ## Bounded producer comparison (22aeb2e)
 
-The user's Docker run of `./smoke.ps1 -Compare` passed all six paths. [Raw counters](M1-compare.txt) include warm-ups and drain timings. Each Kafka producer delivered three measured bursts of 100,000 records, verified by the Kotlin reader after publishing. These five producer paths cover 1.5 million measured Kafka records. Echo is separate. No application effect, business transaction or concurrent consumption was tested.
+The user's Docker run of `./smoke.ps1 -Compare` passed all six paths. [Raw counters](data/M1-compare.txt) include warm-ups and drain timings. Each Kafka producer delivered three measured bursts of 100,000 records, verified by the Kotlin reader after publishing. These five producer paths cover 1.5 million measured Kafka records. Echo is separate. No application effect, business transaction or concurrent consumption was tested.
 
 | Mode | Records/s by round | Median records/s | p50 ms | p95 ms | p99 ms |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -53,7 +53,7 @@ The franz-go streaming median was 78.5% higher than confluent-kafka-go. Relative
 
 ## Paced publication with a Kotlin verifier (454c138)
 
-The user's Docker run of `./smoke.ps1 -Paced` passed all six combinations. [Raw counters](M1-paced.txt) include warm-up. Each path used one warm-up and three measured rounds of 500,000 records at each rate. All nine million measured records passed verification, twelve million including warm-ups. Each 256-byte Avro datum had a synthetic ID and one of 1,024 keys. The Kotlin reader checked schema framing, key, payload, uniqueness and counts against broker offsets.
+The user's Docker run of `./smoke.ps1 -Paced` passed all six combinations. [Raw counters](data/M1-paced.txt) include warm-up. Each path used one warm-up and three measured rounds of 500,000 records at each rate. All nine million measured records passed verification, twelve million including warm-ups. Each 256-byte Avro datum had a synthetic ID and one of 1,024 keys. The Kotlin reader checked schema framing, key, payload, uniqueness and counts against broker offsets.
 
 | Publisher | Target/s | Verified/s | Confirmation p99 ms | Verified p50 ms | Verified p95 ms | Verified p99 ms | Peak outstanding |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -70,7 +70,7 @@ All paths kept within 0.2% of the offered rate. At 100k/s franz-go verified p99 
 
 ## Full streaming path (c3fc419)
 
-The user's Docker Desktop run of `./smoke.ps1 -FullPath` passed all record checks. [Raw counters](M1-fullpath.txt) include warm-ups. Native Kotlin used JVM Kafka clients. Each Go variant used the same client for production and manual consumption, with gRPC between Go and Kotlin in both directions. Three 500,000-record samples per combination, nine million measured and three million warm-up records in total. The benchmark verified payloads, keys, schema framing, counts and uniqueness. It did not exercise commits or rebalances.
+The user's Docker Desktop run of `./smoke.ps1 -FullPath` passed all record checks. [Raw counters](data/M1-fullpath.txt) include warm-ups. Native Kotlin used JVM Kafka clients. Each Go variant used the same client for production and manual consumption, with gRPC between Go and Kotlin in both directions. Three 500,000-record samples per combination, nine million measured and three million warm-up records in total. The benchmark verified payloads, keys, schema framing, counts and uniqueness. It did not exercise commits or rebalances.
 
 | Path | Target/s | Verified/s | p50 ms | p95 ms | p99 ms | Confirmation p99 ms | Peak outstanding | CPU µs/record | Peak MiB |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -93,7 +93,7 @@ Start experiments at 64 records per gRPC frame, 8,192 maximum unconfirmed record
 
 ## Read batch diagnostic (c750b96)
 
-The user's `./smoke.ps1 -Diagnose` run on 2026-12-27 completed three franz-go trials at 100,000 scheduled records/s. Each trial used 64-record publish frames and one warm-up followed by three measured rounds of 500,000 records each. [Raw counters](M1-diagnostic.txt) cover 4.5 million measured records and 1.5 million warm-up records. All passed the verifier.
+The user's `./smoke.ps1 -Diagnose` run on 2026-12-27 completed three franz-go trials at 100,000 scheduled records/s. Each trial used 64-record publish frames and one warm-up followed by three measured rounds of 500,000 records each. [Raw counters](data/M1-diagnostic.txt) cover 4.5 million measured records and 1.5 million warm-up records. All passed the verifier.
 
 | Trial | Read batch | Verified/s | Total p99 ms | Schedule to admission p99 ms | Admission to verification p99 ms | Go CPU µs/record | Go peak RSS MiB |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -109,7 +109,7 @@ In the slowest measured round (first control, sample 2), throughput dropped to 5
 
 ## Consumer group scaling and crash recovery (b03fe34)
 
-On 2026-12-27 the user ran `./scale.ps1 -IncludeCrash` in Docker Desktop. [Trial counters and partition transitions](M1-scale.txt) cover 2,400,000 unique events across five independent local topics. Within each trial, 480,000 Avro records were paced at 100,000 records/s across 12 partitions. Each worker ran a Go consumer and Kotlin verifier. A separate Kotlin producer fed the broker. Unlike the full-path test, these trials measured consumer scaling with real group assignment and an explicit processing ACK and commit per poll.
+On 2026-12-27 the user ran `./scale.ps1 -IncludeCrash` in Docker Desktop. [Trial counters and partition transitions](data/M1-scale.txt) cover 2,400,000 unique events across five independent local topics. Within each trial, 480,000 Avro records were paced at 100,000 records/s across 12 partitions. Each worker ran a Go consumer and Kotlin verifier. A separate Kotlin producer fed the broker. Unlike the full-path test, these trials measured consumer scaling with real group assignment and an explicit processing ACK and commit per poll.
 
 | Workers | Partitions each | Records each | Verified/s | p50 ms | p99 ms | All commits observed ms |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

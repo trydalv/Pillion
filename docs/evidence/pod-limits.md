@@ -1,6 +1,6 @@
 # Load test at the pod limits
 
-30 December 2026 · [Reproduction](../../bench/perf/README.md#load-test-at-the-deployment-limits) · [Before](pod-limits-before.csv) and [after](pod-limits-after.csv) the change
+30 December 2026 · [Reproduction](../../bench/perf/README.md#load-test-at-the-deployment-limits) · [Before](data/pod-limits-before.csv) and [after](data/pod-limits-after.csv) the change
 
 **Decision.** Fetch at most 256 KiB per partition, set `GOMEMLIMIT` to 400 MiB in the deployment template and use a 12 second group session. The earlier settings ran out of memory on extremely compressible messages and paused for about a minute when a broker failed.
 
