@@ -21,23 +21,23 @@ import kotlin.system.exitProcess
 
 // One packaged SDK consumer against a separately limited release sidecar.
 // A native producer stands in for other services writing to the same topic.
-private const val brokers = "broker1:29092,broker2:29092,broker3:29092"
-private const val source = "urn:local:transfers"
-private const val keys = 256
-private const val late = 1_000_000_000L
-private val topic = System.getenv("TOPIC")
+internal const val brokers = "broker1:29092,broker2:29092,broker3:29092"
+internal const val source = "urn:local:transfers"
+internal const val keys = 256
+internal const val late = 1_000_000_000L
+internal val topic = System.getenv("TOPIC")
 private val group = System.getenv("GROUP")
-private val bytes = System.getenv("RECORD_BYTES").toInt()
-private val backlog = System.getenv("BACKLOG").toInt()
-private val rate = System.getenv("RATE").toLong()
-private val seconds = System.getenv("SECONDS").toInt()
+internal val bytes = System.getenv("RECORD_BYTES").toInt()
+internal val backlog = System.getenv("BACKLOG").toInt()
+internal val rate = System.getenv("RATE").toLong()
+internal val seconds = System.getenv("SECONDS").toInt()
 private val unique = System.getenv("UNIQUE_PERCENT").toInt()
-private val fault = System.getenv("FAULT") == "1"
+internal val fault = System.getenv("FAULT") == "1"
 private val live = (rate * seconds).toInt()
-private val total = backlog + live
-private fun now() = System.nanoTime()
+internal val total = backlog + live
+internal fun now() = System.nanoTime()
 
-private data class Transfer(val number: Long, val amount: Long, val currency: String)
+internal data class Transfer(val number: Long, val amount: Long, val currency: String)
 
 // Mix fresh random text with a repeated phrase, so a record compresses by
 // roughly 133 / UNIQUE_PERCENT whatever the producer batch holds.
@@ -56,9 +56,9 @@ private val pool: List<String> = run {
         }
     }
 }
-private fun value(id: Int) = Transfer(id.toLong(), 1000L + id, pool[id % pool.size])
-private fun keyBytes(id: Int) = ByteBuffer.allocate(4).putInt(id % keys).array()
-private val codec = AvroCodec.fromSchemaJson<Transfer>("transfer/2",
+internal fun value(id: Int) = Transfer(id.toLong(), 1000L + id, pool[id % pool.size])
+internal fun keyBytes(id: Int) = ByteBuffer.allocate(4).putInt(id % keys).array()
+internal val codec = AvroCodec.fromSchemaJson<Transfer>("transfer/2",
     (1..2).associate { "transfer/$it" to File("fixtures/transfer-v$it.avsc").readText().trimEnd('\r', '\n') },
     { v, schema ->
         GenericData.Record(schema).apply {
@@ -94,7 +94,7 @@ private class Sender : AutoCloseable {
     override fun close() = producer.close()
 }
 
-private fun percentile(sorted: List<Long>, p: Int) =
+internal fun percentile(sorted: List<Long>, p: Int) =
     if (sorted.isEmpty()) -1 else sorted[(sorted.size * p + 99) / 100 - 1] / 1_000_000
 
 // The sidecar must finish with a commit for every record, including after replay.
@@ -216,7 +216,7 @@ private suspend fun trial() = coroutineScope {
 
 fun main() {
     try {
-        runBlocking { withTimeout(210_000) { trial() } }
+        runBlocking { withTimeout(210_000) { if (System.getenv("PUBLISH") == "1") publishTrial() else trial() } }
     } catch (e: Throwable) {
         e.printStackTrace()
         exitProcess(1)

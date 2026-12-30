@@ -20,6 +20,13 @@ $all = @(
     @{ Name='large';         Bytes=131072; Unique=16;  Backlog=4096;  Rate=40 }
     @{ Name='broker-loss';   Bytes=16384;  Unique=16;  Backlog=12800; Rate=300; Fault='coordinator' }
     @{ Name='leader-loss';   Bytes=16384;  Unique=16;  Backlog=12800; Rate=300; Fault='leader' }
+    # The SDK publishes. Backlog is an unpaced burst before the steady minute.
+    @{ Name='publish';       Bytes=16384;  Unique=16;  Backlog=25600; Rate=300; Publish=1 }
+    @{ Name='publish-large'; Bytes=131072; Unique=16;  Backlog=4096;  Rate=40; Publish=1 }
+    @{ Name='publish-max';   Bytes=900000; Unique=100; Backlog=512;   Rate=5; Publish=1 }
+    @{ Name='publish-loss';  Bytes=16384;  Unique=16;  Backlog=12800; Rate=300; Publish=1; Fault='any' }
+    @{ Name='both';          Bytes=16384;  Unique=16;  Backlog=25600; Rate=300; Publish=1; Consume=1 }
+    @{ Name='both-loss';     Bytes=16384;  Unique=16;  Backlog=12800; Rate=300; Publish=1; Consume=1; Fault='coordinator' }
     # The settings used before January 2027, for comparison.
     @{ Name='typical-old';     Bytes=16384;  Unique=16; Backlog=25600; Rate=300; FetchKiB=2048; GoLimit='off' }
     @{ Name='extreme-old';     Bytes=16384;  Unique=4;  Backlog=51200; Rate=300; FetchKiB=2048; GoLimit='off' }
@@ -78,7 +85,7 @@ try {
             $worker = "$project-$topic"
             Invoke-LoadDocker run -d --no-deps --name $worker -e "TOPIC=$topic" -e "GROUP=$group" -e "RECORD_BYTES=$($case.Bytes)" `
                 -e "BACKLOG=$($case.Backlog)" -e "RATE=$($case.Rate)" -e 'SECONDS=60' -e "UNIQUE_PERCENT=$($case.Unique)" `
-                -e "FAULT=$([int][bool]$case.Fault)" worker
+                -e "FAULT=$([int][bool]$case.Fault)" -e "PUBLISH=$([int]$case.Publish)" -e "CONSUME=$([int]$case.Consume)" worker
             $lost = ''
             if ($case.Fault) {
                 $deadline = (Get-Date).AddSeconds(120)
@@ -87,7 +94,7 @@ try {
                     Start-Sleep -Milliseconds 100
                 }
                 # Every broker leads a third of the partitions. One also coordinates the group.
-                $lost = Get-Coordinator $group
+                $lost = if ($case.Fault -eq 'any') { "$(($run - 1) % 3 + 1)" } else { Get-Coordinator $group }
                 if ($case.Fault -eq 'leader') { $lost = @('1','2','3' | Where-Object { $_ -ne $lost })[0] }
                 Invoke-LoadDocker kill -s SIGKILL "broker$lost"
                 Start-Sleep -Seconds 15
@@ -114,7 +121,7 @@ try {
             }
             $result = Select-String -LiteralPath $out -Pattern '^LOAD (.*)$' | Select-Object -First 1
             $row.outcome = if ($state -like '* true') { 'oom' } elseif ($exit -eq '0' -and $result) { 'ok' } else { 'failed' }
-            foreach ($field in 'record_bytes','ratio','records','caught_ms','live_p50_ms','live_p99_ms','live_max_ms','stall_ms','recovered_ms','reconnects','duplicates','missing') {
+            foreach ($field in 'record_bytes','ratio','records','caught_ms','live_p50_ms','live_p99_ms','live_max_ms','stall_ms','recovered_ms','reconnects','duplicates','missing','burst_ms','unknown','unknown_stored','interrupted','reordered') {
                 $row[$field] = if ($result -and $result.Line -match " $field=(\S+)") { $Matches[1] } else { '' }
             }
             $rows += [pscustomobject]$row
