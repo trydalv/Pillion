@@ -10,7 +10,7 @@ The maintainer set this direction on 30 December 2026. The aim is a refined, dep
 
 **Decided**
 
-- **Kafka only.** Provide strict partition order, commits only after the handler succeeds, quarantine and replay, and schema checks before business code runs. Other brokers and a general application runtime are out of scope.
+- **Kafka only, in both directions.** For publishing, provide clear receipts and schema checks. For consuming, provide strict partition order, commits only after the handler succeeds, quarantine and replay, and schema checks before business code runs. Other brokers and a general application runtime are out of scope.
 - **Sidecar per pod.** Each application keeps its own credentials, limits and failures. Kafka logic stays in the Go process and SDKs stay thin. A Kotlin-only organization may be better served by a shared library.
 - **Growth without needless complexity.** The product can expand beyond today's scope when an addition fits the rules below.
 
