@@ -4,6 +4,16 @@
 
 The [engineering review](REVIEW.md) separates the target design below from verified behavior. The [work order](MILESTONES.md) lists the remaining decisions before adoption.
 
+## Direction
+
+The maintainer set this direction on 30 December 2026.
+
+- **Kafka only.** The aim is safe ordered consumption from any language. That means strict partition order, commits only after the handler succeeds, quarantine and replay, and schema checks before business code runs. Other brokers and a general application runtime are out of scope.
+- **Proof before promises.** Publish the failure tests and measured per-pod limits alongside the software. Prefer a predictable limit to the highest throughput.
+- **Next to existing tools.** Dapr offers publish and subscribe across many brokers. Compare delivery behavior with Dapr, Confluent REST Proxy and Confluent Parallel Consumer from their current documentation before making public claims.
+
+Kotlin stays the first SDK. A second language SDK and distribution outside the organization follow production use by internal teams.
+
 ## Confirmed environment
 
 - Confluent Cloud with an existing Schema Registry. Avro is the event format. A centralized Kubernetes controller already provisions topics and ACLs. Assume access exists.
