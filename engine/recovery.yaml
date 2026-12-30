@@ -12,6 +12,10 @@ x-settings: &settings
   KAFKA_MIN_INSYNC_REPLICAS: 2
   KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
   KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 500
+  # Replace a dead leader well within the 15 second publish timeout, also when
+  # it was the controller. The default of 9 seconds left almost no margin.
+  KAFKA_BROKER_SESSION_TIMEOUT_MS: 6000
+  KAFKA_BROKER_HEARTBEAT_INTERVAL_MS: 1000
   KAFKA_HEAP_OPTS: "-Xms256m -Xmx384m"
 x-node: &node
   image: confluentinc/cp-kafka:7.8.0
