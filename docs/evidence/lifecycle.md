@@ -17,7 +17,7 @@ go -C engine vet ./...
 go -C contract/go test -count=1 ./...
 go -C engine/simulator run .
 go -C tools/dependencies run . -check
-$sdk = Get-ChildItem sdk/build/maven/com/github/trydalv/pillion-kotlin/*/*.module
+$sdk = Get-ChildItem sdk/build/maven/io/github/trydalv/pillion-kotlin/*/*.module
 go -C tools/dependencies run . -check -sdk $sdk.FullName
 ```
 

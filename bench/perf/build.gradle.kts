@@ -4,7 +4,7 @@ plugins {
 }
 repositories { mavenLocal(); mavenCentral() }
 dependencies {
-    implementation("com.github.trydalv:pillion-kotlin:0.1.0-SNAPSHOT")
+    implementation("io.github.trydalv:pillion-kotlin:0.1.0-SNAPSHOT")
     implementation("org.apache.kafka:kafka-clients:3.9.1")
     runtimeOnly("org.slf4j:slf4j-simple:2.0.17")
 }

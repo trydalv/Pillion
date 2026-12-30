@@ -1,0 +1,68 @@
+# Releasing
+
+[Documentation](../README.md) · [Workflow](../../.github/workflows/release.yaml) · [First release review](../evidence/release-review.md)
+
+A version tag on main starts the release. The image goes to `ghcr.io/trydalv/pillion` and the Kotlin SDK to Maven Central as `io.github.trydalv:pillion-kotlin`.
+
+## Release a version
+
+Published Maven versions can never be changed or removed. Test first and use a new version for every fix.
+
+1. Check that the review for this release is complete and main is green.
+2. Tag the commit and push the tag.
+
+   ```powershell
+   git switch main
+   git pull
+   git tag v0.1.0-alpha.1
+   git push origin v0.1.0-alpha.1
+   ```
+
+3. Wait for the checks. The workflow runs all of them again on the tagged commit.
+4. Approve the `release` environment in the workflow run. This publishes the image.
+5. Open the [Maven Central deployments](https://central.sonatype.com/publishing/deployments). Publish the SDK, or drop it if something is wrong.
+6. Review the draft on the GitHub releases page and publish it.
+
+The workflow uploads the SDK first because an upload can still be dropped. If Maven Central rejects it, nothing else is published. The published image is the one the checks built and tested. It supports Linux on x86-64 only.
+
+If a step after the SDK upload fails, drop the deployment in the portal before running the job again.
+
+## Set up once
+
+**GitHub environment.** Under **Settings → Environments**, create `release`.
+
+- Add yourself as a required reviewer. **Without a reviewer, a tag publishes the image immediately.**
+- Limit deployment to tags matching `v*`.
+- Add these environment secrets. Do not add them as repository secrets, because other workflows could then read them.
+
+| Secret | Value |
+| --- | --- |
+| `SIGNING_KEY` | The private signing key in ASCII armor |
+| `SIGNING_PASSWORD` | The password of that key |
+| `CENTRAL_USERNAME`, `CENTRAL_PASSWORD` | A [user token](https://central.sonatype.org/publish/generate-portal-token/) from the Maven Central portal, not your sign-in |
+
+**Signing key.** Create it on your own computer with GnuPG. Git for Windows includes it in Git Bash. The name and email you enter become public.
+
+```bash
+gpg --full-generate-key
+```
+
+```bash
+gpg --list-secret-keys --keyid-format long
+```
+
+Publish the public key so Maven Central can verify the signatures. Replace `KEY_ID`.
+
+```bash
+gpg --keyserver keyserver.ubuntu.com --send-keys KEY_ID
+```
+
+Copy the private key to the clipboard and paste it into `SIGNING_KEY`. Never paste it anywhere else.
+
+```bash
+gpg --armor --export-secret-keys KEY_ID | clip
+```
+
+Keep a backup of the key and its password in a password manager.
+
+**Image visibility.** GitHub creates the package as private on the first release. Open the package settings and make it public.

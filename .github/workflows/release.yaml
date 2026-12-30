@@ -1,0 +1,75 @@
+name: Release
+# Push a tag such as v0.1.0-alpha.1 to release that commit.
+# See docs/operations/RELEASING.md.
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the tag
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$ ]] || { echo "Unexpected version $GITHUB_REF_NAME"; exit 1; }
+          git merge-base --is-ancestor HEAD origin/main || { echo "The tag is not on main"; exit 1; }
+  checks:
+    uses: ./.github/workflows/sidecar.yaml
+  publish:
+    needs: [version, checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Waits for a reviewer. The secrets below exist only in this environment.
+    environment: release
+    permissions:
+      actions: read
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Read the version
+        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      - name: Fetch the tested image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n sidecar-image
+          docker load -i sidecar.tar.gz
+      - name: Build and sign the SDK
+        env:
+          ORG_GRADLE_PROJECT_signingKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingPassword: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          docker run --rm -u root -v "$PWD:/src" -w /src/sdk/kotlin \
+            -e ORG_GRADLE_PROJECT_signingKey -e ORG_GRADLE_PROJECT_signingPassword \
+            gradle:8.13-jdk21 gradle --no-daemon --console=plain centralBundle -PreleaseVersion="$VERSION"
+      # Goes first because it can still be dropped. A maintainer publishes it in the portal.
+      - name: Upload the SDK to the Maven Central portal
+        env:
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+        run: bash tools/release/central.sh "sdk/kotlin/build/pillion-kotlin-$VERSION-bundle.zip" "pillion-kotlin $VERSION"
+      - name: Push the image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag sidecar:ci "$image"
+          docker push "$image"
+          echo "IMAGE=$(docker image inspect "$image" --format '{{index .RepoDigests 0}}')" >> "$GITHUB_ENV"
+      - name: Draft the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pre=(); [[ "$VERSION" != *-* ]] || pre=(--prerelease)
+          printf 'Image: `%s`\n\nKotlin SDK: `io.github.trydalv:pillion-kotlin:%s`\n' "$IMAGE" "$VERSION" > notes.md
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --draft --verify-tag "${pre[@]}" --title "Pillion $VERSION" --notes-file notes.md --generate-notes

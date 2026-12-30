@@ -43,8 +43,12 @@ try {
     Wait-RecoveryMarker 'busy' 150
     Invoke-RecoveryDocker kill -s SIGKILL broker1
     Start-Sleep -Seconds 12
-    Invoke-RecoveryDocker exec -T broker2 kafka-topics --bootstrap-server broker2:29092 --describe --topic m6-events
-    if (!(Select-String -Path $log -Pattern 'Leader:\s*[23]\b' -Quiet)) { throw 'No replacement leader' }
+    # A slow machine can need longer, most of all if broker 1 was the controller.
+    $deadline=(Get-Date).AddSeconds(60)
+    do {
+        if ((Get-Date) -gt $deadline) { throw 'No replacement leader' }
+        Invoke-RecoveryDocker exec -T broker2 kafka-topics --bootstrap-server broker2:29092 --describe --topic m6-events
+    } until (Select-String -Path $log -Pattern 'Leader:\s*[23]\b' -Quiet)
     Invoke-RecoveryDocker start broker1
     Set-Content -Path "$dir/restored" -Value 'started'
     Write-Host 'Waiting for two forced group member losses and offset recovery. This can take several minutes.'

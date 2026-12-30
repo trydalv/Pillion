@@ -2,12 +2,21 @@ plugins {
     kotlin("jvm") version "2.1.20"
     `java-library`
     `maven-publish`
+    signing
     id("com.google.protobuf") version "0.9.4"
 }
-group = "com.github.trydalv"
-version = "0.1.0-SNAPSHOT"
+group = "io.github.trydalv"
+version = providers.gradleProperty("releaseVersion").getOrElse("0.1.0-SNAPSHOT")
 kotlin { jvmToolchain(21) }
-java { withSourcesJar() }
+java {
+    withSourcesJar()
+    withJavadocJar()
+}
+// Maven Central requires this jar. The documentation is in the repository.
+tasks.javadoc { enabled = false }
+tasks.named<Jar>("javadocJar") {
+    from(resources.text.fromString("Documentation: https://github.com/trydalv/Pillion/blob/main/sdk/README.md\n")) { rename { "README.md" } }
+}
 sourceSets.named("main") { (extensions.getByName("proto") as SourceDirectorySet).srcDir("../../proto") }
 
 repositories { mavenCentral() }
@@ -62,6 +71,51 @@ tasks.named("sourcesJar") { dependsOn("generateProto") }
 tasks.withType<Jar>().configureEach { from("../../LICENSE") { into("META-INF") } }
 publishing {
     publications {
-        create<MavenPublication>("sdk") { from(components["java"]) }
+        create<MavenPublication>("sdk") {
+            from(components["java"])
+            pom {
+                name = "Pillion Kotlin SDK"
+                description = "Publish and consume Kafka events through the Pillion sidecar."
+                url = "https://github.com/trydalv/Pillion"
+                licenses {
+                    license {
+                        name = "Apache-2.0"
+                        url = "https://www.apache.org/licenses/LICENSE-2.0.txt"
+                    }
+                }
+                developers {
+                    developer {
+                        id = "trydalv"
+                        name = "trydalv"
+                        url = "https://github.com/trydalv"
+                    }
+                }
+                scm {
+                    connection = "scm:git:https://github.com/trydalv/Pillion.git"
+                    developerConnection = "scm:git:ssh://git@github.com/trydalv/Pillion.git"
+                    url = "https://github.com/trydalv/Pillion"
+                }
+            }
+        }
     }
+    repositories { maven { name = "bundle"; url = uri(layout.buildDirectory.dir("bundle")) } }
+}
+// Set ORG_GRADLE_PROJECT_signingKey and ORG_GRADLE_PROJECT_signingPassword for a release.
+signing {
+    val key = providers.gradleProperty("signingKey").orNull
+    isRequired = false
+    if (key != null) {
+        useInMemoryPgpKeys(key, providers.gradleProperty("signingPassword").orNull)
+        sign(publishing.publications)
+    }
+}
+// The archive to upload to the Maven Central portal.
+tasks.register<Zip>("centralBundle") {
+    val signed = providers.gradleProperty("signingKey").isPresent
+    val release = version.toString()
+    doFirst { check(signed && !release.endsWith("-SNAPSHOT")) { "Set signingKey and releaseVersion" } }
+    dependsOn("publishSdkPublicationToBundleRepository")
+    from(layout.buildDirectory.dir("bundle")) { include("**/$release/*") }
+    archiveFileName = "pillion-kotlin-$release-bundle.zip"
+    destinationDirectory = layout.buildDirectory
 }
