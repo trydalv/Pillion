@@ -115,6 +115,7 @@ It is optional and off by default. The template has been checked offline, but no
 
 **Now**
 
+- Preparing the first release: image and dependency scans, license review and where to publish
 
 **Before a first pilot**
 
