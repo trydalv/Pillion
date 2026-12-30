@@ -72,6 +72,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          pre=(); [[ "$VERSION" != *-* ]] || pre=(--prerelease)
-          printf 'Image: `%s`\n\nKotlin SDK: `io.github.trydalv:pillion-kotlin:%s`\n' "$IMAGE" "$VERSION" > notes.md
-          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --draft --verify-tag "${pre[@]}" --title "Pillion $VERSION" --notes-file notes.md --generate-notes
+          sed -e "s|@VERSION@|$VERSION|g" -e "s|@IMAGE@|$IMAGE|g" tools/release/notes.md > notes.md
+          # Not marked as a pre-release, so that GitHub shows it as the latest version.
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --draft --verify-tag --title "Pillion $VERSION" --notes-file notes.md --generate-notes

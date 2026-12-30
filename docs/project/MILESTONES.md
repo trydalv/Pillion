@@ -146,8 +146,9 @@ The [dependency policy](DEPENDENCIES.md) applies across milestones. Reuse within
 - [x] Verify the pinned Go builder in the [three-broker recovery and Kotlin SDK Docker tests](../evidence/dependency-checks.md#docker-verification-after-the-upgrades). Check the fresh Maven export against the SDK inventory.
 - [ ] Verify the [workflow](../../.github/workflows/sidecar.yaml) on a hosted runner, including the contract and release image builds. Recheck the benchmark build separately.
 - [ ] Before the first release, review current direct and indirect dependencies, licenses, advisories and build tools. Include JVM, image, generator, simulator and benchmark dependencies.
-- [ ] Verify reproducible Go and JVM builds, Gradle locks and artifact integrity. Record inventories for the release image and SDK.
-- [ ] Extend automated scanning to the JVM graph and release image after reviewing the proposed tooling. Confirm required checks and review ownership in the target repository.
+- [x] Verify [reproducible Go and JVM builds](../evidence/reproducible-builds.md), Gradle locks and artifact integrity. The lock files list the SDK's libraries, and the notices in the image list its Go modules.
+- [x] Extend [automated scanning](../evidence/vulnerability-scans.md) to the JVM graph and release image.
+- [ ] Require the checks and a review before merging to main.
 
 ## Open decisions and deferrals
 

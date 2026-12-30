@@ -76,6 +76,7 @@ The [workflow](../../.github/workflows/sidecar.yaml) runs the repository's [stan
 | Go | Linux amd64 with cgo disabled, all non-test packages in the engine and contract modules. Direct imports are mapped to their resolved modules. The scheduler must remain free of external dependencies even through local wrappers. Only the local contract replacement is allowed. |
 | Kotlin SDK | The exported Gradle API and runtime variants and their corresponding Maven scopes must agree. Coroutines' JVM artifact is mapped to its multiplatform coordinate. Transport dependencies cannot become API dependencies without review. |
 | Go vulnerability scan | The pinned Go scanner checks the engine and contract independently. A symbol finding or a scanner error fails the job. Review applicability before deciding release impact. A policy exception cannot suppress the scan. |
+| All known vulnerabilities | [osv-scanner](../evidence/vulnerability-scans.md) checks every Go module, SDK library and SDK build plugin by version. A [weekly run](../../.github/workflows/scan.yaml) adds the latest released image. Accepted findings need a reason, an end date and maintainer review in [one file](../../tools/dependencies/osv-scanner.toml). |
 
 From the project root with Go 1.27.5, run the following in PowerShell. The SDK check requires the Maven export from a successful `.\sdk\test.ps1` run.
 
