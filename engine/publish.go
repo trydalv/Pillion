@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	pb "github.com/trydalv/kafka-tcp-sidecar/contract/gen/sidecar/v1"
 	"github.com/trydalv/kafka-tcp-sidecar/contract/session"
+	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -174,7 +176,10 @@ func (s *server) Publish(stream pb.EventService_PublishServer) error {
 			wg.Add(1)
 			s.producer.Produce(stream.Context(), r, func(_ *kgo.Record, err error) {
 				defer wg.Done()
-				if err != nil {
+				if errors.Is(err, kerr.MessageTooLarge) {
+					// Refused by the client or the broker, so certainly not stored.
+					receipt.Reason = "EVENT_TOO_LARGE"
+				} else if err != nil {
 					receipt.Outcome = pb.Publication_PUBLICATION_UNKNOWN
 					receipt.Reason = "DELIVERY_UNCERTAIN"
 				} else {
