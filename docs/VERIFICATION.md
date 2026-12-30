@@ -31,6 +31,10 @@ Use synthetic data at home. Run the [mixed-version and partition fixture](eviden
 
 ### SDK and engine benchmark
 
+Start with the [one-worker Docker runner](../bench/perf/README.md). Record the profile, worker order, raw per-round values, audit counts and limits in the [benchmark evidence](evidence/worker-benchmark.md). Reject incomplete runs. Compare like phases at matched achieved rates before attributing latency differences to the sidecar.
+
+For [ordered recovery](evidence/ordered-recovery.md), preload a known backlog and keep producing while the consumer catches up. Sample per-partition end and committed offsets over time. Compare time to clear the initial backlog, peak lag, p99 for fresh records, Kafka requests, CPU and memory. Include balanced keys, one hot partition, multiple leaders and a leader change. Repeat offset audits after interruption. A backlog-only rate above the input rate is insufficient to establish recovery under ongoing load.
+
 1. Run the public Kotlin streaming API and Go engine together, using actual codecs, receipt processing, handlers and group commits. Keep a native Kotlin comparison with identical data, durability, isolation and handler work. Use the historical [M1 experiment](#m1-experiment) to isolate costs, never as a substitute for this measurement.
 2. Start at one fixed worker with 64-record publish batches and the SDK's default concurrency. Measure publishing and consuming separately, then concurrently. Repeat with partition ordering and unordered processing. Compare 1 and 12 partitions, uniform keys and one hot partition. Add a second subscription while the first stalls.
 3. Measure schedule delay, batch fill, send-to-receipt time, handler and frame completion, commit latency, time to durable effect, per-partition lag, retries, unresolved publications and peak process memory. Include Go, JVM and collector costs separately. Compare telemetry off and on. Repeat each selected steady load at least three times after warm-up and report dispersion.

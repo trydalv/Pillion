@@ -18,6 +18,11 @@
 !bench/*.gradle.kts
 !bench/src/
 !bench/src/**
+!bench/perf/
+!bench/perf/*.gradle.kts
+!bench/perf/src/
+!bench/perf/src/**
+!bench/perf/run.sh
 !sdk/
 !sdk/fixtures/
 !sdk/fixtures/**

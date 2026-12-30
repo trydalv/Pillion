@@ -2,7 +2,7 @@
 
 [Agent handoff](../AGENTS.md) · [Architecture](ARCHITECTURE.md) · [Protocol](PROTOCOL.md) · [Operations](OPERATIONS.md) · [Verification](VERIFICATION.md)
 
-**Current state, 29 December 2026** — Local delivery and recovery checks passed in the project working tree. M3 and M4 check marks refer to their original local scope. M1 capacity, M2 interoperability with existing applications, M5 cloud qualification, M6 sustained recovery and M7 rollout remain open. Read the [engineering review](REVIEW.md) before starting new work. The original milestone numbers group the evidence. Use the sequence below for execution.
+**Current state, 30 December 2026** — Local delivery and recovery checks passed in the project working tree. M3 and M4 check marks refer to their original local scope. M1 capacity, M2 interoperability with existing applications, M5 cloud qualification, M6 sustained recovery and M7 rollout remain open. Read the [engineering review](REVIEW.md) before starting new work. The original milestone numbers group the evidence. Use the sequence below for execution.
 
 ## Revised work order
 
@@ -14,7 +14,7 @@
 | 4 | Platform, clean checkout and staging | Reproduce the candidate in CI. Validate fixed replicas, permissions, rotation, recovery and rollback with the same artifacts. Repeat load and fault tests under agreed limits. |
 | 5 | Platform and service owner, staging | Test KEDA against the fixed baseline only where lag scaling is useful. Complete the soak, agree on-call responsibilities and record the M8 decision for each workload. |
 
-**Next local task** — Start the [SDK and engine benchmark](VERIFICATION.md#sdk-and-engine-benchmark). Compare a fixed worker with native Kotlin using the same records, acknowledgement rules and consumer commits. Keep [M5 wiring](../deployment/confluent/README.md), live authorization and Argo CD in the work environment. Defer the shared application template. No changes to topic or ACL ownership.
+**Next local task** — Use the [ordered recovery investigation](evidence/ordered-recovery.md) to test catch-up while publication continues. Check hot partitions and idle leaders on multiple brokers before changing fetch or concurrency defaults. Keep [M5 wiring](../deployment/confluent/README.md), live authorization and Argo CD in the work environment. Defer the shared application template. No changes to topic or ACL ownership.
 
 ## Follow-up acceptance checks
 
@@ -25,6 +25,8 @@
 - [x] **M2/M4** — Reject [mismatched schemas and ordering](evidence/transactions.md#schema-and-ordering-checks) before business handling. Recheck required ordering on reconnect.
 - [x] **M2/M4** — Verify [JVM interoperability](evidence/compatibility.md) on disposable Kafka, including transactions, key placement, retained writers and reader rollback.
 - [ ] **M2/M5** — Repeat with the organization's serializer, partitioner and existing topic profile. Rehearse mixed application and sidecar image releases and rollback.
+- [x] **M1/M3/M4** — Both clients passed all three phases and [16 offset audits](evidence/worker-benchmark.md) on one partition with unordered handlers.
+- [x] **M1/M3/M4** — Check [worker concurrency, delays and ordering](evidence/worker-benchmark.md) and reproduce the [ordered recovery frame count](evidence/ordered-recovery.md) with direct poll measurements.
 - [ ] **M1/M3/M4** — Publish a capacity curve for the current SDK and engine. Capture slow-handler effects on frame completion, page deadlines and unrelated partitions before changing defaults.
 - [ ] **M6/M7** — Run failure injection during concurrent publishing and consumption. Verify group progress, per-partition lag, outage behavior across multiple workers, trace collector loss and alert firing and recovery.
 - [ ] **M2/M7** — Compare generated Go bindings with the checked-in bindings. Run [hosted checks](../.github/workflows/sidecar.yaml) from the candidate revision and record image, SDK, catalog and rollback versions together.

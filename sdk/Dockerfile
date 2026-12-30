@@ -16,6 +16,25 @@ WORKDIR /src/sdk/sample
 COPY sdk/sample/ ./
 RUN gradle --no-daemon --console=plain installDist -Dmaven.repo.local=/maven
 
+# Opt-in worker comparison. The normal SDK build skips these targets.
+FROM engine AS perf-engine
+RUN CGO_ENABLED=0 go build -tags=pollbench -o /sidecar .
+
+FROM jvm AS perf-build
+WORKDIR /src/bench/perf
+COPY bench/perf/*.gradle.kts ./
+COPY bench/perf/src/ src/
+RUN gradle --no-daemon --console=plain installDist -Dmaven.repo.local=/maven
+
+FROM eclipse-temurin:21-jre AS performance
+WORKDIR /test
+COPY --from=perf-engine /sidecar ./
+COPY --from=perf-build /src/bench/perf/build/install/worker-bench/ ./
+COPY contract/fixtures/ fixtures/
+COPY engine/local.json bench/perf/run.sh ./
+RUN sed -i 's/\r$//' run.sh
+ENTRYPOINT ["sh","run.sh"]
+
 # Independent native Kafka producer and reader. Keep its classpath out of the
 # sample distribution and out of the SDK's exported Maven repository.
 FROM gradle:8.13-jdk21 AS benchmark

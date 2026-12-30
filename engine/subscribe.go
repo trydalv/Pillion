@@ -234,10 +234,10 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 					if c == nil {
 						// One bounded page per ownership interval. No poll or commit survives a
 						// rebalance boundary. Abandoning a page always closes this consumer.
-						c, err = newKafka(s.kafka, kgo.ConsumerGroup(cfg.Group), kgo.ConsumeTopics(cfg.Topic),
+						c, err = s.newConsumer(name, kgo.ConsumerGroup(cfg.Group), kgo.ConsumeTopics(cfg.Topic),
 							kgo.FetchIsolationLevel(kgo.ReadCommitted()),
 							kgo.DisableAutoCommit(), kgo.OnOffsetsFetched(checkOffsets), kgo.ConsumeResetOffset(kgo.NoResetOffset().AtStart()), kgo.BlockRebalanceOnPoll(),
-							kgo.RebalanceTimeout(45*time.Second), kgo.MaxConcurrentFetches(1), kgo.FetchMaxBytes(4<<20), kgo.FetchMaxPartitionBytes(2<<20))
+							kgo.RebalanceTimeout(45*time.Second), kgo.MaxConcurrentFetches(1), kgo.FetchMaxBytes(4<<20))
 						if err != nil {
 							return status.Error(codes.Internal, "consumer configuration")
 						}
@@ -249,6 +249,7 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 						return status.Error(codes.FailedPrecondition, "missing committed position")
 					}
 					if p != nil {
+						s.observePoll(name, p.records)
 						prev := state.lastWarning
 						now := time.Now()
 						state.watch(name, cfg, p, now)

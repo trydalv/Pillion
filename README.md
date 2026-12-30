@@ -4,7 +4,7 @@
 
 A Go sidecar for Kotlin and other applications that exchange large numbers of small Avro events through Confluent Cloud. Application teams publish typed events and implement handlers. The platform operates Kafka connectivity, delivery, recovery and observability.
 
-Start with the [Kotlin SDK quick start](sdk/README.md), [Go delivery engine and local Kafka test](engine/README.md) and the [v1 contract and interoperability test](contract/README.md). For performance work see the [local Docker benchmark](bench/README.md) and [M1 evidence](docs/evidence/M1-local.md). The legacy server code, root Gradle build, examples and historical deployment manifests still belong to the Kotlin prototype at `5901687`. Do not deploy them as the new service.
+Start with the [Kotlin SDK quick start](sdk/README.md), [Go delivery engine and local Kafka test](engine/README.md) and the [v1 contract and interoperability test](contract/README.md). For performance work start with the [packaged Kotlin SDK and native Kafka comparison](bench/perf/README.md). The [original Docker benchmark](bench/README.md) and [M1 evidence](docs/evidence/M1-local.md) cover the earlier prototype. The legacy server code, root Gradle build, examples and historical deployment manifests still belong to the Kotlin prototype at `5901687`. Do not deploy them as the new service.
 
 ## Start here
 
