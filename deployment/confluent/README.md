@@ -12,7 +12,7 @@ kubectl kustomize deployment/confluent/preflight
 kubectl kustomize deployment/confluent
 ```
 
-The script builds `kafka-sidecar:m5-local`, runs Go vet and race tests, and loads the template in a read-only, network-disabled container. It requires no work credentials. The render commands print manifests locally. No step applies Kubernetes objects or pushes an image. A successful config check verifies structure only. The sample's all-zero fingerprints and reserved endpoints cannot establish a working connection.
+The script builds `pillion:m5-local`, runs Go vet and race tests, and loads the template in a read-only, network-disabled container. It requires no work credentials. The render commands print manifests locally. No step applies Kubernetes objects or pushes an image. A successful config check verifies structure only. The sample's all-zero fingerprints and reserved endpoints cannot establish a working connection.
 
 ## Replace at work
 

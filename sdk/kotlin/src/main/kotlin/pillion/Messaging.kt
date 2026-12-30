@@ -1,4 +1,4 @@
-package sidecar
+package pillion
 
 import io.grpc.ManagedChannelBuilder
 import io.grpc.Status

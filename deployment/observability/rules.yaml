@@ -19,7 +19,7 @@ groups:
         annotations:
           summary: "Outstanding deliveries without handler success on {{ $labels.pod }}/{{ $labels.binding }}"
       - alert: SidecarScrapeFailed
-        expr: up{job="kafka-sidecar"} == 0
+        expr: up{job="pillion"} == 0
         for: 2m
         labels:
           severity: warning

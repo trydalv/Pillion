@@ -4,14 +4,14 @@ Both example configurations enable `GET http://127.0.0.1:9464/metrics`. Omit `Me
 
 ## Wire up a pilot
 
-1. Merge the scrape job below into the Pod-local collector's Prometheus receiver. Supply namespace, workload and pod labels at collection time, using the downward API or your platform's resource mapping. Keep `job=kafka-sidecar` and a distinct series per pod. Verify labels in the destination before importing the [Grafana dashboard](dashboard.json).
+1. Merge the scrape job below into the Pod-local collector's Prometheus receiver. Supply namespace, workload and pod labels at collection time, using the downward API or your platform's resource mapping. Keep `job=pillion` and a distinct series per pod. Verify labels in the destination before importing the [Grafana dashboard](dashboard.json).
 2. For traces, add `"OTLP":"127.0.0.1:4317","TraceSample":0.01` to the sidecar JSON and enable an OTLP gRPC receiver there. Omit both to disable. The local hop is plaintext. Configure authenticated export to your backend in the collector. No exporter or collector is needed for normal delivery.
 3. Test [Prometheus rules](rules.yaml) from this directory with `promtool test rules test.yaml`. Set contact points and tune windows before enabling notifications. The [Loki rules](../alerts/recovery.loki.yaml) cover log events even when no metric baseline exists. Deduplicate overlapping notifications.
 4. Exercise a failing handler, a missing offset and collector loss using synthetic traffic. Verify incident routing, recovery and the [operator procedure](../../docs/RECOVERY.md). Check deployment availability independently. A missing collector cannot report its own scrape failures.
 
 ```yaml
 scrape_configs:
-  - job_name: kafka-sidecar
+  - job_name: pillion
     scrape_interval: 15s
     scrape_timeout: 5s
     static_configs:

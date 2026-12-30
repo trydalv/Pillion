@@ -22,7 +22,7 @@
 
 ### 1. A working gRPC listener can hide a stopped subscription
 
-At review time, [Messaging.kt](../sdk/kotlin/src/main/kotlin/sidecar/Messaging.kt) returned normally after a server-initiated drain. A new stream racing the previous consumer's cleanup could receive ALREADY_EXISTS. The [worker](../deployment/confluent/worker.yaml) checks local gRPC health and has no application readiness check. A long-lived application could stay up without its required subscription. The local baseline reproduced this risk. No production incident was reported.
+At review time, [Messaging.kt](../sdk/kotlin/src/main/kotlin/pillion/Messaging.kt) returned normally after a server-initiated drain. A new stream racing the previous consumer's cleanup could receive ALREADY_EXISTS. The [worker](../deployment/confluent/worker.yaml) checks local gRPC health and has no application readiness check. A long-lived application could stay up without its required subscription. The local baseline reproduced this risk. No production incident was reported.
 
 The SDK now reopens after peer drain unless the application is stopping. The engine distinguishes a retiring consumer from a live competitor. The [Kotlin example](../sdk/README.md#supervise-a-worker) shows how to observe terminal failures and bound shutdown. A pilot still needs application readiness and an operator signal for a lost required subscription, along with evidence of progress when a backlog exists.
 

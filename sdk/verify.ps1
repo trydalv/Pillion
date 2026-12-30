@@ -2,8 +2,8 @@
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $version = '0.1.0-SNAPSHOT'
-$folder = Join-Path $PSScriptRoot "build/maven/com/github/trydalv/sidecar-kotlin/$version"
-$prefix = Join-Path $folder "sidecar-kotlin-$version"
+$folder = Join-Path $PSScriptRoot "build/maven/com/github/trydalv/pillion-kotlin/$version"
+$prefix = Join-Path $folder "pillion-kotlin-$version"
 foreach ($suffix in '.jar','-sources.jar','.pom','.module') {
     if (!(Test-Path -LiteralPath "$prefix$suffix" -PathType Leaf)) { throw "Missing $prefix$suffix" }
 }

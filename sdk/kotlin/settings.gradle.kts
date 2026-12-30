@@ -1,1 +1,1 @@
-rootProject.name = "sidecar-kotlin"
+rootProject.name = "pillion-kotlin"

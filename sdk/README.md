@@ -22,7 +22,7 @@ repositories {
     mavenCentral()
 }
 dependencies {
-    implementation("com.github.trydalv:sidecar-kotlin:0.1.0-SNAPSHOT")
+    implementation("com.github.trydalv:pillion-kotlin:0.1.0-SNAPSHOT")
 }
 ```
 
@@ -36,7 +36,7 @@ Give `Messaging` the platform's logical catalog name, for example `Messaging("tr
 
 ```kotlin
 import org.apache.avro.generic.GenericData
-import sidecar.AvroCodec
+import pillion.AvroCodec
 
 data class Transfer(val number: Long, val amount: Long, val currency: String)
 
@@ -59,7 +59,7 @@ The constructor that takes parsed Avro schemas and custom implementations of `Co
 ## Publish events
 
 ```kotlin
-import sidecar.*
+import pillion.*
 
 suspend fun <T : Any> send(
     messaging: Messaging, codec: Codec<T>, id: String, value: T
@@ -103,7 +103,7 @@ The following example lets a required worker fail its enclosing scope on a termi
 ```kotlin
 import kotlinx.coroutines.*
 import kotlinx.coroutines.selects.select
-import sidecar.*
+import pillion.*
 
 fun ledgerStreamReady(sdk: Messaging): Boolean =
     sdk.subscriptionStates.value["ledger"] == SubscriptionState.OPEN

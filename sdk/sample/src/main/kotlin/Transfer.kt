@@ -1,7 +1,7 @@
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import org.apache.avro.generic.GenericData
-import sidecar.*
+import pillion.*
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 

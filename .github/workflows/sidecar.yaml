@@ -100,7 +100,7 @@ jobs:
       - name: Check published Kotlin API and runtime dependencies
         shell: bash
         run: |
-          sdk=("$PWD"/sdk/build/maven/com/github/trydalv/sidecar-kotlin/*/*.module)
+          sdk=("$PWD"/sdk/build/maven/com/github/trydalv/pillion-kotlin/*/*.module)
           test "${#sdk[@]}" -eq 1
           go -C tools/dependencies run . -check -sdk "${sdk[0]}"
       - uses: actions/upload-artifact@v7

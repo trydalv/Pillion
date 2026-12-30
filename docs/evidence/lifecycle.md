@@ -17,7 +17,7 @@ go -C engine vet ./...
 go -C contract/go test -count=1 ./...
 go -C engine/simulator run .
 go -C tools/dependencies run . -check
-$sdk = Get-ChildItem sdk/build/maven/com/github/trydalv/sidecar-kotlin/*/*.module
+$sdk = Get-ChildItem sdk/build/maven/com/github/trydalv/pillion-kotlin/*/*.module
 go -C tools/dependencies run . -check -sdk $sdk.FullName
 ```
 
@@ -27,7 +27,7 @@ The SDK script replaces `sdk/build/test.log` on each run. The [fixture](../../sd
 
 With the new restart fixture and the original SDK and engine, Docker project `m4-3d23e1fa8e` passed the original 132-event checks. Both groups reached 133. On SIGTERM the ledger job returned before the application signalled shutdown. The fixture failed with `ledger subscription returned during sidecar-only shutdown`.
 
-The [SDK](../../sdk/kotlin/src/main/kotlin/sidecar/Messaging.kt) now keeps the application job alive across a clean peer drain and retryable RPC loss. A new session recreates the delivery window and handler scope. The [engine](../../engine/subscribe.go) reserves the binding through consumer cleanup and distinguishes a closing owner from a live competitor. No protobuf or dependency change was needed.
+The [SDK](../../sdk/kotlin/src/main/kotlin/pillion/Messaging.kt) now keeps the application job alive across a clean peer drain and retryable RPC loss. A new session recreates the delivery window and handler scope. The [engine](../../engine/subscribe.go) reserves the binding through consumer cleanup and distinguishes a closing owner from a live competitor. No protobuf or dependency change was needed.
 
 Docker project `m4-753e17569b` passed the original sample, all six Kotlin tests, the restart checks and the artifact comparison. Each offset below is the next record to process.
 

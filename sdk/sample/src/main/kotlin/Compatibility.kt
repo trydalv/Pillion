@@ -3,7 +3,7 @@ import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.withTimeout
 import org.apache.avro.generic.GenericData
-import sidecar.*
+import pillion.*
 
 private data class LegacyTransfer(val number: Long, val amount: Long)
 
