@@ -85,7 +85,7 @@ foreach ($kib in 2048,8,2) {
 }
 ```
 
-Only the performance image builds the Go consumer with the `pollbench` tag. Its local-only probe reads `PARTITION_FETCH_KIB` and adds aggregate counters to the existing loopback metrics endpoint. Normal builds retain the fixed 2 MiB limit. No offsets, identifiers or payloads are exported by the probe.
+Only the performance image builds the Go consumer with the `pollbench` tag. Its local-only probe reads `PARTITION_FETCH_KIB` and adds aggregate counters to the existing loopback metrics endpoint. Normal builds use a fixed 256 KiB limit. No offsets, identifiers or payloads are exported by the probe.
 
 Read the SDK consume and duplex CSV fields together. The duplex marker counts towards these totals.
 
@@ -98,6 +98,18 @@ Read the SDK consume and duplex CSV fields together. The duplex marker counts to
 | `largest_sum` | Sum of the largest partition count in each poll, measured in records. In ordered mode this is a lower bound on delivery frames with one unresolved attempt per partition. |
 
 Compare these fields with measured `delivery_frames`, elapsed time, commits and CPU. Treat changes in sender schedule delay as a confounder. Do not generalize a one-broker setting to multiple leaders or a skewed key distribution.
+
+## Load test at the deployment limits
+
+Run the release sidecar with the packaged Kotlin SDK on three disposable brokers. The sidecar gets the CPU limit, memory limit and `GOMEMLIMIT` of the [deployment template](../../deployment/confluent/worker.yaml). Allow about two minutes per case plus image builds.
+
+```powershell
+.\bench\perf\load.ps1 -Runs 3 -Cases typical,extreme,large,broker-loss,leader-loss
+```
+
+Each case drains a backlog, then handles steady traffic for a minute. The `broker-loss` case kills the group's coordinator and `leader-loss` kills another broker, both for about 15 seconds. Cases ending in `-old` use the settings from before January 2027. Omit `-Cases` to run everything.
+
+Results go to `bench/perf/build/<project>/load.csv`. An `oom` outcome is a measurement and does not fail the script. Missing records do. The test covers consuming only. A native producer writes the messages. See the [results](../../docs/evidence/pod-limits.md).
 
 ## What a round measures
 
