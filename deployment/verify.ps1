@@ -1,6 +1,6 @@
 # Render only. Does not use a cluster or apply any objects.
 $ErrorActionPreference='Stop'
-$cli=Get-Command kubectl -CommandType Application -ErrorAction SilentlyContinue
+$cli=Get-Command kubectl -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 $kubectl=if ($cli) { $cli.Source } else { Join-Path $HOME 'AppData/Local/Programs/DockerDesktop/resources/bin/kubectl.exe' }
 function Get-RenderedManifest([string]$Path) {
     $yaml=& $kubectl kustomize (Join-Path $PSScriptRoot $Path)

@@ -31,6 +31,9 @@ jobs:
         shell: bash
         run: |
           GOBIN="$RUNNER_TEMP" go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+          # The scanner reads the language version from the go command on PATH.
+          # Use the selected toolchain directly instead of the older runner Go.
+          export PATH="$(go env GOROOT)/bin:$PATH"
           export CGO_ENABLED=0 GOFLAGS=-mod=readonly
           result=0
           for dir in engine contract/go; do
