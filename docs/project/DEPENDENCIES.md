@@ -112,7 +112,7 @@ docker run --rm -v "$PWD:/src" -w /src/sdk/kotlin -e GRADLE_USER_HOME=/tmp/fresh
 - The command records the code generators for Linux only. When `protoc` or `protoc-gen-grpc-java` changes, add the checksums for Windows, macOS and Linux on ARM by hand. Local builds on those systems need them.
 - If verification fails without an update, treat it as a [stop condition](#stop-conditions). Do not regenerate the file to make it pass.
 
-Container images are pinned by digest in every Dockerfile, Compose file and workflow. Update the tag and digest together. The sample, benchmark and compatibility projects have fixed direct versions but no lock files, because they are not shipped.
+Container images are pinned by digest in every Dockerfile, Compose file and workflow. Update the tag and digest together. GitHub actions are pinned by commit, with the version in a comment. The sample, benchmark and compatibility projects have fixed direct versions but no lock files, because they are not shipped.
 
 ## Stop conditions
 

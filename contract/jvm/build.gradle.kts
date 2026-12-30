@@ -7,7 +7,7 @@ repositories { mavenCentral() }
 
 dependencies {
     implementation("org.apache.avro:avro:1.12.2")
-    implementation("com.fasterxml.jackson.core:jackson-databind:2.18.3")
+    implementation("com.fasterxml.jackson.core:jackson-databind:2.22.4")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.1")
     implementation("io.grpc:grpc-kotlin-stub:1.4.1")
     implementation("io.grpc:grpc-netty-shaded:1.86.0")

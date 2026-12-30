@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Check production imports and the resolved Go inventory
@@ -48,7 +48,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: pwsh -File deployment/verify.ps1
       - working-directory: deployment/observability
         run: |
@@ -57,16 +59,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: docker build -f contract/Dockerfile --output type=local,dest=contract/build/ci .
+      - name: Check that the committed gRPC code matches the contract
+        run: diff -r contract/go/gen contract/build/ci/go/gen
   # The engine, recovery and image jobs run in parallel to shorten the wait.
   engine:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: pwsh -File engine/test.ps1
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: engine-evidence
@@ -76,9 +84,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: pwsh -File engine/recovery.ps1
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: recovery-evidence
@@ -88,7 +98,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: go -C engine/simulator test -count=1 -v -run '^TestLeaders$' .
       - run: |
           docker build -f deployment/confluent/Dockerfile -t sidecar:ci .
@@ -99,7 +111,7 @@ jobs:
           CGO_ENABLED=0 go -C engine build -trimpath -buildvcs=false -o "$RUNNER_TEMP/runner" .
           sha256sum "$RUNNER_TEMP/image" "$RUNNER_TEMP/runner"
           cmp "$RUNNER_TEMP/image" "$RUNNER_TEMP/runner"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sidecar-image
           path: sidecar.tar.gz
@@ -109,13 +121,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: bash tools/release/reproduce.sh
   sdk:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: pwsh -File sdk/test.ps1
       - name: Check published Kotlin API and runtime dependencies
         shell: bash
@@ -123,7 +139,7 @@ jobs:
           sdk=("$PWD"/sdk/build/maven/io/github/trydalv/pillion-kotlin/*/*.module)
           test "${#sdk[@]}" -eq 1
           go -C tools/dependencies run . -check -sdk "${sdk[0]}"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kotlin-maven
           path: sdk/build/maven/

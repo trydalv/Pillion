@@ -144,8 +144,8 @@ The [dependency policy](DEPENDENCIES.md) applies across milestones. Reuse within
 - [x] Add [dependency checks and inventories](../evidence/dependency-checks.md) for Go and the published SDK. Exercise routine updates, direct dependency admission, test-only imports, SDK scope changes and expiry locally.
 - [x] Scan the Go engine and contract, update affected dependencies, rerun the scans and build the Linux binary with Go 1.27.5.
 - [x] Verify the pinned Go builder in the [three-broker recovery and Kotlin SDK Docker tests](../evidence/dependency-checks.md#docker-verification-after-the-upgrades). Check the fresh Maven export against the SDK inventory.
-- [ ] Verify the [workflow](../../.github/workflows/sidecar.yaml) on a hosted runner, including the contract and release image builds. Recheck the benchmark build separately.
-- [ ] Before the first release, review current direct and indirect dependencies, licenses, advisories and build tools. Include JVM, image, generator, simulator and benchmark dependencies.
+- [x] Verify the [workflow](../../.github/workflows/sidecar.yaml) on a hosted runner, including the contract and release image builds. Recheck the [benchmark build](../evidence/tool-review.md#verification) separately.
+- [x] Review current direct and indirect dependencies, licenses, advisories and build tools for the [release](../evidence/release-review.md) and the [build, test and benchmark tools](../evidence/tool-review.md).
 - [x] Verify [reproducible Go and JVM builds](../evidence/reproducible-builds.md), Gradle locks and artifact integrity. The lock files list the SDK's libraries, and the notices in the image list its Go modules.
 - [x] Extend [automated scanning](../evidence/vulnerability-scans.md) to the JVM graph and release image.
 - [ ] Require the checks and a review before merging to main.
