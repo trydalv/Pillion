@@ -97,6 +97,23 @@ private class Sender : AutoCloseable {
 internal fun percentile(sorted: List<Long>, p: Int) =
     if (sorted.isEmpty()) -1 else sorted[(sorted.size * p + 99) / 100 - 1] / 1_000_000
 
+// Separate a long pause from later, shorter ones after a fault.
+private class Delays {
+    private class Window(val from: Long, var to: Long, var worst: Long, var records: Int, val keys: MutableSet<Int>)
+    private val windows = ArrayList<Window>()
+    fun add(at: Long, latency: Long, key: Int) {
+        val open = windows.lastOrNull()?.takeIf { at - it.to < 2000 }
+            ?: Window(at, at, 0, 0, HashSet()).also { windows += it }
+        open.to = at
+        open.worst = maxOf(open.worst, latency)
+        open.records++
+        open.keys += key
+    }
+    fun print() = windows.forEach {
+        println("LATE from_ms=${it.from} to_ms=${it.to} worst_ms=${it.worst} records=${it.records} keys=${it.keys.size}")
+    }
+}
+
 // The sidecar must finish with a commit for every record, including after replay.
 private fun auditOffsets() = KafkaConsumer(mapOf("bootstrap.servers" to brokers, "group.id" to group,
     "enable.auto.commit" to "false"), ByteArrayDeserializer(), ByteArrayDeserializer()).use { c ->
@@ -130,6 +147,7 @@ private suspend fun trial() = coroutineScope {
     var recovered = 0L
     val steady = ArrayList<Long>(live)
     var worst = 0L
+    val delays = Delays()
     val messaging = Messaging("transfers-v1")
     var reconnects = 0
     val states = launch {
@@ -190,10 +208,14 @@ private suspend fun trial() = coroutineScope {
             if (caught != 0L) {
                 steady += latency
                 worst = maxOf(worst, latency)
-                if (kill != 0L && latency >= late) recovered = at
+                if (kill != 0L && latency >= late) {
+                    recovered = at
+                    delays.add((at - kill) / 1_000_000, latency / 1_000_000, key)
+                }
             }
             if (fault && kill == 0L && caught != 0L && at - caught > 3_000_000_000L) {
                 kill = at
+                println("FAULT at=${java.time.Instant.now()}")
                 File("/results/$topic.steady").writeText("ready")
             }
         }
@@ -206,6 +228,7 @@ private suspend fun trial() = coroutineScope {
     sender.close()
     messaging.close()
     auditOffsets()
+    delays.print()
     steady.sort()
     println("LOAD topic=$topic record_bytes=$bytes ratio=${"%.1f".format(ratio)} records=$total " +
         "caught_ms=${if (caught == 0L) -1 else (caught - started.get()) / 1_000_000} " +

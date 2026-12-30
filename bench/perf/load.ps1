@@ -20,6 +20,11 @@ $all = @(
     @{ Name='large';         Bytes=131072; Unique=16;  Backlog=4096;  Rate=40 }
     @{ Name='broker-loss';   Bytes=16384;  Unique=16;  Backlog=12800; Rate=300; Fault='coordinator' }
     @{ Name='leader-loss';   Bytes=16384;  Unique=16;  Backlog=12800; Rate=300; Fault='leader' }
+    # The benchmark build with release settings also writes the Kafka client's log.
+    @{ Name='leader-loss-log'; Bytes=16384; Unique=16; Backlog=12800; Rate=300; Fault='leader'; Session=12 }
+    # So few events that a delayed fetch shows up as latency.
+    @{ Name='quiet';         Bytes=1024;   Unique=100; Backlog=256;   Rate=5 }
+    @{ Name='quiet-loss';    Bytes=1024;   Unique=100; Backlog=256;   Rate=5; Fault='leader' }
     # The SDK publishes. Backlog is an unpaced burst before the steady minute.
     @{ Name='publish';       Bytes=16384;  Unique=16;  Backlog=25600; Rate=300; Publish=1 }
     @{ Name='publish-plain'; Bytes=16384;  Unique=100; Backlog=12800; Rate=300; Publish=1 }
@@ -107,7 +112,7 @@ try {
             & $docker logs $sidecar 2>&1 | ForEach-Object { "$_" } | Set-Content -LiteralPath (Join-Path $dir "$topic-sidecar.log")
             if ($case.Fault) {
                 & $docker @stack logs --no-color broker1 broker2 broker3 2>&1 | ForEach-Object { "$_" } |
-                    Where-Object { $_ -match 'GroupCoordinator' -and $_ -match [regex]::Escape($group) } |
+                    Where-Object { $_ -match 'Leader|Isr|ISR|GroupCoordinator|fenc' -and $_ -match "$([regex]::Escape($group))|$([regex]::Escape($topic))|fenc" } |
                     Set-Content -LiteralPath (Join-Path $dir "$topic-group.log")
             }
             $ErrorActionPreference = 'Stop'
