@@ -22,6 +22,7 @@ $all = @(
     @{ Name='leader-loss';   Bytes=16384;  Unique=16;  Backlog=12800; Rate=300; Fault='leader' }
     # The SDK publishes. Backlog is an unpaced burst before the steady minute.
     @{ Name='publish';       Bytes=16384;  Unique=16;  Backlog=25600; Rate=300; Publish=1 }
+    @{ Name='publish-plain'; Bytes=16384;  Unique=100; Backlog=12800; Rate=300; Publish=1 }
     @{ Name='publish-large'; Bytes=131072; Unique=16;  Backlog=4096;  Rate=40; Publish=1 }
     @{ Name='publish-max';   Bytes=900000; Unique=100; Backlog=512;   Rate=5; Publish=1 }
     @{ Name='publish-loss';  Bytes=16384;  Unique=16;  Backlog=12800; Rate=300; Publish=1; Fault='any' }
