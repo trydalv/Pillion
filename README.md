@@ -1,4 +1,4 @@
-# Kafka Sidecar
+<h1><img src="docs/assets/logo.svg" alt="" height="44" align="center">&nbsp; Kafka Sidecar</h1>
 
 **Publish to Kafka and process events safely and in order, without putting a Kafka client in your application.**
 
@@ -23,6 +23,26 @@ messaging.subscribe("order-created", orderCodec) { event ->
 When the handler returns, the work counts as done and its offset can be committed. If the application or sidecar crashes first, the event is delivered again. Handlers must tolerate duplicates.
 
 > **Status: pre-release.** Tested on local Kafka, including broker failures. It has not run in production or against a live Confluent Cloud cluster. There is no published image or Maven release yet, and the v1 contract can still change.
+
+## How it works
+
+```mermaid
+flowchart LR
+    subgraph pod["Your pod"]
+        app["<b>Your application</b><br/>handlers and typed events"]
+        sidecar["<b>Kafka Sidecar</b><br/>order, retries, commits<br/>schema checks, receipts"]
+    end
+    kafka[("<b>Kafka</b>")]
+    registry["<b>Schema Registry</b>"]
+    app <-->|"gRPC inside the pod"| sidecar
+    sidecar <-->|"publish and consume"| kafka
+    sidecar -.->|"check schemas"| registry
+    style app fill:#4F46E5,stroke:#4F46E5,color:#fff
+    style sidecar fill:#0D9488,stroke:#0D9488,color:#fff
+    style pod fill:none,stroke:#64748B
+```
+
+Your application talks only to the sidecar and never holds Kafka credentials. The platform team configures topics, consumer groups and limits. Read the [architecture](docs/ARCHITECTURE.md) for the full design.
 
 ## Why it exists
 
