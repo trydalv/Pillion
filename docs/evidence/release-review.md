@@ -51,5 +51,6 @@ No license blocks an Apache-2.0 release. The SDK refers to its dependencies and 
 - [x] Publish the SDK as `io.github.trydalv:pillion-kotlin`. Maven Central does not accept new `com.github` groups.
 - [x] Add the Maven metadata, documentation jar and signing. `gradle centralBundle` builds the archive to upload, and refuses a snapshot or an unsigned build.
 - [x] Start with `0.1.0-alpha.1`. The image goes to the GitHub container registry and the SDK to Maven Central.
-- [ ] Verify the namespace on Maven Central and create the signing key. Only the repository owner can do this.
-- [ ] Add a release workflow that a maintainer approves before anything is published.
+- [x] Verify the namespace on Maven Central.
+- [x] Add a [release workflow](../operations/RELEASING.md) that a maintainer approves before anything is published.
+- [ ] Create the signing key and the protected `release` environment. Only the repository owner can do this.

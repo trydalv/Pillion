@@ -12,6 +12,7 @@
 
 - [Deployment and operations](operations/OPERATIONS.md): rollout, pod lifecycle and diagnostics
 - [Recovery](operations/RECOVERY.md): failed records and controlled replay
+- [Releasing](operations/RELEASING.md): publish the image and the Kotlin SDK
 
 ## Project
 
