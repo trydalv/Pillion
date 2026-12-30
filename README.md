@@ -67,7 +67,7 @@ It works only with Kafka. That keeps partitions, offsets, ordering and replay vi
 | Single events and streams | Tested | Streams are sent in batches of up to 64 events by default. [Publishing guide](sdk/README.md#publish-events) |
 | Receipts | Tested | Each event is reported as published, rejected or unknown. Published means that all in-sync replicas confirmed it. |
 | Keys, headers and deletes | Tested | Keys are passed on unchanged. A null value publishes a tombstone. |
-| Schema and size checks | Tested | Unknown schemas and events over 1 MiB are rejected before reaching Kafka. |
+| Schema and size checks | Tested | Unknown schemas and events over 1 MiB are rejected. Events must also fit the topic's own size limit. [Limits](docs/design/PROTOCOL.md#stream-lifecycle-and-compatibility) |
 | **Consuming** | | |
 | Ordered delivery per partition | Tested | At most one unfinished event per partition. A failed event blocks its partition and is never skipped. [Ordering checks](docs/evidence/transactions.md#schema-and-ordering-checks) |
 | Unordered delivery | Tested | Events in one partition can be handled concurrently. |
@@ -107,16 +107,15 @@ It is optional and off by default. The template has been checked offline, but no
 - **An unknown receipt is not retried for you.** The event may or may not be in Kafka. Your application decides whether to send it again.
 - **Each publishing stream waits for one batch before sending the next.** This favors clear receipts over maximum throughput.
 - **Avro only.** Schema references are not supported in Confluent mode.
-- **Memory depends on compression.** In [load tests](docs/evidence/pod-limits.md) at the template's 512 MiB limit, consuming peaked at 115 MiB for typical messages and 239 MiB for extremely compressible ones. Test with your own data.
-- **A broker failure pauses delivery.** In the same tests, the pause was about 25 seconds when the broker coordinated the consumer group and about 13 seconds otherwise. A few events can be delivered again.
+- **Memory depends on compression.** In [load tests](docs/evidence/pod-limits.md) at the template's 512 MiB limit, consuming peaked at 115 MiB for typical messages and 239 MiB for extremely compressible ones. [Publishing](docs/evidence/publish-limits.md) peaked at 112 MiB. Test with your own data.
+- **A broker failure causes a pause.** In the same tests, delivery paused for about 25 seconds when the broker coordinated the consumer group and about 13 seconds otherwise. A few events can be delivered again. Publish receipts stalled for 7 to 12 seconds. Longer outages can produce unknown receipts.
 - **Not offered:** exactly-once business effects, order across partitions, per-key concurrency, or topic and ACL management.
 
 ## What is being worked on
 
 **Now**
 
-- Load tests for publishing at the deployment limits, including a broker failure
-- Shorter pauses when a broker fails
+- Shorter consuming pauses when a broker fails
 
 **Before a first pilot**
 
