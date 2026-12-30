@@ -1,10 +1,12 @@
 #!/bin/sh
 # Print the license and notice files of every third-party package compiled into
-# the sidecar. Run from the engine module with the settings of the release build.
+# the sidecar, and of the CA bundle in its image. Run from the engine module with the settings of the release build.
 set -eu
 files=$(mktemp)
 packages=$(mktemp)
 echo "Go standard library|$(go env GOROOT)/LICENSE" > "$files"
+# The image copies the CA bundle from this Debian package.
+echo "Mozilla CA certificates, packaged by Debian|/usr/share/doc/ca-certificates/copyright" >> "$files"
 # The contract is replaced by local source and belongs to this project.
 go list -deps -f '{{with .Module}}{{if not (or .Main .Replace)}}{{.Path}} {{.Version}} {{.Dir}} {{$.Dir}}{{end}}{{end}}' . > "$packages"
 sort -u "$packages" | while read -r module version root dir; do
