@@ -1,8 +1,17 @@
 name: Sidecar checks
 on:
   pull_request:
+    # Skip documentation-only changes. The dependency check reads DEPENDENCIES.md.
+    # Later patterns win.
+    paths: &code
+      - "**"
+      - "!**/*.md"
+      - "!docs/**"
+      - "!LICENSE"
+      - "docs/DEPENDENCIES.md"
   push:
     branches: [main]
+    paths: *code
   workflow_dispatch:
 permissions:
   contents: read
