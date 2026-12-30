@@ -1,6 +1,4 @@
-<img src="docs/assets/logo.svg" alt="Kafka Sidecar logo" width="140">
-
-# Kafka Sidecar
+<h1><img src="docs/assets/logo.svg" alt="" height="44" align="center">&nbsp; Kafka Sidecar</h1>
 
 **Publish to Kafka and process events safely and in order, without putting a Kafka client in your application.**
 
