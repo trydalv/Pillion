@@ -6,6 +6,10 @@
  "Catalog":"transfers-v1",
  "Source":"urn:local:transfers",
  "Writers":{"transfer/1":41,"transfer/2":42},
+ "WriterSHA256":{
+  "transfer/1":"8e5bc7501a08acda559a025801e34120a46f5d8623fbdbdb5d7df387ca7f5240",
+  "transfer/2":"a9f307b74fd20726d1c44da3be50d5b7556f195ca7b6a4ebf4ec92a655fdbcdb"
+ },
  "Destinations":{"transfers":"m3-transfers"},
  "Subscriptions":{
   "ledger":{"Topic":"m3-transfers","Group":"local-ledger","MissingOffset":"earliest","Ordering":"partition"},

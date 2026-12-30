@@ -22,9 +22,9 @@ Run `./sdk/test.ps1` for the [single-worker restart fixture](../sdk/sample/src/m
 
 ### Input compatibility
 
-Use synthetic data at home. Repeat both directions with an approved, independently configured JVM producer and reader before the pilot. Record the topic profile, supported inputs and explicit exclusions.
+Use synthetic data at home. Run the [mixed-version and partition fixture](evidence/compatibility.md) with the benchmark JVM and the packaged SDK. Before the pilot, repeat both directions with the organization's approved serializer and client configuration. Record the topic profile, supported inputs and explicit exclusions.
 
-- Interleave ordinary, committed, aborted and open transactional records. Record which reach a handler, which can be committed and how long later records wait. For committed reads, require no effects from aborted or still-open transactions and verify eventual progress over gaps after resolution.
+- Run the [transaction fixture](evidence/transactions.md) on the simulator and disposable Kafka. Interleave ordinary, committed, aborted and open transactional records. Record which reach a handler, which can be committed and how long later records wait. For committed reads, require no effects from aborted or still-open transactions and verify eventual progress over gaps after resolution.
 - Compare key bytes and actual partition placement for the same test keys and partition count. Include null and empty keys, duplicate binary headers, tombstones, missing and conflicting identity headers, old writers, unknown writers and malformed data. Verify an unsupported record cannot be silently skipped.
 - Test old reader with new writer and new reader with old writer. Include an SDK codec with different schema bytes under the same catalog name. Verify detection before use, roll out compatible readers first, then test rollback with retained records. Document any unsupported references or logical types.
 - Run an ordered application against a deliberately unordered binding. Require an explicit configuration or startup failure before business processing if ordering is mandatory. Test replay after ownership loss with an idempotent or version-checked effect.

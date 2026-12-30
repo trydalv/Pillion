@@ -58,11 +58,14 @@ func (s *server) rpc() *grpc.Server {
 	return g
 }
 func invalid() error { return status.Error(codes.InvalidArgument, "invalid frame") }
-func (s *server) open(o *pb.Open) (*pb.Opened, error) {
+func (s *server) open(o *pb.Open, topic string) (*pb.Opened, error) {
 	if o == nil || o.Name == "" {
 		return nil, invalid()
 	}
-	if o.Catalog != s.cfg.Catalog {
+	if topic == "" {
+		return nil, status.Error(codes.PermissionDenied, "unknown binding")
+	}
+	if o.Catalog != s.cfg.catalogID(topic) {
 		return nil, status.Error(codes.FailedPrecondition, "catalog mismatch")
 	}
 	id := make([]byte, 16)

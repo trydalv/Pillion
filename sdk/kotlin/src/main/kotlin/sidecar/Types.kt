@@ -10,6 +10,8 @@ import org.apache.avro.io.EncoderFactory
 import sidecar.v1.Event
 import sidecar.v1.Header
 import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
+import java.util.HexFormat
 
 data class Attribute(val name: String, val value: ByteArray?)
 data class Outgoing<T : Any>(
@@ -33,12 +35,40 @@ interface Codec<T : Any> {
 }
 
 /** Uses immutable catalog references. Factories are per call so parallel handlers can share a codec. */
-class AvroCodec<T : Any>(
+class AvroCodec<T : Any> private constructor(
     override val writer: String,
     schemas: Map<String, Schema>,
     private val toRecord: (T) -> GenericRecord,
-    private val fromRecord: (GenericRecord) -> T
+    private val fromRecord: (GenericRecord) -> T,
+    internal val catalogDigest: String?
 ) : Codec<T> {
+    /** Parsed schemas cannot prove the original registry bytes. For unpinned local peers only. */
+    constructor(
+        writer: String, schemas: Map<String, Schema>,
+        toRecord: (T) -> GenericRecord, fromRecord: (GenericRecord) -> T
+    ) : this(writer, schemas, toRecord, fromRecord, null)
+
+    companion object {
+        /** Parse and fingerprint the very same registry strings, once at startup. */
+        fun <T : Any> fromSchemaJson(
+            writer: String, schemas: Map<String, String>,
+            toRecord: (T, Schema) -> GenericRecord, fromRecord: (GenericRecord) -> T
+        ): AvroCodec<T> {
+            val snapshot = schemas.toMap()
+            require(snapshot.isNotEmpty() && snapshot.keys.none { it.isEmpty() })
+            val hex = HexFormat.of()
+            val hash = MessageDigest.getInstance("SHA-256")
+            fun digest(text: String) = hex.formatHex(hash.digest(text.encodeToByteArray(throwOnInvalidSequence = true)))
+            val lines = snapshot.map { (ref, json) ->
+                hex.formatHex(ref.encodeToByteArray(throwOnInvalidSequence = true)) + "=" + digest(json) + "\n"
+            }
+            val fingerprint = digest(lines.sorted().joinToString(""))
+            val parsed = snapshot.mapValues { Schema.Parser().parse(it.value) }
+            val current = parsed.getValue(writer)
+            return AvroCodec(writer, parsed, { toRecord(it, current) }, fromRecord, fingerprint)
+        }
+    }
+
     private val catalog = schemas.toMap()
     private val current = catalog.getValue(writer)
 

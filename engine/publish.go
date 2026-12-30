@@ -123,15 +123,12 @@ func (s *server) Publish(stream pb.EventService_PublishServer) error {
 	if err != nil {
 		return recvError(err)
 	}
-	hello, err := s.open(first.GetOpen())
+	binding := first.GetOpen().GetName()
+	topic := s.cfg.Destinations[binding]
+	hello, err := s.open(first.GetOpen(), topic)
 	if err != nil {
 		return err
 	}
-	topic, ok := s.cfg.Destinations[first.GetOpen().Name]
-	if !ok {
-		return status.Error(codes.PermissionDenied, "unknown destination")
-	}
-	binding := first.GetOpen().Name
 	gauge := s.metrics.active.WithLabelValues(binding, "publish")
 	gauge.Inc()
 	defer gauge.Dec()

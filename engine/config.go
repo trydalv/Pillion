@@ -1,10 +1,13 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
 	"net"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -25,6 +28,7 @@ type Config struct {
 	Cloud                           *cloud.Config
 	Listen, Broker, Catalog, Source string
 	Writers                         map[string]uint32
+	WriterSHA256                    map[string]string
 	Destinations                    map[string]string
 	Subscriptions                   map[string]Subscription
 	PollRecords                     int
@@ -62,7 +66,7 @@ func load(r io.Reader) (Config, error) {
 	}
 	broker, service, err := net.SplitHostPort(c.Broker)
 	brokerPort, portErr := strconv.ParseUint(service, 10, 16)
-	if err != nil || broker == "" || portErr != nil || brokerPort == 0 || strings.ContainsAny(broker, "/ @") || c.Catalog == "" || c.Source == "" {
+	if err != nil || broker == "" || portErr != nil || brokerPort == 0 || strings.ContainsAny(broker, "/ @") || c.Catalog == "" || strings.Contains(c.Catalog, "@sha256:") || c.Source == "" {
 		return c, badConfig
 	}
 	if c.PollRecords < 1 || c.PollRecords > 500 || c.PageSeconds < 1 || c.PageSeconds > 15 {
@@ -109,14 +113,51 @@ func load(r io.Reader) (Config, error) {
 		if c.Cloud != nil || len(c.Writers) == 0 {
 			return c, badConfig
 		}
+		if c.WriterSHA256 != nil {
+			if len(c.WriterSHA256) != len(c.Writers) {
+				return c, badConfig
+			}
+			for ref := range c.Writers {
+				hash, err := hex.DecodeString(c.WriterSHA256[ref])
+				if err != nil || len(hash) != sha256.Size {
+					return c, badConfig
+				}
+			}
+		}
 	case "confluent":
-		if c.Cloud == nil || c.Writers != nil || c.Cloud.Validate(c.topics()) != nil {
+		if c.Cloud == nil || c.Writers != nil || c.WriterSHA256 != nil || c.Cloud.Validate(c.topics()) != nil {
 			return c, badConfig
 		}
 	default:
 		return c, badConfig
 	}
 	return c, nil
+}
+
+// The wire catalog ID binds the logical name to a topic's complete writer
+// set. Sort ASCII lines so both Go and JVM clients use the same byte order.
+func (c Config) catalogID(topic string) string {
+	if c.Mode == "local" && c.WriterSHA256 == nil {
+		return c.Catalog // Unpinned local fixtures only.
+	}
+	var lines []string
+	add := func(ref, digest string) {
+		lines = append(lines, hex.EncodeToString([]byte(ref))+"="+strings.ToLower(digest)+"\n")
+	}
+	if c.Mode == "confluent" {
+		for _, pin := range c.Cloud.Pins {
+			if pin.Topic == topic {
+				add(pin.Writer, pin.SHA256)
+			}
+		}
+	} else {
+		for ref, digest := range c.WriterSHA256 {
+			add(ref, digest)
+		}
+	}
+	sort.Strings(lines)
+	sum := sha256.Sum256([]byte(strings.Join(lines, "")))
+	return c.Catalog + "@sha256:" + hex.EncodeToString(sum[:])
 }
 func (c Config) deadline() time.Duration { return time.Duration(c.PageSeconds) * time.Second }
 

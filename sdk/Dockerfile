@@ -16,12 +16,25 @@ WORKDIR /src/sdk/sample
 COPY sdk/sample/ ./
 RUN gradle --no-daemon --console=plain installDist -Dmaven.repo.local=/maven
 
+# Independent native Kafka producer and reader. Keep its classpath out of the
+# sample distribution and out of the SDK's exported Maven repository.
+FROM gradle:8.13-jdk21 AS benchmark
+USER root
+RUN mkdir -p /home/gradle/project && chown gradle:gradle /home/gradle/project
+USER gradle
+WORKDIR /home/gradle/project
+COPY --chown=gradle:gradle bench/*.gradle.kts ./
+COPY --chown=gradle:gradle bench/src/ src/
+RUN gradle --no-daemon --console=plain installDist
+
 FROM eclipse-temurin:21-jre
 WORKDIR /test
+COPY --from=benchmark /home/gradle/project/build/install/m1/lib/ /bench/lib/
 COPY --from=engine /sidecar /verify ./
 COPY --from=jvm /src/sdk/sample/build/install/transfer-sample/ ./
 COPY --from=jvm /maven/com/github/trydalv/sidecar-kotlin/ /artifact/
 COPY contract/fixtures/ fixtures/
+COPY sdk/fixtures/ fixtures/
 COPY engine/local.json ./
 COPY sdk/run.sh ./
 RUN sed -i 's/\r$//' run.sh

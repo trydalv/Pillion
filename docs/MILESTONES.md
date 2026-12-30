@@ -14,13 +14,17 @@
 | 4 | Platform, clean checkout and staging | Reproduce the candidate in CI. Validate fixed replicas, permissions, rotation, recovery and rollback with the same artifacts. Repeat load and fault tests under agreed limits. |
 | 5 | Platform and service owner, staging | Test KEDA against the fixed baseline only where lag scaling is useful. Complete the soak, agree on-call responsibilities and record the M8 decision for each workload. |
 
-**Next local task** — Start step 2 with committed, aborted and open transactions on a synthetic topic. Observe the existing consumer before deciding isolation policy. Keep [M5 wiring](../deployment/confluent/README.md), live authorization and Argo CD in the work environment. Defer the shared application template. No changes to topic or ACL ownership.
+**Next local task** — Start the [SDK and engine benchmark](VERIFICATION.md#sdk-and-engine-benchmark). Compare a fixed worker with native Kotlin using the same records, acknowledgement rules and consumer commits. Keep [M5 wiring](../deployment/confluent/README.md), live authorization and Argo CD in the work environment. Defer the shared application template. No changes to topic or ACL ownership.
 
 ## Follow-up acceptance checks
 
 - [x] **M3/M4** — Verify sidecar-only restarts, competing opens, application drain and visible decoder failures with the [packaged SDK](evidence/lifecycle.md). Expose stream state independently of listener health.
 - [ ] **M3/M4/M7** — Repeat during multi-worker handoff. Check an idle unassigned member, ordered blockage, application readiness and operator alerts. Repeat the simulated mid-page pause and teardown checks against real brokers.
-- [ ] **M2/M5** — Test transactional visibility, older identities, unsupported writers, schema mismatch under the same catalog name, and an ordered binding accidentally configured as unordered. Define which cases block admission.
+- [x] **M2/M3** — Reproduce premature delivery in the simulator and verify [committed reads on Kafka](evidence/transactions.md#docker-kafka-result) across both abort and commit.
+- [x] **M2/M3** — Check [16 synthetic input cases](evidence/transactions.md#retained-input) and demonstrate that an unknown writer blocks a later valid record across two opens in the simulator and on Kafka.
+- [x] **M2/M4** — Reject [mismatched schemas and ordering](evidence/transactions.md#schema-and-ordering-checks) before business handling. Recheck required ordering on reconnect.
+- [x] **M2/M4** — Verify [JVM interoperability](evidence/compatibility.md) on disposable Kafka, including transactions, key placement, retained writers and reader rollback.
+- [ ] **M2/M5** — Repeat with the organization's serializer, partitioner and existing topic profile. Rehearse mixed application and sidecar image releases and rollback.
 - [ ] **M1/M3/M4** — Publish a capacity curve for the current SDK and engine. Capture slow-handler effects on frame completion, page deadlines and unrelated partitions before changing defaults.
 - [ ] **M6/M7** — Run failure injection during concurrent publishing and consumption. Verify group progress, per-partition lag, outage behavior across multiple workers, trace collector loss and alert firing and recovery.
 - [ ] **M2/M7** — Compare generated Go bindings with the checked-in bindings. Run [hosted checks](../.github/workflows/sidecar.yaml) from the candidate revision and record image, SDK, catalog and rollback versions together.

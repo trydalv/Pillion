@@ -130,14 +130,11 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 		return recvError(err)
 	}
 	req := first.GetOpen()
-	hello, err := s.open(req.GetBinding())
+	name := req.GetBinding().GetName()
+	cfg := s.cfg.Subscriptions[name]
+	hello, err := s.open(req.GetBinding(), cfg.Topic)
 	if err != nil {
 		return err
-	}
-	name := req.Binding.Name
-	cfg, ok := s.cfg.Subscriptions[name]
-	if !ok {
-		return status.Error(codes.PermissionDenied, "unknown subscription")
 	}
 	w := session.New([16]byte(hello.Session))
 	capacity := req.Capacity
@@ -238,6 +235,7 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 						// One bounded page per ownership interval. No poll or commit survives a
 						// rebalance boundary. Abandoning a page always closes this consumer.
 						c, err = newKafka(s.kafka, kgo.ConsumerGroup(cfg.Group), kgo.ConsumeTopics(cfg.Topic),
+							kgo.FetchIsolationLevel(kgo.ReadCommitted()),
 							kgo.DisableAutoCommit(), kgo.OnOffsetsFetched(checkOffsets), kgo.ConsumeResetOffset(kgo.NoResetOffset().AtStart()), kgo.BlockRebalanceOnPoll(),
 							kgo.RebalanceTimeout(45*time.Second), kgo.MaxConcurrentFetches(1), kgo.FetchMaxBytes(4<<20), kgo.FetchMaxPartitionBytes(2<<20))
 						if err != nil {

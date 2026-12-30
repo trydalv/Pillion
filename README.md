@@ -1,6 +1,6 @@
 # Kafka Sidecar
 
-**Local prototype, v1 candidate.** Three-broker recovery and Kotlin integration [passed after the Go dependency upgrades](docs/evidence/dependency-checks.md#docker-verification-after-the-upgrades). The packaged Kotlin worker also [recovered after graceful and forced sidecar restarts](docs/evidence/lifecycle.md). Production capacity, compatibility with existing topics and live rollout remain open. See the [engineering review](docs/REVIEW.md) and [revised plan](docs/MILESTONES.md).
+**Local prototype, v1 candidate.** Local Kafka checks covered [transaction visibility, schema mismatches and ordering](docs/evidence/transactions.md). The packaged Kotlin worker [recovered after graceful and forced sidecar restarts](docs/evidence/lifecycle.md). Pinned bindings require a matched SDK, schema bundle and engine. Production capacity, compatibility with existing topics and live rollout remain open. See the [engineering review](docs/REVIEW.md) and [revised plan](docs/MILESTONES.md).
 
 A Go sidecar for Kotlin and other applications that exchange large numbers of small Avro events through Confluent Cloud. Application teams publish typed events and implement handlers. The platform operates Kafka connectivity, delivery, recovery and observability.
 

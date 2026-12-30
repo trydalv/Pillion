@@ -68,6 +68,8 @@ private class Faults : EventServiceGrpcKt.EventServiceCoroutineImplBase() {
 private class LifecyclePeer : EventServiceGrpcKt.EventServiceCoroutineImplBase() {
     val opens = AtomicInteger()
     val drains = AtomicInteger()
+    val pausedOpens = AtomicInteger()
+    val grants = AtomicInteger()
     val finishDrain = CompletableDeferred<Unit>()
 
     override fun subscribe(requests: Flow<SubscribeRequest>): Flow<SubscribeResponse> = flow {
@@ -81,7 +83,11 @@ private class LifecyclePeer : EventServiceGrpcKt.EventServiceCoroutineImplBase()
                     "offline" -> throw Status.UNAVAILABLE.asException()
                     "denied" -> throw Status.PERMISSION_DENIED.asException()
                 }
-                val opened = Subscribed.newBuilder().setStream(session).setOrdering(Ordering.ORDERING_NONE)
+                if (frame.open.hasCapacity() && frame.open.capacity.records == 0 && frame.open.capacity.bytesLimit == 0L) {
+                    pausedOpens.incrementAndGet()
+                }
+                val mode = if (name == "changed" && n == 1) Ordering.ORDERING_PARTITION else Ordering.ORDERING_NONE
+                val opened = Subscribed.newBuilder().setStream(session).setOrdering(mode)
                 emit(SubscribeResponse.newBuilder().setOpened(opened).build())
                 if (n == 1 && name == "restart") {
                     emit(SubscribeResponse.newBuilder().setDrain(Drain.getDefaultInstance()).build())
@@ -89,6 +95,12 @@ private class LifecyclePeer : EventServiceGrpcKt.EventServiceCoroutineImplBase()
                     emit(drained)
                     return@takeWhile false
                 }
+            }
+            if (frame.hasCapacity()) {
+                if (frame.capacity.records > 0 && frame.capacity.bytesLimit > 0) grants.incrementAndGet()
+                emit(SubscribeResponse.newBuilder().setDrain(Drain.getDefaultInstance()).build())
+                emit(drained)
+                return@takeWhile false
             }
             if (frame.hasDrain()) {
                 drains.incrementAndGet()
@@ -112,6 +124,20 @@ private suspend fun withClient(
 }
 
 class MessagingTest {
+    @Test fun requiredOrderIsRecheckedBeforeCreditOnEveryOpen() = runBlocking {
+        val peer = LifecyclePeer()
+        withClient(peer) { sdk ->
+            val failure = assertFailsWith<IllegalStateException> {
+                sdk.subscribe("changed", Text, requirePartitionOrder = true) { fail("unexpected delivery") }
+            }
+            assertEquals("Subscription requires partition ordering", failure.message)
+            assertEquals(2, peer.opens.get())
+            assertEquals(2, peer.pausedOpens.get())
+            assertEquals(1, peer.grants.get())
+            assertEquals(SubscriptionState.FAILED, sdk.subscriptionStates.value["changed"])
+        }
+    }
+
     @Test fun peerDrainReopensUnlessApplicationStops() = runBlocking {
         for (stopDuringDrain in listOf(false, true)) {
             val peer = LifecyclePeer()

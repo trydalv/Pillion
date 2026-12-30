@@ -21,26 +21,29 @@ func run() error {
 	defer os.Remove(dir)
 	defer os.Remove(filepath.Join(dir, "busy"))
 	defer os.Remove(filepath.Join(dir, "restored"))
-	c, err := kfake.NewCluster(kfake.NumBrokers(3), kfake.SeedTopics(1, "m6-events", "m6-quarantine", "m6-target"), kfake.ListenFn(func(network, address string) (net.Listener, error) {
-		_, port, err := net.SplitHostPort(address)
-		if err != nil {
-			return nil, err
-		}
-		return net.Listen("tcp4", "127.0.0.1:"+port)
-	}))
+	c, err := kfake.NewCluster(kfake.NumBrokers(3),
+		kfake.SeedTopics(1, "m6-events", "m6-quarantine", "m6-target", "txn-input"),
+		kfake.SeedTopics(7, "compat-transfers"),
+		kfake.ListenFn(func(network, address string) (net.Listener, error) {
+			_, port, err := net.SplitHostPort(address)
+			if err != nil {
+				return nil, err
+			}
+			return net.Listen("tcp4", "127.0.0.1:"+port)
+		}))
 	if err != nil {
 		return err
 	}
 	defer c.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "go", "test", "-timeout=5m", "-count=1", "-v", "-run", "^TestM6Recovery$", ".")
+	cmd := exec.CommandContext(ctx, "go", "test", "-timeout=5m", "-count=1", "-v", "-run", "^(TestM6Recovery|TestTransactionVisibility|TestCatalogRollback)$", ".")
 	cmd.Dir = ".."
 	seconds := os.Getenv("M6_SECONDS")
 	if seconds == "" {
 		seconds = "4"
 	}
-	cmd.Env = append(os.Environ(), "M6_RUN=1", "M6_SIMULATOR="+c.ListenAddrs()[0], "M6_MARKERS="+dir, "M6_SECONDS="+seconds)
+	cmd.Env = append(os.Environ(), "M6_RUN=1", "TXN_SIMULATOR="+c.ListenAddrs()[0], "M6_SIMULATOR="+c.ListenAddrs()[0], "M6_MARKERS="+dir, "M6_SECONDS="+seconds)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Start(); err != nil {

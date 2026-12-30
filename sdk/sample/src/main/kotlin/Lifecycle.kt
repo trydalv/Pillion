@@ -42,7 +42,7 @@ private suspend fun checkpoint(ledger: Int, analytics: Int = ledger) {
 }
 
 // Continue from the two independent group checkpoints left by the 132-event sample.
-suspend fun runLifecycle(codec: Codec<Transfer>) = withTimeout(190_000) {
+suspend fun runLifecycle(codec: Codec<Transfer>, broken: Codec<Transfer>) = withTimeout(190_000) {
     val stop = CompletableDeferred<Unit>()
     val applied = CompletableDeferred<Unit>()
     val attempts = AtomicInteger()
@@ -57,7 +57,7 @@ suspend fun runLifecycle(codec: Codec<Transfer>) = withTimeout(190_000) {
             }
             val workers = bindings.map { binding ->
                 launch {
-                    sdk.subscribe(binding, codec, concurrency = 1, drain = stop) { event ->
+                    sdk.subscribe(binding, codec, requirePartitionOrder = binding == "ledger", concurrency = 1, drain = stop) { event ->
                         check(event.source == "urn:local:transfers" && event.id in setOf("before", "crash", "after"))
                         val crash = binding == "ledger" && event.id == "crash"
                         val first = crash && attempts.incrementAndGet() == 1
@@ -123,9 +123,6 @@ suspend fun runLifecycle(codec: Codec<Transfer>) = withTimeout(190_000) {
 
             // A broken application reader must surface even while the sidecar is healthy.
             publish("repair")
-            val broken = object : Codec<Transfer> by codec {
-                override fun decode(writer: String, bytes: ByteArray): Transfer = error("reader failed")
-            }
             val failed = withTimeout(20000) {
                 runCatching { sdk.subscribe("ledger", broken) { error("Unexpected delivery") } }.exceptionOrNull()
             }

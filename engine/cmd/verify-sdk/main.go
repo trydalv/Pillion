@@ -37,7 +37,8 @@ func main() {
 	defer conn.Close()
 	stream, err := pb.NewEventServiceClient(conn).Subscribe(ctx)
 	must(err)
-	open := &pb.Subscription{Binding: &pb.Open{Name: "analytics", Catalog: "transfers-v1"}, Capacity: &pb.Window{Records: 64, BytesLimit: 1 << 20}}
+	const catalog = "transfers-v1@sha256:de44d025bf3f10a1205ae910621a1af0b50f654441b845511bf598cd6ddf3a33"
+	open := &pb.Subscription{Binding: &pb.Open{Name: "analytics", Catalog: catalog}, Capacity: &pb.Window{Records: 64, BytesLimit: 1 << 20}}
 	must(stream.Send(&pb.SubscribeRequest{Frame: &pb.SubscribeRequest_Open{Open: open}}))
 	first, err := stream.Recv()
 	must(err)

@@ -14,7 +14,13 @@
 !engine/internal/**
 !engine/cmd/
 !engine/cmd/**
+!bench/
+!bench/*.gradle.kts
+!bench/src/
+!bench/src/**
 !sdk/
+!sdk/fixtures/
+!sdk/fixtures/**
 !sdk/kotlin/
 !sdk/kotlin/**
 !sdk/sample/

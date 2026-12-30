@@ -54,7 +54,7 @@ Open the consumer when a handler is ready. A pod without an active handler must 
 
 ### Source visibility
 
-Treat transactional visibility separately from acknowledgement and offset policy. The current consumer inherits ReadUncommitted. Prefer committed reads for business events subject to the [transaction tests](VERIFICATION.md#input-compatibility). Do not assume the upstream producer is non-transactional or that a handler can undo an effect. Pin and verify the identity and writer mapping for retained records before onboarding an existing topic.
+Treat transactional visibility separately from acknowledgement and offset policy. Every business subscription requests committed reads. Open transactions can delay later records in the same partition. Test that delay under load and verify upstream transaction duration before admission. See [transaction evidence](evidence/transactions.md). Do not assume the upstream producer is non-transactional or that a handler can undo an effect. Pin and verify the identity and writer mapping for retained records before onboarding an existing topic.
 
 ### Order and throughput
 

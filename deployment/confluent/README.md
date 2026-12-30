@@ -36,6 +36,8 @@ The image contains the build image's public CA bundle. TLS 1.2 is the minimum. C
 
 ## Pin the Avro contracts
 
+Ship the application, its schema bundle and the sidecar configuration as a matched release. Confluent mode requires the [pinned catalog ID](../../docs/PROTOCOL.md#catalog-id-for-a-pinned-topic) on every stream. Set `Catalog` to the logical name only. The sidecar and Kotlin SDK append the digest independently. The application needs all writer versions configured on its topic, even when it publishes only the newest version. Use separate codecs when topics have different writer sets. Keep the previous matched release for rollback and confirm it can read all retained versions before reverting.
+
 For each permitted topic and writer reference, choose an explicit subject and positive version. Include older versions still present in retained records. Package those same schemas with the SDK. Use the exact string returned in the approved registry response's `schema` property, after JSON decoding. Compute SHA-256 over those UTF-8 bytes with no extra formatting, newline or byte-order mark. This is a byte-level check. Equivalent JSON with different whitespace produces a different digest.
 
 For example, with an approved, non-secret subject-version response saved locally outside Git, this PowerShell snippet prints the digest.

@@ -20,7 +20,10 @@ try {
     Invoke-EngineTest build engine-test
     Invoke-EngineTest up -d --wait kafka
     Invoke-EngineTest exec -T kafka kafka-topics --bootstrap-server kafka:29092 --create --topic m3-transfers --partitions 1 --replication-factor 1
+    Invoke-EngineTest exec -T kafka kafka-topics --bootstrap-server kafka:29092 --create --topic txn-input --partitions 1 --replication-factor 1
     Invoke-EngineTest run --rm --no-deps -T engine-test
+    if (!(Select-String -Path build/test.log -Pattern 'TXN_OK delivered=6 aborted=0 premature=0' -Quiet)) { throw 'Missing transaction visibility result' }
+    if (!(Select-String -Path build/test.log -Pattern 'INPUT_BLOCK_OK .*opens=2' -Quiet)) { throw 'Missing unsupported writer result' }
     if (!(Select-String -Path build/test.log -Pattern 'M3_KAFKA_OK published=500' -Quiet)) { throw 'Missing Kafka test result' }
 } finally {
     try { Invoke-EngineTest down -v --rmi local } finally { Pop-Location }

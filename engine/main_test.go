@@ -61,7 +61,10 @@ func check(t *testing.T, err error) {
 		t.Fatal(err)
 	}
 }
-func open(name string) *pb.Open { return &pb.Open{Name: name, Catalog: "transfers-v1"} }
+
+const fixtureCatalog = "transfers-v1@sha256:de44d025bf3f10a1205ae910621a1af0b50f654441b845511bf598cd6ddf3a33"
+
+func open(name string) *pb.Open { return &pb.Open{Name: name, Catalog: fixtureCatalog} }
 func subscribe(t *testing.T, ctx context.Context, cl pb.EventServiceClient, name string, n uint32) pb.EventService_SubscribeClient {
 	t.Helper()
 	sub, err := cl.Subscribe(ctx)

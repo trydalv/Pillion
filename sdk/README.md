@@ -10,6 +10,8 @@ This creates an isolated local Kafka broker, generates the v1 bindings, builds t
 
 The log is `sdk/build/test.log`. Look for `M4_KOTLIN_OK`, `M4_GO_OK`, `LIFECYCLE_OK` and `M4_SDK_OK`. The [restart fixture](sample/src/main/kotlin/Lifecycle.kt) keeps two subscriptions in one JVM while the sidecar stops gracefully and then crashes. Allow time for Kafka to release the lost group member. A successful run exports the SDK to `sdk/build/maven`. This path is ignored by Git. The wrapper runs `.\sdk\verify.ps1` to check the artifact files and compare the packaged Kotlin sources with the checkout. Run that check separately to detect a stale build. Rebuild after changing the schema. The Maven coordinate is a development snapshot, pending the v1 compatibility and organization-specific Avro checks.
 
+The [compatibility test](../docs/evidence/compatibility.md) runs a separate JVM with the Apache Kafka client and a seven-partition topic. Look for five `COMPAT_PHASE_OK` lines, `JVM_CONTROL_OK` and `PARTITION_OK`. Keep the complete writer set when rolling back a reader. Check whether the old application can safely ignore newly added fields.
+
 ## Use the library
 
 For a project under this repository, point Gradle at the exported local repository. Adjust the path relative to your own build.
@@ -27,6 +29,34 @@ dependencies {
 For local development with JDK 21 and Gradle 8.13, run `gradle -p sdk/kotlin test publishToMavenLocal` followed by `gradle -p sdk/sample installDist`. The [sample](sample/src/main/kotlin/Transfer.kt) reads the two AVSC files from `fixtures/` relative to the working directory. Docker supplies these from [the test catalog](../contract/fixtures/catalog.json). The sample assumes a new one-partition topic and unused test groups. Prefer the script for reproducible runs.
 
 Create one `Messaging` instance per process and reuse it. Each stream binds to a configured logical name. The SDK connects to IPv4 loopback on port 7000 by default. The engine must share the application's network namespace. The application owns handler logic and supplies an immutable writer catalog. The sidecar owns broker access and offsets.
+
+## Bind an Avro catalog
+
+Give `Messaging` the platform's logical catalog name, for example `Messaging("transfers-v1")`. Use `AvroCodec.fromSchemaJson` with the exact registry strings for **every writer on this topic**. The current writer is also the reader schema. Construct the codec once and reuse it.
+
+```kotlin
+import org.apache.avro.generic.GenericData
+import sidecar.AvroCodec
+
+data class Transfer(val number: Long, val amount: Long, val currency: String)
+
+fun transferCodec(schemas: Map<String, String>): AvroCodec<Transfer> =
+    AvroCodec.fromSchemaJson("transfer/2", schemas, { value, schema ->
+        GenericData.Record(schema).apply {
+            put("number", value.number)
+            put("amount", value.amount)
+            put("currency", value.currency)
+        }
+    }, { row ->
+        Transfer(row["number"] as Long, row["amount"] as Long, row["currency"].toString())
+    })
+```
+
+The sample bundle contains `transfer/1` and `transfer/2`. Preserve exact text including whitespace. Reformatting a schema or omitting an older writer changes the [catalog ID](../docs/PROTOCOL.md#catalog-id-for-a-pinned-topic). The SDK computes it automatically. A mismatch stops the stream before the first event. Check the bundle and sidecar version together.
+
+The constructor that takes parsed Avro schemas and custom implementations of `Codec` send only the logical name. They work with unpinned local peers. For the pinned sample and Confluent mode pass the codec returned by `fromSchemaJson` directly. Do not wrap it in a generic codec.
+
+## Publish events
 
 ```kotlin
 import sidecar.*
@@ -52,13 +82,15 @@ Keep stable IDs across retries. Capture each receipt as it arrives. A disconnect
 suspend fun <T : Any> handle(
     messaging: Messaging, codec: Codec<T>, applyOnce: suspend (String, String, T?) -> Unit
 ) {
-    messaging.subscribe("ledger", codec, concurrency = 8) { event ->
+    messaging.subscribe("ledger", codec, requirePartitionOrder = true, concurrency = 8) { event ->
         applyOnce(event.source, event.id, event.value)
     }
 }
 ```
 
 A normal return signals success. Throw `RetryEvent()` for a transient handler failure or `RejectEvent()` for permanent rejection. By default the engine stops on rejection. Only an approved unordered binding can quarantine an explicit rejection after durable confirmation. See the [recovery policy](../docs/RECOVERY.md). Other exceptions terminate processing. For partial success use `subscribeBatch` and return one `Decision` per input in order. Concurrent handlers may run on different partitions. The sidecar controls ordering. Move blocking work onto an appropriate dispatcher.
+
+Set `requirePartitionOrder = true` on `subscribe` or `subscribeBatch` when a handler relies on per-partition order. The SDK checks the sidecar's response on each open, including reconnects. An unordered binding fails before any delivery. Omitting the option accepts either mode. Neither mode guarantees order across partitions.
 
 Use `(source, id)` as the deduplication key. The sample uses an in-memory set only to illustrate duplicates. If the handler writes a database, insert the identity under a unique constraint and apply the effect in the same transaction. Commit before returning. For an external service, use its idempotency mechanism where available.
 
@@ -81,7 +113,7 @@ suspend fun <T : Any> runLedger(
     drainMillis: Long, handle: suspend (Incoming<T>) -> Unit
 ) = coroutineScope {
     val worker = async {
-        sdk.subscribe("ledger", codec, drain = shutdown, handler = handle)
+        sdk.subscribe("ledger", codec, requirePartitionOrder = true, drain = shutdown, handler = handle)
     }
     select<Unit> {
         worker.onAwait { }

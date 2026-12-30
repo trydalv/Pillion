@@ -10,9 +10,11 @@ From the root of the project in PowerShell with Docker Desktop running Linux con
 .\engine\test.ps1
 ```
 
-The script builds the Go binary, runs vet and tests with race detection, and uses a uniquely named Compose project. It starts only Kafka and the test runner, creates a one-partition fixture topic, and tears down that project's containers and volumes on exit. There are no published ports. Inspect `engine/build/test.log` for `M3_KAFKA_OK` and both Go package results. The M1 Compose file supplies the broker definition. No M1 volumes, application data or real credentials are used.
+The script builds the Go binary, runs vet and tests with race detection, and uses a uniquely named Compose project. It starts only Kafka and the test runner, creates two single-partition fixture topics, and tears down that project's containers and volumes on exit. There are no published ports. Inspect `engine/build/test.log` for `M3_KAFKA_OK`, `TXN_OK` and passing Go tests. The M1 Compose file supplies the broker definition. No M1 volumes, application data or real credentials are used.
 
-The test publishes 500 small events. It cancels a stream, drains a batch with a gap and checks the next committed position through replay. A separate ordered subscription retries the first record before processing the rest. Finally, a third group stalls after one delivery while the publisher adds 16,384 events with 2 KiB header values. A second server instance opens the same group and must reconcile every ID after the first stream disconnects. The test uses a 15-second page budget. The local sample uses 10 seconds.
+The [transaction test](../docs/evidence/transactions.md) uses a separate topic. Every engine subscription requests committed reads. An open transaction holds back later records on the same partition until commit or abort. The uncommitted test reader verifies that those records exist during the hold. Look for `INPUT_BLOCK_OK` to confirm an unknown writer held the group position across two subscription opens.
+
+The delivery test publishes 500 small events. It cancels a stream, drains a batch with a gap and checks the next committed position through replay. A separate ordered subscription retries the first record before processing the rest. Finally, a third group stalls after one delivery while the publisher adds 16,384 events with 2 KiB header values. A second server instance opens the same group and must reconcile every ID after the first stream disconnects. The test uses a 15-second page budget. The local sample uses 10 seconds.
 
 With Go installed, run `go test -count=1 ./internal/delivery` from this directory for the dependency-free scheduling tests. Run `go test -race ./...` on a supported host with module access for the other unit tests. The broker test is opt-in. Set `M3_KAFKA=1` only in the disposable setup.
 
@@ -26,12 +28,15 @@ Run `go run . local.json` from this directory with a reachable development broke
 | Listen | Literal loopback address and port for gRPC |
 | Broker | One development bootstrap address |
 | Source, Catalog, Writers | Trusted producer identity, immutable catalog name and writer-to-schema-ID mapping |
+| WriterSHA256 | Optional only for local fixtures. One SHA-256 per writer, covering the exact schema text. Confluent mode always uses the verified topic pins. |
 | Destinations | Logical publisher names mapped to pre-existing Kafka topics |
 | Subscriptions | Up to eight local bindings with topic, unique group and explicit `partition` or `none` ordering |
 | PollRecords | Maximum of 500 records. Reduce for large events or slow ordered handlers |
 | PageSeconds | Processing budget of 1–15 seconds per poll including retries and commits |
 
 ## Delivery policy
+
+Before opening a stream the engine checks the [topic catalog ID](../docs/PROTOCOL.md#catalog-id-for-a-pinned-topic). The example local configuration uses both retained writers. Use the packaged SDK with the same schema strings. A client that sends only the logical name will fail against this fixture.
 
 One shared idempotent producer waits for all in-sync replicas. Up to four publish streams submit one batch apiece concurrently. Records within a batch use asynchronous callbacks. Receipts are returned after all callbacks finish. A broker error is conservatively unknown. A bad envelope or unrecognized writer is definitively rejected before submission. The sidecar reserves `sidecar.event-id` and `sidecar.source` headers. This local format requires both on consume. Missing metadata or malformed framing stops the stream. Datum validation and a legacy identity fallback are still open.
 

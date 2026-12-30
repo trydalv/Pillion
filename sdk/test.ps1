@@ -20,7 +20,14 @@ try {
     Invoke-SdkTest build sdk-test
     Invoke-SdkTest up -d --wait kafka
     Invoke-SdkTest exec -T kafka kafka-topics --bootstrap-server kafka:29092 --create --topic m3-transfers --partitions 1 --replication-factor 1
+    Invoke-SdkTest exec -T kafka kafka-topics --bootstrap-server kafka:29092 --create --topic compat-transfers --partitions 7 --replication-factor 1
     Invoke-SdkTest run --rm --no-deps -T sdk-test
+    foreach ($phase in 'upgrade','missing-pin','old-pair','rollback','resume') {
+        if (!(Select-String -Path build/test.log -Pattern "^COMPAT_PHASE_OK $phase$" -Quiet)) { throw "Missing compatibility phase $phase" }
+    }
+    if (!(Select-String -Path build/test.log -Pattern '^JVM_CONTROL_OK aborted=1$' -Quiet)) { throw 'Missing independent transaction control' }
+    if (!(Select-String -Path build/test.log -Pattern '^PARTITION_OK pairs=129 keyed=127 .*partitions=7 verified=258$' -Quiet)) { throw 'Missing partition comparison' }
+    if (!(Select-String -Path build/test.log -Pattern 'ADMISSION_OK schema_rejections=2 ordering_rejections=1' -Quiet)) { throw 'Missing catalog or ordering result' }
     if (!(Select-String -Path build/test.log -Pattern 'LIFECYCLE_OK' -Quiet)) { throw 'Missing sidecar restart result' }
     if (!(Select-String -Path build/test.log -Pattern 'M4_SDK_OK' -Quiet)) { throw 'Missing SDK result' }
     & (Join-Path $PSScriptRoot 'verify.ps1')

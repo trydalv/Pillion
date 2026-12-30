@@ -10,7 +10,7 @@ The tables below describe the candidate wire contract. Current behavior is narro
 
 - [Kotlin publication](../sdk/kotlin/src/main/kotlin/sidecar/Messaging.kt) uses one batch awaiting receipts per stream. The [server](../engine/publish.go) allows four publisher streams and waits for all callbacks in each batch. The advertised ceilings do not promise that much parallel work.
 - [Subscription dispatch](../engine/subscribe.go) uses a single page of at most 500 records and frames of at most 64. A zero window at open avoids joining. A later pause does not suspend the page deadline. The engine uses terminal RPC errors and does not currently emit StreamStatus frames.
-- The SDK checks for a recognized ordering enum. It does not check an application-declared ordering requirement. Verify the binding before deployment. A server-requested clean drain ends one session. The Kotlin subscription reconnects unless the application is stopping. See [lifecycle qualification](VERIFICATION.md#subscription-lifecycle).
+- The SDK always checks for a recognized ordering enum. When the application sets `requirePartitionOrder = true`, it opens with zero credit on every attempt. It grants credit only after the sidecar confirms partition ordering. A server-requested clean drain ends one session. The Kotlin subscription reconnects unless the application is stopping. See [lifecycle qualification](VERIFICATION.md#subscription-lifecycle).
 - Both local and cloud consumption require exactly one nonempty `sidecar.source` and `sidecar.event-id` header each. No fallback identity is implemented. Cloud startup resolves pinned writer versions and disallows schema references. The sidecar checks framing and mappings but does not decode each Avro datum.
 
 ## Stream lifecycle and compatibility
@@ -35,6 +35,18 @@ The Kotlin subscriber reopens after a peer drain followed by Drained and normal 
 
 Reuse channels. Keep publish and subscription streams independent. Use one read loop and one serialized write loop per stream so neither direction waits for the other to drain. Do not issue a synchronous RPC per event. Consider `PublishOnce` later for diagnostics if justified. No public `Commit`, `Seek`, raw topic selection or administration calls.
 
+### Catalog ID for a pinned topic
+
+The platform gives the application a logical catalog name and a complete map of writer references to exact registry schema strings for the topic. Both peers construct the existing `Open.catalog` value independently. The sidecar uses the verified registry pins in Confluent mode, or the local `WriterSHA256` map in the pinned test fixture. The SDK hashes the strings it parses, before any Avro rewriting.
+
+1. For each writer, hex-encode its UTF-8 reference. Append `=`, the hex SHA-256 of the exact UTF-8 schema text, and one LF byte. Use lowercase hex throughout.
+2. Sort the full lines in ascending ASCII byte order. Concatenate them, including the final LF. Compute the lowercase hex SHA-256 of that byte sequence.
+3. Join the logical name, the reserved suffix marker `@sha256:` and the result. The fixture ID is `transfers-v1@sha256:de44d025bf3f10a1205ae910621a1af0b50f654441b845511bf598cd6ddf3a33`.
+
+The server compares the ID before admitting a publish or subscribe stream. A missing, extra or changed writer for this topic fails with FAILED_PRECONDITION. Registry IDs and unrelated topics are excluded. The check detects configuration drift between cooperating peers. It cannot authenticate clients or prove that a custom encoder supplied a valid Avro datum.
+
+The protobuf shape is unchanged. The pinned ID is a deployment compatibility change. An older name-only client cannot open a pinned binding. A new pinned client cannot open a name-only peer. Roll the sidecar and application together. The standalone M2 probe and unpinned local configurations retain name-only IDs.
+
 ## Publish
 
 - Open binds the destination. Each record has a nonzero, strictly increasing attempt number within the stream, a stable event ID scoped by producer, optional key bytes, optional payload bytes, ordered repeated headers with nullable values and an approved writer-schema reference. Preserve null versus empty and duplicate header names.
@@ -44,6 +56,8 @@ Reuse channels. Keep publish and subscription streams independent. Use one read 
 - Enable Kafka producer idempotence, `acks=all`, bounded delivery deadlines and compatible in-flight limits. Kafka's internal retries do not deduplicate new application submissions. For strict publication order, serialize submission per required ordering domain and resolve uncertain predecessors before advancing. Avoid automatic stream replay without an explicit application policy.
 
 ## Subscribe
+
+Business subscriptions read committed Kafka data. An aborted record never receives a delivery token. An open transaction can hold back subsequent records on its partition even when the handler has credit. Processing order is a separate setting. Both ordering modes use the same isolation level. See the [input checks](evidence/transactions.md).
 
 | Direction | Frame | Required semantics |
 | --- | --- | --- |

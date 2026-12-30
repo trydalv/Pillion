@@ -22,7 +22,7 @@ class Messaging(
     port: Int = 7000,
     private val timeoutMillis: Long = 30_000
 ) : AutoCloseable {
-    init { require(catalog.isNotBlank() && port in 1..65535 && timeoutMillis > 0) }
+    init { require(catalog.isNotBlank() && "@sha256:" !in catalog && port in 1..65535 && timeoutMillis > 0) }
     private val channel = ManagedChannelBuilder.forAddress("127.0.0.1", port).usePlaintext().build()
     private val client = EventServiceGrpcKt.EventServiceCoroutineStub(channel)
 
@@ -36,9 +36,11 @@ class Messaging(
         channel.shutdownNow()
     }
 
-    private fun binding(name: String): Open {
+    private fun binding(name: String, codec: Codec<*>): Open {
         require(name.isNotBlank())
-        return Open.newBuilder().setName(name).setCatalog(catalog).build()
+        val digest = (codec as? AvroCodec<*>)?.catalogDigest
+        val id = if (digest == null) catalog else "$catalog@sha256:$digest"
+        return Open.newBuilder().setName(name).setCatalog(id).build()
     }
 
     suspend fun <T : Any> publish(name: String, codec: Codec<T>, event: Outgoing<T>): Receipt {
@@ -69,7 +71,7 @@ class Messaging(
                 finally { rx.close() }
             }
             try {
-                tx.send(PublishRequest.newBuilder().setOpen(binding(name)).build())
+                tx.send(PublishRequest.newBuilder().setOpen(binding(name, codec)).build())
                 val hello = withTimeout(timeoutMillis) { rx.receive() }
                 check(hello.hasOpened() && hello.opened.minor == 0 && !hello.opened.session.isEmpty)
                 val limits = hello.opened.limits
@@ -154,7 +156,12 @@ class Messaging(
     suspend fun <T : Any> subscribe(
         name: String, codec: Codec<T>, concurrency: Int = 8,
         drain: Deferred<Unit>? = null, handler: suspend (Incoming<T>) -> Unit
-    ) = subscribeBatch(name, codec, concurrency, drain) { batch ->
+    ) = subscribe(name, codec, false, concurrency, drain, handler)
+
+    suspend fun <T : Any> subscribe(
+        name: String, codec: Codec<T>, requirePartitionOrder: Boolean, concurrency: Int = 8,
+        drain: Deferred<Unit>? = null, handler: suspend (Incoming<T>) -> Unit
+    ) = subscribeBatch(name, codec, requirePartitionOrder, concurrency, drain) { batch ->
         coroutineScope {
             batch.map { event ->
                 async {
@@ -175,9 +182,15 @@ class Messaging(
     private class TransportLost(val failure: Throwable) : Exception(failure)
 
     /** Results correspond to input order. A missing result or an exception aborts the stream. */
-    @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun <T : Any> subscribeBatch(
         name: String, codec: Codec<T>, concurrency: Int = 8,
+        drain: Deferred<Unit>? = null,
+        handler: suspend (List<Incoming<T>>) -> List<Decision>
+    ) = subscribeBatch(name, codec, false, concurrency, drain, handler)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun <T : Any> subscribeBatch(
+        name: String, codec: Codec<T>, requirePartitionOrder: Boolean, concurrency: Int = 8,
         drain: Deferred<Unit>? = null,
         handler: suspend (List<Incoming<T>>) -> List<Decision>
     ) {
@@ -196,7 +209,7 @@ class Messaging(
                 currentCoroutineContext().ensureActive()
                 val started = System.nanoTime()
                 try {
-                    session(name, codec, concurrency, drain, handler)
+                    session(name, codec, requirePartitionOrder, concurrency, drain, handler)
                 } catch (e: TransportLost) {
                     currentCoroutineContext().ensureActive()
                     // An interrupted application drain is not a confirmed drain.
@@ -223,12 +236,14 @@ class Messaging(
     }
 
     private suspend fun <T : Any> session(
-        name: String, codec: Codec<T>, concurrency: Int, drain: Deferred<Unit>?,
+        name: String, codec: Codec<T>, requirePartitionOrder: Boolean, concurrency: Int, drain: Deferred<Unit>?,
         handler: suspend (List<Incoming<T>>) -> List<Decision>
     ) = coroutineScope {
         val tx = Channel<SubscribeRequest>(concurrency + 1)
-        val window = Window.newBuilder().setRecords(concurrency).setBytesLimit(16L shl 20)
-        val open = Subscription.newBuilder().setBinding(binding(name)).setCapacity(window)
+        val window = Window.newBuilder().setRecords(concurrency).setBytesLimit(16L shl 20).build()
+        // Zero credit keeps the engine out of the group until it confirms the required ordering.
+        val initial = if (requirePartitionOrder) Window.getDefaultInstance() else window
+        val open = Subscription.newBuilder().setBinding(binding(name, codec)).setCapacity(initial)
         tx.send(SubscribeRequest.newBuilder().setOpen(open).build())
         var opened = false
         var drained = false
@@ -259,6 +274,14 @@ class Messaging(
                         check(!opened && reply.opened.stream.minor == 0 && !reply.opened.stream.session.isEmpty)
                         check(reply.opened.ordering == Ordering.ORDERING_NONE ||
                             reply.opened.ordering == Ordering.ORDERING_PARTITION)
+                        if (requirePartitionOrder) {
+                            check(reply.opened.ordering == Ordering.ORDERING_PARTITION) {
+                                "Subscription requires partition ordering"
+                            }
+                            if (drain?.isCompleted != true) {
+                                tx.send(SubscribeRequest.newBuilder().setCapacity(window).build())
+                            }
+                        }
                         opened = true
                         transition(name, SubscriptionState.OPEN)
                         if (drain != null) watcher = launch {

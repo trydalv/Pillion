@@ -1,0 +1,18 @@
+{
+  "Mode": "local",
+  "Listen": "127.0.0.1:7000",
+  "Broker": "kafka:29092",
+  "Catalog": "transfers-v1",
+  "Source": "urn:fixture:sdk",
+  "Writers": {"transfer/1": 41, "transfer/2": 42},
+  "WriterSHA256": {
+    "transfer/1": "8e5bc7501a08acda559a025801e34120a46f5d8623fbdbdb5d7df387ca7f5240",
+    "transfer/2": "a9f307b74fd20726d1c44da3be50d5b7556f195ca7b6a4ebf4ec92a655fdbcdb"
+  },
+  "Destinations": {"transfers": "compat-transfers"},
+  "Subscriptions": {
+    "ledger": {"Topic": "compat-transfers", "Group": "compat-ledger", "Ordering": "partition", "MissingOffset": "earliest"}
+  },
+  "PollRecords": 500,
+  "PageSeconds": 10
+}
