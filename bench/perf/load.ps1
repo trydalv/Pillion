@@ -1,5 +1,5 @@
 # Measure the sidecar at its deployment limits with the packaged Kotlin SDK on
-# three disposable Kafka brokers. Allow about ten minutes per run plus image builds.
+# three disposable Kafka brokers. Allow about twenty minutes per run plus image builds.
 param(
     [ValidateRange(1,5)][int]$Runs = 1,
     [string[]]$Cases = @()
@@ -23,6 +23,8 @@ $all = @(
     @{ Name='broker-loss-12s'; Bytes=16384; Unique=16; Backlog=12800; Rate=300; Fault='coordinator'; Session=12 }
     @{ Name='extreme-limit'; Bytes=16384;  Unique=4;   Backlog=51200; Rate=300; GoLimit='400MiB' }
     @{ Name='extreme-256k';  Bytes=16384;  Unique=4;   Backlog=51200; Rate=300; FetchKiB=256 }
+    @{ Name='extreme-both';  Bytes=16384;  Unique=4;   Backlog=51200; Rate=300; FetchKiB=256; GoLimit='400MiB' }
+    @{ Name='large-256k';    Bytes=131072; Unique=16;  Backlog=4096;  Rate=40; FetchKiB=256 }
     @{ Name='typical-256k';  Bytes=16384;  Unique=16;  Backlog=25600; Rate=300; FetchKiB=256 }
 )
 $names = @($all | ForEach-Object { $_.Name })

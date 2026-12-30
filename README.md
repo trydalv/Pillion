@@ -1,8 +1,18 @@
 # Kafka Sidecar
 
-**Safe, ordered Kafka consumption without putting a Kafka client in your application.**
+**Publish to Kafka and process events safely and in order, without putting a Kafka client in your application.**
 
 A small Go process runs beside your application in the same pod. It handles Kafka connections, consumer groups, offsets, retries and schema checks. Your code publishes typed events and writes handlers.
+
+**Publish** and get a receipt that says whether Kafka confirmed the event.
+
+```kotlin
+val receipt = messaging.publish("orders", orderCodec, Outgoing(order.id, order, key = order.id.encodeToByteArray()))
+```
+
+Events with the same key go to the same partition, which is what keeps them in order.
+
+**Consume** with a handler.
 
 ```kotlin
 messaging.subscribe("order-created", orderCodec) { event ->
@@ -16,7 +26,7 @@ When the handler returns, the work counts as done and its offset can be committe
 
 ## Why it exists
 
-Kafka clients leave difficult decisions to every application: when to commit, how to keep order while retrying, what to do with a bad event and how to shut down without losing work. Each team and language solves them again. This project moves those decisions into one process that a platform team can configure, test and upgrade.
+Kafka clients leave difficult decisions to every application: what to do when a publish times out, when to commit, how to keep order while retrying, what to do with a bad event and how to shut down without losing work. Each team and language solves them again. This project moves those decisions into one process that a platform team can configure, test and upgrade.
 
 It works only with Kafka. That keeps partitions, offsets, ordering and replay visible instead of hiding them behind a generic messaging API.
 
@@ -26,12 +36,18 @@ It works only with Kafka. That keeps partitions, offsets, ordering and replay vi
 
 | Capability | Status | Details |
 | --- | --- | --- |
+| **Publishing** | | |
+| Single events and streams | Tested | Streams are sent in batches of up to 64 events by default. [Publishing guide](sdk/README.md#publish-events) |
+| Receipts | Tested | Each event is reported as published, rejected or unknown. Published means that all in-sync replicas confirmed it. |
+| Keys, headers and deletes | Tested | Keys are passed on unchanged. A null value publishes a tombstone. |
+| Schema and size checks | Tested | Unknown schemas and events over 1 MiB are rejected before reaching Kafka. |
+| **Consuming** | | |
 | Ordered delivery per partition | Tested | At most one unfinished event per partition. A failed event blocks its partition and is never skipped. [Ordering checks](docs/evidence/transactions.md#schema-and-ordering-checks) |
 | Unordered delivery | Tested | Events in one partition can be handled concurrently. |
 | At-least-once processing | Tested | Offsets advance only past completed work. [Recovery results](docs/evidence/M6-local.md) |
 | Retries | Tested | Up to three attempts, then delivery stops for investigation. |
 | Quarantine and replay | Tested, unordered only | Rejected events can go to an approved topic. Replay is a reviewed, one-event procedure. [Runbook](docs/RECOVERY.md) |
-| Publishing with receipts | Tested | Each event is reported as published, rejected or unknown. |
+| **Both** | | |
 | Avro with pinned schemas | Tested | A schema mismatch stops the stream before a handler runs. [Compatibility](docs/evidence/compatibility.md) |
 | Transactional topics | Tested, read only | Only committed records are delivered. The sidecar does not write transactions. |
 | Broker, application and sidecar failure | Tested | Three-broker tests with forced kills. [Recovery](docs/evidence/M6-local.md) and [restarts](docs/evidence/lifecycle.md) |
@@ -42,7 +58,9 @@ It works only with Kafka. That keeps partitions, offsets, ordering and replay vi
 
 ### Know before you try it
 
-- **Existing topics need two headers.** Consumed records must carry `sidecar.source` and `sidecar.event-id`. Without them the subscription stops.
+- **Existing topics need two headers.** Consumed records must carry `sidecar.source` and `sidecar.event-id`. The sidecar adds them when it publishes. Other producers must add them, or the subscription stops.
+- **An unknown receipt is not retried for you.** The event may or may not be in Kafka. Your application decides whether to send it again.
+- **Each publishing stream waits for one batch before sending the next.** This favors clear receipts over maximum throughput.
 - **Avro only.** Schema references are not supported in Confluent mode.
 - **Memory depends on compression.** Highly compressible messages can exceed the template's 512 MiB limit. Test with your own data.
 - **A broker failure can pause delivery for up to about a minute** when that broker coordinates the consumer group.
@@ -54,7 +72,7 @@ It works only with Kafka. That keeps partitions, offsets, ordering and replay vi
 
 - Memory use with compressed messages at the deployment limits
 - Faster recovery after a broker failure, with clearer logs
-- Load tests that run the Kotlin SDK on three brokers
+- Load tests that run the Kotlin SDK on three brokers, starting with consuming and then publishing
 
 **Before a first pilot**
 
