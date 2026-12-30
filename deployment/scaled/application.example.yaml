@@ -1,0 +1,25 @@
+# Install separately in the Argo CD control plane. Manual sync only.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: replace-worker
+  namespace: argocd
+spec:
+  project: replace-project
+  source:
+    repoURL: https://git.invalid/replace/platform.git
+    targetRevision: replace-revision
+    path: deployment/scaled
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: replace-namespace
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      name: replace-worker
+      namespace: replace-namespace
+      jsonPointers:
+        - /spec/replicas
+  syncPolicy:
+    syncOptions:
+      - RespectIgnoreDifferences=true

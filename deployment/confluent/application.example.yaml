@@ -1,0 +1,15 @@
+# Argo CD control-plane object. Excluded from the worker Kustomization.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: replace-worker
+  namespace: argocd
+spec:
+  project: replace-project
+  source:
+    repoURL: https://git.invalid/replace/platform.git
+    targetRevision: replace-revision
+    path: deployment/confluent
+  destination:
+    name: replace-cluster
+    namespace: replace-namespace

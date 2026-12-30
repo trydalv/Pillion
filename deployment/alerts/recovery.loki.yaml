@@ -1,0 +1,32 @@
+# Optional Loki ruler group. Verify the stream selector and routing before installing.
+groups:
+  - name: sidecar-recovery
+    interval: 1m
+    rules:
+      - alert: KafkaSidecarRetentionRisk
+        expr: |
+          sum by (namespace, pod) (
+            count_over_time({container="kafka-sidecar"} |` "event=(retention_risk|offset_missing|offset_out_of_range) " [5m])
+          ) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "Review retained Kafka data and committed positions for {{ $labels.namespace }}/{{ $labels.pod }}"
+      - alert: KafkaSidecarProcessingBlocked
+        expr: |
+          sum by (namespace, pod) (
+            count_over_time({container="kafka-sidecar"} |` "event=(record_blocked|handler_outage|quarantine_uncertain) " [5m])
+          ) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Investigate handler failures or an uncertain quarantine write on {{ $labels.namespace }}/{{ $labels.pod }}"
+      - alert: KafkaSidecarQuarantined
+        expr: |
+          sum by (namespace, pod) (
+            count_over_time({container="kafka-sidecar"} |= "event=quarantine_confirmed " [5m])
+          ) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Review quarantine and deduplicate source positions before replay"

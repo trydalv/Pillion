@@ -2,6 +2,47 @@
 
 [Milestones](MILESTONES.md) · [Delivery rules](ARCHITECTURE.md) · [Protocol](PROTOCOL.md)
 
+## Qualification of the current implementation
+
+These are proposed experiments from the [December review](REVIEW.md). The existing scripts exercise parts of them. No single script currently runs this sequence. Start with the packaged Kotlin artifact, the current Go binary, isolated Kafka and disposable groups. Record the unmodified result first, including failures. Use the [reconciliation checks](#correctness-oracle) throughout.
+
+### Subscription lifecycle
+
+Keep the Kotlin process alive with a required subscription and a second independent subscription. Record stream opens and exits, application readiness, handler starts and completions, committed positions from an independent client, and every durable effect by source and ID. Use one consumer for the baseline and repeat during handoff with a second worker.
+
+| Fault or control | Required result for the pilot |
+| --- | --- |
+| Restart only the sidecar, first with orderly drain and then a hard kill between effect and acknowledgement | The original Kotlin process resumes with fresh tokens and processes a new sentinel event. A repeated delivery is safe. Record recovery time. No silent exit or second effect. |
+| Reopen before the old consumer finishes closing, then try a genuinely competing subscriber | A legitimate replacement can recover within the agreed window. A live owner keeps exclusive rights. No indefinite retry of a duplicate handler registration. |
+| Complete the application's own drain signal or cancel it mid-handler | Graceful completion does not reopen the stream. Cancellation never acknowledges unfinished work. A replacement resumes from a safe checkpoint. |
+| Remove the required subscription, fail decoding or block an ordered head while the gRPC health check succeeds | Required capability becomes visibly degraded. Confirm the operator signal, repair the cause and verify progress resumes. Keep a healthy idle replica without assigned partitions as a negative control. |
+| Start at zero capacity, restore credit, then reduce to zero during a page | Initial pause avoids joining. Observe deadline, ownership and outstanding results after a later pause. Define a bounded policy for a long pause with assigned partitions. |
+
+Run `./sdk/test.ps1` for the [single-worker restart fixture](../sdk/sample/src/main/kotlin/Lifecycle.kt). It uses the SDK from the Maven export, keeps both jobs in the same JVM and reads committed positions from a separate Go client. Check [the evidence](evidence/lifecycle.md) for the measured cases. Repeat with a second worker and the deployment's actual readiness and alert wiring. Do not compensate by restarting every pod on a broker outage.
+
+### Input compatibility
+
+Use synthetic data at home. Run the [mixed-version and partition fixture](evidence/compatibility.md) with the benchmark JVM and the packaged SDK. Before the pilot, repeat both directions with the organization's approved serializer and client configuration. Record the topic profile, supported inputs and explicit exclusions.
+
+- Run the [transaction fixture](evidence/transactions.md) on the simulator and disposable Kafka. Interleave ordinary, committed, aborted and open transactional records. Record which reach a handler, which can be committed and how long later records wait. For committed reads, require no effects from aborted or still-open transactions and verify eventual progress over gaps after resolution.
+- Compare key bytes and actual partition placement for the same test keys and partition count. Include null and empty keys, duplicate binary headers, tombstones, missing and conflicting identity headers, old writers, unknown writers and malformed data. Verify an unsupported record cannot be silently skipped.
+- Test old reader with new writer and new reader with old writer. Include an SDK codec with different schema bytes under the same catalog name. Verify detection before use, roll out compatible readers first, then test rollback with retained records. Document any unsupported references or logical types.
+- Run an ordered application against a deliberately unordered binding. Require an explicit configuration or startup failure before business processing if ordering is mandatory. Test replay after ownership loss with an idempotent or version-checked effect.
+
+### SDK and engine benchmark
+
+Start with the [one-worker Docker runner](../bench/perf/README.md). Record the profile, worker order, raw per-round values, audit counts and limits in the [benchmark evidence](evidence/worker-benchmark.md). Reject incomplete runs. Compare like phases at matched achieved rates before attributing latency differences to the sidecar.
+
+For [ordered recovery](evidence/ordered-recovery.md), preload a known backlog and keep producing while the consumer catches up. Sample per-partition end and committed offsets over time. Compare time to clear the initial backlog, peak lag, p99 for fresh records, Kafka requests, CPU and memory. Include balanced keys, one hot partition, multiple leaders and a leader change. Repeat offset audits after interruption. A backlog-only rate above the input rate is insufficient to establish recovery under ongoing load.
+
+1. Run the public Kotlin streaming API and Go engine together, using actual codecs, receipt processing, handlers and group commits. Keep a native Kotlin comparison with identical data, durability, isolation and handler work. Use the historical [M1 experiment](#m1-experiment) to isolate costs, never as a substitute for this measurement.
+2. Start at one fixed worker with 64-record publish batches and the SDK's default concurrency. Measure publishing and consuming separately, then concurrently. Repeat with partition ordering and unordered processing. Compare 1 and 12 partitions, uniform keys and one hot partition. Add a second subscription while the first stalls.
+3. Measure schedule delay, batch fill, send-to-receipt time, handler and frame completion, commit latency, time to durable effect, per-partition lag, retries, unresolved publications and peak process memory. Include Go, JVM and collector costs separately. Compare telemetry off and on. Repeat each selected steady load at least three times after warm-up and report dispersion.
+4. Inject one slow handler, repeated transient failures and a full dependency outage. Exercise a page near its deadline and a partial batch receipt followed by disconnect. Verify priority failures cannot be hidden by unrelated successes. Repeat broker loss during active processing. Compare multiple fixed workers before adding KEDA.
+5. Run a local Prometheus and collector setup to evaluate the rule fixtures and correlate live series with the independent ledger. Check missing series, positive lag with zero in-flight work, partition skew and recovery notifications. Use Grafana to verify workload and namespace selection. Preserve sanitized measurements for each trial.
+
+**Decision rules** — If receipt wait dominates, compare one batch with a small bounded pipeline and replay the same disconnect cases. If one slow handler dominates, compare smaller pages or earlier per-record results first. If a hot partition or downstream service limits progress, resolve that constraint before increasing workers. Keep the simpler path where it satisfies the pilot budget. Report unknown budgets as open.
+
 ## M1 experiment
 
 The main risk is the extra hop and allocation cost at high rates of small Avro messages. No production rates, latency budget or resource limits have been supplied. Obtain representative peak records/s and MiB/s per pod, size percentiles, bursts, key skew, partition counts, handler time and acceptable added p99 latency. Record unknowns and begin local comparisons in parallel.

@@ -1,6 +1,6 @@
 # Horizontal scaling and KEDA
 
-[Home](../README.md) · [Local test](../bench/README.md) · [KEDA example](../deployment/kubernetes/keda/worker.example.yaml) · [Operations](OPERATIONS.md)
+[Home](../README.md) · [Local test](../bench/README.md) · [KEDA overlay and rollback](../deployment/scaled/README.md) · [Operations](OPERATIONS.md)
 
 ## Decision
 
@@ -19,6 +19,12 @@ flowchart TD
     Kafka -->|Partition subset B| B
 ~~~
 
+## What changed after local testing
+
+Measure recovery at a known fixed worker count before enabling lag scaling. In the [local group test](evidence/M1-local.md#consumer-group-scaling-and-crash-recovery-b03fe34) the producer limited aggregate demand. The p99 for four prestarted workers was 370 ms versus 151 ms for one. One trial per setting cannot establish a causal effect. The test used benchmark workers and did not exercise the current SDK, KEDA or Argo CD.
+
+Repeat the same backlog with fixed and scaled workers. Measure time to first useful delivery on a new pod, time to clear lag, oldest outstanding age, assignment churn, duplicate effects and cost. Test a downstream outage with a hot partition. A new worker has no local breaker history. Added workers may increase pressure on the failing dependency. Set a safe ceiling and a measured fallback for scaler failure under load. Retain fixed replicas where scaling offers no useful recovery benefit.
+
 ## Capacity model
 
 Start with 12 evenly loaded partitions in the local experiment. With 100,000 records/s across a subscription, 1, 2, 4 and 6 workers would ideally see 100k, 50k, 25k and about 16.7k each. Compare real measurements with that prediction. The proposed 10k–25k per pod is a test range. The actual ceiling depends on the slowest of broker, network, worker, handler and downstream dependencies.
@@ -29,7 +35,7 @@ Use a stable key and compatible partitioner. Preserve sequential processing per 
 
 The example is an opt-in design for the worker Deployment. It assumes KEDA and its CRDs are installed separately by the platform. Do not install or apply it from a local benchmark. Replace the deliberately invalid broker, namespace, topic, subscription group, target and reference to an existing Secret. Confirm authentication, installed KEDA version and network access from the scaler to Confluent Cloud. The example uses SASL/PLAIN over verified TLS. The operator needs authorized offset and metadata access. Do not mount those credentials into the application. Topic and ACL management stays with the existing controller.
 
-1. Render the workload and scaling resources from one subscription mapping, keeping group, topic and approved initial offset policy identical. The sample uses earliest for a fresh test group. The scaler's offset reset policy determines its lag estimate when no offset exists. It does not set the consumer's starting position. Never silently reset expired progress.
+1. Match group, topic and bootstrap servers between the workload and scaler. The [worker](../deployment/confluent/config/sidecar.json) stops on missing checkpoints. The [scaler](../deployment/scaled/lag.yaml) estimates from earliest. Review [bootstrap](RECOVERY.md) for new partitions. The scaler's offset reset policy determines its lag estimate when no offset exists. It does not set the consumer's starting position. Never silently reset expired progress.
 2. Start at two replicas for availability and cap at the useful partition count or a lower downstream limit. Keep scale-to-zero out of the first pilot. A zero floor needs separate validation for new groups and idle subscriptions.
 3. KEDA supplies lag metrics and manages the HPA. Do not attach another HPA. Omit a fixed replica count from the continuously reconciled worker manifest. If the shared template must render replicas, scope Argo CD's ignore rule to this Deployment and /spec/replicas and use RespectIgnoreDifferences=true. Preserve normal reconciliation for the rest of the workload.
 4. Use one trigger per subscription for a shared workload. Multiple HPA metrics normally select the largest recommendation, so aggregate contention must be tested. Separate deployments when workloads need independent limits or different recovery policies.

@@ -1,0 +1,98 @@
+name: Sidecar checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  GOTOOLCHAIN: go1.27.5
+  GOWORK: "off"
+jobs:
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check production imports and the resolved Go inventory
+        shell: bash
+        run: |
+          go -C tools/dependencies test ./...
+          go -C tools/dependencies vet ./...
+          go -C tools/dependencies run . -check
+          for dir in engine contract/go; do
+            go -C "$dir" mod tidy -diff
+            go -C "$dir" mod verify
+          done
+      - name: Scan Linux Go packages for known vulnerabilities
+        shell: bash
+        run: |
+          GOBIN="$RUNNER_TEMP" go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+          # The scanner reads the language version from the go command on PATH.
+          # Use the selected toolchain directly instead of the older runner Go.
+          export PATH="$(go env GOROOT)/bin:$PATH"
+          export CGO_ENABLED=0 GOFLAGS=-mod=readonly
+          result=0
+          for dir in engine contract/go; do
+            (cd "$dir" && "$RUNNER_TEMP/govulncheck" ./...) || result=1
+          done
+          exit "$result"
+  templates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: pwsh -File deployment/verify.ps1
+      - working-directory: deployment/observability
+        run: |
+          docker run --rm -v "$PWD:/rules:ro" -w /rules --entrypoint /bin/promtool prom/prometheus:v3.5.0 test rules test.yaml
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f contract/Dockerfile --output type=local,dest=contract/build/ci .
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - run: go -C engine/simulator test -count=1 -v -run '^TestLeaders$' .
+      - run: pwsh -File engine/test.ps1
+      - run: pwsh -File engine/recovery.ps1
+      - run: |
+          docker build -f deployment/confluent/Dockerfile -t sidecar:ci .
+          docker save sidecar:ci | gzip > sidecar.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: engine-evidence
+          path: engine/build/**/*.log
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sidecar-image
+          path: sidecar.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+  sdk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - run: pwsh -File sdk/test.ps1
+      - name: Check published Kotlin API and runtime dependencies
+        shell: bash
+        run: |
+          sdk=("$PWD"/sdk/build/maven/com/github/trydalv/sidecar-kotlin/*/*.module)
+          test "${#sdk[@]}" -eq 1
+          go -C tools/dependencies run . -check -sdk "${sdk[0]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kotlin-maven
+          path: sdk/build/maven/
+          if-no-files-found: error
+          retention-days: 7

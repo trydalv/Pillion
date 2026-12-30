@@ -1,0 +1,10 @@
+services:
+  engine-test:
+    build:
+      context: ..
+      dockerfile: engine/Dockerfile
+    environment:
+      M3_KAFKA: "1"
+    depends_on:
+      kafka:
+        condition: service_healthy

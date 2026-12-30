@@ -1,0 +1,51 @@
+# Disposable three-node KRaft cluster for synthetic failure injection.
+x-settings: &settings
+  CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+  KAFKA_PROCESS_ROLES: broker,controller
+  KAFKA_CONTROLLER_QUORUM_VOTERS: 1@broker1:29093,2@broker2:29093,3@broker3:29093
+  KAFKA_LISTENERS: INTERNAL://0.0.0.0:29092,CONTROLLER://0.0.0.0:29093
+  KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+  KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+  KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+  KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+  KAFKA_OFFSETS_TOPIC_NUM_PARTITIONS: 3
+  KAFKA_MIN_INSYNC_REPLICAS: 2
+  KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+  KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 500
+  KAFKA_HEAP_OPTS: "-Xms256m -Xmx384m"
+x-node: &node
+  image: confluentinc/cp-kafka:7.8.0
+  healthcheck:
+    test: ["CMD-SHELL", "kafka-topics --bootstrap-server localhost:29092 --list >/dev/null"]
+    interval: 12s
+    timeout: 12s
+    retries: 15
+services:
+  broker1:
+    <<: *node
+    environment:
+      <<: *settings
+      KAFKA_NODE_ID: 1
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://broker1:29092
+  broker2:
+    <<: *node
+    environment:
+      <<: *settings
+      KAFKA_NODE_ID: 2
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://broker2:29092
+  broker3:
+    <<: *node
+    environment:
+      <<: *settings
+      KAFKA_NODE_ID: 3
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://broker3:29092
+  recovery:
+    build:
+      context: ..
+      dockerfile: engine/Dockerfile
+    environment:
+      M6_RUN: "1"
+      M6_SECONDS: "${M6_SECONDS:-30}"
+    volumes:
+      - ./build/${M6_RUN_ID:?use recovery.ps1}:/results
+    command: ["sh","-c","if go test -count=1 -v -race -timeout=9m ./... > /results/tests.log 2>&1; then echo 0 > /results/exit; else echo 1 > /results/exit; exit 1; fi"]

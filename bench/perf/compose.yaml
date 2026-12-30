@@ -1,0 +1,13 @@
+services:
+  kafka:
+    environment:
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+  worker-bench:
+    build:
+      context: ..
+      dockerfile: sdk/Dockerfile
+      target: performance
+    cpus: 2
+    mem_limit: 1536m
+    environment:
+      JAVA_OPTS: -Xms128m -Xmx768m -Dorg.slf4j.simpleLogger.defaultLogLevel=warn

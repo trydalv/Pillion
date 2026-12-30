@@ -1,0 +1,39 @@
+{
+  "Mode": "confluent",
+  "Listen": "127.0.0.1:7000",
+  "MetricsListen": "127.0.0.1:9464",
+  "Broker": "replace-bootstrap.invalid:9092",
+  "Catalog": "replace-catalog-v1",
+  "Source": "urn:replace:service",
+  "Destinations": {"outgoing": "replace-output-topic"},
+  "Subscriptions": {
+    "incoming": {
+      "Topic": "replace-input-topic",
+      "Group": "replace-environment-service-group",
+      "Ordering": "partition",
+      "MissingOffset": "stop",
+      "WarnAgeSeconds": 3600
+    }
+  },
+  "Cloud": {
+    "Registry": "https://replace-registry.invalid",
+    "Pins": [
+      {
+        "Topic": "replace-output-topic",
+        "Writer": "outgoing/1",
+        "Subject": "replace-output-topic-value",
+        "Version": 1,
+        "SHA256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "Topic": "replace-input-topic",
+        "Writer": "incoming/1",
+        "Subject": "replace-input-topic-value",
+        "Version": 1,
+        "SHA256": "0000000000000000000000000000000000000000000000000000000000000000"
+      }
+    ]
+  },
+  "PollRecords": 500,
+  "PageSeconds": 10
+}

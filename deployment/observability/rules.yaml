@@ -1,0 +1,27 @@
+groups:
+  - name: sidecar
+    interval: 1m
+    rules:
+      - alert: SidecarRecoveryRequired
+        expr: sum by (namespace, workload, binding, result) (increase(sidecar_events_total{result=~"blocked|outage|missing_offset|retention_risk|uncertain|unknown|error"}[5m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Check {{ $labels.binding }} for {{ $labels.result }} and follow the recovery runbook"
+      - alert: SidecarDeliveryStalled
+        expr: |
+          (min_over_time(sidecar_inflight_records[2m]) > 0)
+          unless on (namespace, workload, pod, binding)
+          (increase(sidecar_events_total{operation="handler",result="success"}[2m]) > 0)
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Outstanding deliveries without handler success on {{ $labels.pod }}/{{ $labels.binding }}"
+      - alert: SidecarScrapeFailed
+        expr: up{job="kafka-sidecar"} == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Check the local collector and sidecar on {{ $labels.pod }}"

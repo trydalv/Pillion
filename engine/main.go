@@ -1,0 +1,154 @@
+// The sidecar supports isolated development and mounted Confluent credentials.
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"flag"
+	pb "github.com/trydalv/kafka-tcp-sidecar/contract/gen/sidecar/v1"
+	"github.com/trydalv/kafka-tcp-sidecar/contract/session"
+	"github.com/trydalv/kafka-tcp-sidecar/engine/internal/cloud"
+	"github.com/twmb/franz-go/pkg/kgo"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/health"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/grpc/status"
+	"log"
+	"log/slog"
+	"net"
+	"os"
+	"os/signal"
+	"sync"
+	"syscall"
+	"time"
+)
+
+type server struct {
+	pb.UnimplementedEventServiceServer
+	cfg        Config
+	metrics    *telemetry
+	health     *health.Server
+	catalog    cloud.Catalog
+	kafka      []kgo.Opt
+	producer   *kgo.Client
+	active     sync.Map
+	recovery   sync.Map
+	commit     func(*kgo.Client, context.Context, ...*kgo.Record) error
+	stop       <-chan struct{}
+	publishers chan struct{}
+}
+
+func start(c Config, stop <-chan struct{}) (*server, error) {
+	opts, cat, err := connectivity(c)
+	if err != nil {
+		return nil, err
+	}
+	producer, err := newKafka(opts, kgo.RequiredAcks(kgo.AllISRAcks()), kgo.ProducerLinger(3*time.Millisecond), kgo.RecordDeliveryTimeout(15*time.Second), kgo.MaxBufferedRecords(session.MaxRecords), kgo.MaxBufferedBytes(session.MaxBytes), kgo.ProducerBatchMaxBytes(2<<20))
+	if err != nil {
+		return nil, err
+	}
+	return &server{cfg: c, metrics: newTelemetry(), commit: (*kgo.Client).CommitRecords, catalog: cat, kafka: opts, producer: producer, stop: stop, publishers: make(chan struct{}, 4)}, nil
+}
+func (s *server) rpc() *grpc.Server {
+	g := grpc.NewServer(grpc.MaxRecvMsgSize(session.MaxFrame), grpc.MaxSendMsgSize(session.MaxFrame), grpc.MaxConcurrentStreams(32))
+	pb.RegisterEventServiceServer(g, s)
+	s.health = health.NewServer()
+	healthpb.RegisterHealthServer(g, s.health)
+	return g
+}
+func invalid() error { return status.Error(codes.InvalidArgument, "invalid frame") }
+func (s *server) open(o *pb.Open, topic string) (*pb.Opened, error) {
+	if o == nil || o.Name == "" {
+		return nil, invalid()
+	}
+	if topic == "" {
+		return nil, status.Error(codes.PermissionDenied, "unknown binding")
+	}
+	if o.Catalog != s.cfg.catalogID(topic) {
+		return nil, status.Error(codes.FailedPrecondition, "catalog mismatch")
+	}
+	id := make([]byte, 16)
+	if _, err := rand.Read(id); err != nil {
+		return nil, status.Error(codes.Internal, "session unavailable")
+	}
+	return &pb.Opened{Session: id, Limits: &pb.Limits{MaxFrameBytes: session.MaxFrame, MaxEventBytes: session.MaxEvent, MaxBatchRecords: session.MaxBatch, Ceiling: &pb.Window{Records: session.MaxRecords, BytesLimit: session.MaxBytes}}}, nil
+}
+func main() {
+	action := flag.String("action", "serve", "serve, check, preflight, or probe")
+	requireCloud := flag.Bool("require-cloud", false, "reject local mode")
+	flag.Parse()
+	if flag.NArg() != 1 {
+		log.Fatal("usage: sidecar config.json")
+	}
+	f, err := os.Open(flag.Arg(0))
+	if err != nil {
+		log.Fatal(err)
+	}
+	c, err := load(f)
+	f.Close()
+	if err != nil {
+		log.Fatal(err)
+	}
+	if *requireCloud && c.Mode != "confluent" {
+		log.Fatal("cloud mode required")
+	}
+	switch *action {
+	case "check":
+		log.Print("configuration valid")
+		return
+	case "probe":
+		if err := probe(c.Listen); err != nil {
+			log.Fatal("loopback health check failed")
+		}
+		return
+	case "preflight":
+		if c.Mode != "confluent" {
+			log.Fatal("preflight requires cloud mode")
+		}
+		if err := preflight(c); err != nil {
+			log.Fatal(err)
+		}
+		log.Print("registry pins and broker connectivity verified")
+		return
+	case "serve":
+	default:
+		log.Fatal("unknown action")
+	}
+	listener, err := net.Listen("tcp", c.Listen)
+	if err != nil {
+		log.Fatal(err)
+	}
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	s, err := start(c, ctx.Done())
+	if err != nil {
+		log.Fatal(err)
+	}
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	if err := s.metrics.start(ctx, c); err != nil {
+		s.producer.Close()
+		log.Fatal("telemetry initialization failed")
+	}
+	defer s.metrics.close()
+	g := s.rpc()
+	go func() {
+		if err := g.Serve(listener); err != nil {
+			log.Print("server stopped")
+			cancel()
+		}
+	}()
+	slog.Info("serving", "listen", listener.Addr().String(), "metrics", c.MetricsListen, "tracing", c.OTLP != "")
+	<-ctx.Done()
+	s.shutdown(g, 15*time.Second)
+}
+
+func (s *server) shutdown(g *grpc.Server, grace time.Duration) {
+	s.health.Shutdown()
+	slog.Info("draining")
+	timer := time.AfterFunc(grace, func() { slog.Warn("forcing stream shutdown"); g.Stop() })
+	g.GracefulStop()
+	timer.Stop()
+	s.producer.Close()
+	slog.Info("stopped")
+}

@@ -2,6 +2,8 @@
 
 [Home](../README.md) · [Protocol](PROTOCOL.md) · [Operations](OPERATIONS.md) · [Milestones](MILESTONES.md)
 
+The [engineering review](REVIEW.md) separates the target design below from verified behavior. The [work order](MILESTONES.md) lists the remaining decisions before adoption.
+
 ## Confirmed environment
 
 - Confluent Cloud with an existing Schema Registry. Avro is the event format. A centralized Kubernetes controller already provisions topics and ACLs. Assume access exists.
@@ -14,10 +16,10 @@
 | Decision | Reason and consequence |
 | --- | --- |
 | One Go sidecar per participating pod | Isolates workloads and keeps credentials out of application containers. Costs CPU, memory and broker connections per replica. |
-| Persistent bidirectional gRPC on loopback | Allows pipelined batches and asynchronous completion without requiring an application callback server. Benchmark the added hop against native Kotlin. |
+| Persistent bidirectional gRPC on loopback | No application callback server. Each current publisher stream waits for one batch of receipts. Measure the benefit and failure cost of pipelining before adding it. |
 | Named publications and subscriptions | Teams choose business destinations. Platform configuration controls topics, consumer groups, limits and policy. |
 | Avro payloads in Protobuf transport | Preserve the bytes expected by existing Kafka clients. Do not introduce JSON conversions or mandate a CloudEvents wrapper. |
-| At-least-once processing with manual offset management | A failed handler can be retried. Duplicate deliveries are possible. No application-facing commit operation. |
+| At-least-once delivery within retention with manual offset management | A failed handler can be retried. Duplicate deliveries are possible. No application-facing commit operation. |
 | Stateless sidecar | Kafka retains the durable backlog. No local spool, Redis, extra database or new control plane. |
 | Purpose-built implementation as the working direction | Direct control over small-record batching, ordering and offsets. Dapr is an alternative if the maintenance cost or benchmark results undermine this choice. |
 
@@ -50,17 +52,21 @@ Use one long-lived producer per compatible security and producer configuration. 
 
 Open the consumer when a handler is ready. A pod without an active handler must not hold partitions indefinitely. On stream loss, stop new dispatch, bound any drain, invalidate outstanding delivery tokens, discard unresolved local state and rejoin from committed progress. A pause alone cannot recover already fetched records. Do not reuse an advanced fetch cursor after losing the application's completion state.
 
+### Source visibility
+
+Treat transactional visibility separately from acknowledgement and offset policy. Every business subscription requests committed reads. Open transactions can delay later records in the same partition. Test that delay under load and verify upstream transaction duration before admission. See [transaction evidence](evidence/transactions.md). Do not assume the upstream producer is non-transactional or that a handler can undo an effect. Pin and verify the identity and writer mapping for retained records before onboarding an existing topic.
+
 ### Order and throughput
 
 | Subscription mode | Dispatch rule | Failure behaviour |
 | --- | --- | --- |
-| `partition` (proposed default) | One active handler per partition with parallelism across partitions. Prefetch may be bounded. | Retry the same record. Stop that partition and alert on exhaustion. Never skip automatically. |
+| `partition` (explicit) | One active handler per partition with parallelism across partitions. Prefetch may be bounded. | Retry the same record on a transient failure. A rejection or exhausted head blocks its partition. The current stream stops after other eligible work in the page settles. |
 | `none` | Bounded concurrent handlers, including within one partition. | Later work may finish first. Bound the gap behind an unresolved record. Allow approved quarantine. |
 | `key` (deferred) | Serialize a key within its partition and run independent keys concurrently. | Requires stable partitioning, a missing-key policy, bounded key state and rebalance tests. |
 
 Strict processing order refers to records as written within a partition. There is no global ordering across partitions, topics or concurrent publishers. Use consistent key bytes and compatible partitioners across languages. Partition-count changes can alter key placement. A timed-out handler might still perform work after losing ownership. Workloads requiring strict external effects need application-level version checks or fencing as well.
 
-In ordered mode, batch across partitions or let a batch handler process a partition sequentially and stop at the first failure. Never let a later item bypass a failed predecessor. More replicas cannot increase ordered consumer parallelism beyond available partitions.
+In ordered mode the current engine batches across partitions, with at most one active record per partition. Never let a later item bypass a failed predecessor. More replicas cannot increase ordered consumer parallelism beyond available partitions.
 
 ### Offset safety
 
@@ -70,7 +76,9 @@ In ordered mode, batch across partitions or let a batch handler process a partit
 4. Coalesce safe next offsets into periodic commits. Serialize commits per ownership epoch, inspect per-partition results and prevent late retries from moving offsets backwards. Bound uncommitted progress during coordinator failure. Crash recovery can repeat successful records.
 5. On revocation, stop affected dispatch, drain only within the ownership deadline and commit safe progress while authorized. On ownership loss, invalidate tokens immediately and never attempt a final commit for lost partitions. Reject stale responses even after reassignment to the same pod.
 
-Keep group maintenance independent of slow business handlers. Bound fetched bytes, queued records, outstanding delivery bytes and the unresolved window per partition and pod. Pause affected partitions at high watermarks and resume below low watermarks. Include Kafka client buffers, gRPC queues, SDK buffers and decoded Avro objects in memory tests.
+**Current implementation.** The engine holds one poll at a time with BlockRebalanceOnPoll. It allows rebalancing between pages and closes the consumer on stream exit. Session tokens and pending attempts live in the local window. No explicit partition revocation callback immediately cancels an external effect. Prove the ownership targets above under forced loss, including a handler completing after reassignment. See [M3 checks](evidence/M3-local.md).
+
+**Design goal.** Keep group maintenance independent of slow business handlers. Bound fetched bytes, queued records, outstanding delivery bytes and the unresolved window per partition and pod. Pause affected partitions at high watermarks and resume below low watermarks. Include Kafka client buffers, gRPC queues, SDK buffers and decoded Avro objects in memory tests.
 
 ## Recovery policy
 

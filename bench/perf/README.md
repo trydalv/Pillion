@@ -1,0 +1,114 @@
+# One-worker Kotlin comparison
+
+Run from the repository root in PowerShell with Docker Desktop using Linux containers.
+
+```powershell
+.\bench\perf\test.ps1
+```
+
+The default smoke test runs one warm-up and three measured rounds of 4,096 small Avro events per phase, with one partition, rotating keys, unordered handlers and no target rate. The script builds the SDK from this checkout, installs the published Maven artifact in a separate Gradle application and starts a disposable single-broker Kafka project. It creates two topics and removes only its own Compose project, volumes and local images on exit. No work credentials or host ports are required.
+
+Look for **Verified both workers**. Keep the matching log and CSV under `bench/perf/build/`. The CSV includes run zero. The summary reports measured minimum, median and maximum records/s and the median of the individual rounds' p99s. Each phase uses a different latency metric. Compare the same row across clients.
+
+## Follow-up runs
+
+```powershell
+.\bench\perf\test.ps1 -NativeFirst
+.\bench\perf\test.ps1 -Count 65536 -Rate 5000 -Partitions 12
+.\bench\perf\test.ps1 -Count 65536 -Rate 5000 -Partitions 12 -Ordering partition
+.\bench\perf\test.ps1 -Count 65536 -Rate 5000 -Partitions 12 -Ordering partition -HotKey
+.\bench\perf\test.ps1 -Count 65536 -Rate 5000 -Partitions 12 -SlowEvery 500 -SlowMs 25
+```
+
+Choose rates from pilot measurements. Reverse client order to check for broker warm-up effects. Use 3-10 measured runs and 64-262144 records in multiples of 64. A positive rate schedules bursts of 64 against a monotonic clock. Pacing waits run on the IO dispatcher so the receipt loop can continue. Late submissions retain their original due time. This bounded producer can fall behind. Inspect schedule delay and achieved rate before comparing latencies. A zero rate timestamps individual submissions as the producer accepts work, so it cannot reveal a growing upstream queue.
+
+## Concurrency sweep
+
+```powershell
+foreach ($n in 8,16,32,64) {
+    .\bench\perf\test.ps1 -Count 65536 -Rate 5000 -Concurrency $n
+}
+```
+
+The benchmark sets both the SDK subscription window and the native handler limit to the selected value. Each invocation creates a fresh project. Compare backlog time, frames, CPU, peak memory and concurrent p99 at the same offered rate. Repeat promising settings with `-NativeFirst`. This varies frame size and concurrency together, so it cannot isolate their individual effects.
+
+The [first sweep](../../docs/evidence/worker-benchmark.md#concurrency-sweep) identified 32 and 64 for comparison with the default of eight. Reverse the order, then repeat with an occasional slow handler.
+
+```powershell
+foreach ($delayEvery in 0,500) {
+    foreach ($n in 64,32,8) {
+        .\bench\perf\test.ps1 -Count 65536 -Rate 5000 -Concurrency $n -NativeFirst -SlowEvery $delayEvery -SlowMs 25
+    }
+}
+```
+
+## Partition comparison
+
+Keep concurrency at 64 and compare ordering modes on 12 partitions. Use a delay interval of 503 to move the slow record relative to the 500-record poll and 64-record bursts.
+
+```powershell
+foreach ($ordering in 'none','partition') {
+    foreach ($every in 0,503) {
+        .\bench\perf\test.ps1 -Count 65536 -Rate 5000 -Partitions 12 -Ordering $ordering -Concurrency 64 -NativeFirst -SlowEvery $every -SlowMs 25
+    }
+}
+```
+
+For duplex, `undelayed_p99_us` measures actual admission through handler completion for records without an injected wait. The benchmark removes each record's own scheduling delay before computing percentiles. Expect `undelayed_records` of 65,536 for controls and 65,406 with delays. If every handler is delayed, the count is zero and these percentiles are omitted. These aggregate timings cannot identify which partition stalled.
+
+## Ordered fetch comparison
+
+Run the [poll investigation](../../docs/evidence/ordered-recovery.md) in two stages. From the repository root, the first command starts isolated loopback brokers with the existing Go simulator. It exercises the engine's pinned Kafka client, delivery scheduler and a Go gRPC peer. Allow a few minutes for a cold build.
+
+```powershell
+go -C engine/simulator test -count=1 -v -run '^TestPollMix$' .
+```
+
+Check recovery under live traffic on one broker, then on three with idle brokers and a hot partition. Allow about 75 seconds and four minutes. `FETCH_SLOTS` (0 to 3, zero for one per broker) and `FETCH_WAIT_MS` exist only in the `pollbench` build. A case that cannot finish in 30 seconds logs `complete=false` and still passes, so read the `CATCH` lines.
+
+```powershell
+go -C engine/simulator test -count=1 -v -run '^TestLiveCatchUp$' .
+go -C engine/simulator test -count=1 -v -run '^TestBrokerCatchUp$' .
+```
+
+Compare fetch policies on three real Kafka brokers. Each run takes about eight minutes plus image builds. Results go to `engine/build/<project>/fetch-policy.csv`. The script removes its brokers and image on exit.
+
+```powershell
+.\engine\fetch-policy.ps1 -Runs 2
+```
+
+Use Docker for the actual Kotlin SDK comparison. Keep the native client's configuration constant. The only treatment is the Go consumer's per-partition fetch target in KiB.
+
+```powershell
+foreach ($kib in 2048,8,2) {
+    .\bench\perf\test.ps1 -Count 65536 -Rate 5000 -Partitions 12 -Ordering partition -Concurrency 64 -NativeFirst -PartitionFetchKiB $kib
+}
+```
+
+Only the performance image builds the Go consumer with the `pollbench` tag. Its local-only probe reads `PARTITION_FETCH_KIB` and adds aggregate counters to the existing loopback metrics endpoint. Normal builds retain the fixed 2 MiB limit. No offsets, identifiers or payloads are exported by the probe.
+
+Read the SDK consume and duplex CSV fields together. The duplex marker counts towards these totals.
+
+| Field | Interpretation |
+| --- | --- |
+| `partition_fetch_kib` | Requested bytes per partition in KiB. A broker can return a larger batch for progress. |
+| `fetch_requests` | Successful Kafka Fetch request writes on this consumer, including prefetch and requests that return no records. A request may supply multiple polls. |
+| `polls`, `single_polls` | Nonempty polls and the subset containing one partition. |
+| `partition_sum` | Sum of distinct partition counts over polls. Divide by polls for the average. |
+| `largest_sum` | Sum of the largest partition count in each poll, measured in records. In ordered mode this is a lower bound on delivery frames with one unresolved attempt per partition. |
+
+Compare these fields with measured `delivery_frames`, elapsed time, commits and CPU. Treat changes in sender schedule delay as a confounder. Do not generalize a one-broker setting to multiple leaders or a skewed key distribution.
+
+## What a round measures
+
+Both arms have a shared budget of two CPUs and 1536 MiB per worker container, with a 768 MiB JVM heap ceiling. Each starts its own JVM. Only the SDK arm also runs the Go process. The broker is outside this budget. The native arm uses Kafka's Java client from Kotlin and the same Avro codec. Both use synthetic writer ID 42, the same integer keys, headers and values, all-ISR acknowledgements, idempotent production, Snappy, 3 ms producer linger, committed reads and explicit commits. Replication factor one provides no redundancy.
+
+- **Publish** runs from the first submission through the last successful receipt. The native producer waits for all futures in each group of 64. The SDK uses streaming publication with its default 5 ms batching timer and a ceiling of 64. Divide records by batches for mean application batch fill. Receipt latency includes encoding and any schedule delay.
+- **Consume** starts at the first handler on the backlog and ends after SDK drain or the final native synchronous commit. Startup and first-record decode are excluded. The native reader commits after each poll of up to 500 records. The engine commits its own safe offsets. Both use up to the selected number of concurrent handlers (default eight) on a single coroutine event loop. Native ordered lanes process each partition sequentially. Handler latency covers validation and optional suspending delays, excluding decoding and commits. Very short timings truncate to zero microseconds.
+- **Duplex** waits for a unique marker to reach the consumer before starting concurrent publication. Throughput counts each event once and ends after both publication and drain. End-to-end latency runs from due time to handler completion. It excludes any later commit and does not measure durable database effects. The marker is excluded from latency and throughput samples. Its commit can contribute to commit counts.
+
+The SDK uses local Prometheus counters for batch, delivery and commit deltas. Divide `delivery_records` by `delivery_frames` for mean records per delivery frame. Both include the duplex marker. `send_total_us` sums engine delivery send intervals including tracing and scheduling, excluding the subsequent wait for handler results. These fields apply to SDK consumption only. Native commit timing surrounds synchronous calls. Tail time runs from last handler completion through drain or commit. CPU time covers the wider phase including setup and shutdown. Peak RSS is a cumulative per-process high-water mark, including earlier rounds and JVM audits. Separate peaks need not coincide.
+
+Every receipt and handler result must succeed. After backlog and duplex, a separate direct-assignment reader compares group offsets with partition ends and checks each new ID, source, key, framing, Avro bytes and per-key publication order. Ordered runs also check handler completion order against Kafka offsets across all keys within each partition. A duplicate, gap or failed audit invalidates the comparison. This strict check applies to fault-free trials only.
+
+The [verification plan](../../docs/VERIFICATION.md#sdk-and-engine-benchmark) covers the remaining failure, observability, multi-worker and sustained-load tests. Do not use smoke results for pod sizing or KEDA thresholds.
