@@ -107,15 +107,14 @@ It is optional and off by default. The template has been checked offline, but no
 - **An unknown receipt is not retried for you.** The event may or may not be in Kafka. Your application decides whether to send it again.
 - **Each publishing stream waits for one batch before sending the next.** This favors clear receipts over maximum throughput.
 - **Avro only.** Schema references are not supported in Confluent mode.
-- **Memory depends on compression.** In [load tests](docs/evidence/pod-limits.md) at the template's 512 MiB limit, consuming peaked at 115 MiB for typical messages and 239 MiB for extremely compressible ones. [Publishing](docs/evidence/publish-limits.md) peaked at 112 MiB. Test with your own data.
-- **A broker failure causes a pause.** In the same tests, delivery paused for about 25 seconds when the broker coordinated the consumer group and about 13 seconds otherwise. A few events can be delivered again. Publish receipts stalled for 7 to 12 seconds. Longer outages can produce unknown receipts.
+- **Memory depends on compression.** In [load tests](docs/evidence/pod-limits.md) at the template's 512 MiB limit, consuming peaked at 115 MiB for typical messages and 245 MiB for extremely compressible ones. [Publishing](docs/evidence/publish-limits.md) peaked at 112 MiB. Test with your own data.
+- **A broker failure causes a pause.** In [local tests](docs/evidence/coordinator-loss.md), delivery paused for 10 to 15 seconds when the broker coordinated the consumer group and about 8 seconds otherwise. Events can be delivered again if Kafka stays unreachable for longer than about 25 seconds. Publish receipts stalled for 7 to 12 seconds. Longer outages can produce unknown receipts.
 - **Not offered:** exactly-once business effects, order across partitions, per-key concurrency, or topic and ACL management.
 
 ## What is being worked on
 
 **Now**
 
-- Shorter consuming pauses when a broker fails
 
 **Before a first pilot**
 
