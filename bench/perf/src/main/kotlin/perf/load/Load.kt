@@ -181,9 +181,9 @@ private suspend fun trial() = coroutineScope {
         last = at
         if (id < backlog) backlogDone++ else {
             val latency = at - due(id)
-            // Every event due more than a second ago is complete, on all partitions.
-            val overdue = ((at - started.get() - late).coerceAtLeast(0) * rate / 1_000_000_000L).coerceAtMost(live.toLong())
-            if (caught == 0L && backlogDone == backlog && latency < late && completed - backlog >= overdue) {
+            // Caught up means that no key still waits for an event due over a second ago.
+            if (caught == 0L && backlogDone == backlog && latency < late &&
+                highest.all { it + keys >= total || at - due(it + keys) < late }) {
                 caught = at
                 println("CAUGHT_UP ms=${(caught - started.get()) / 1_000_000}")
             }
