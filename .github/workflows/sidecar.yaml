@@ -63,7 +63,7 @@ jobs:
       - run: pwsh -File deployment/verify.ps1
       - working-directory: deployment/observability
         run: |
-          docker run --rm -v "$PWD:/rules:ro" -w /rules --entrypoint /bin/promtool prom/prometheus:v3.5.0 test rules test.yaml
+          docker run --rm -v "$PWD:/rules:ro" -w /rules --entrypoint /bin/promtool prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996 test rules test.yaml
   contract:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -104,12 +104,24 @@ jobs:
       - run: |
           docker build -f deployment/confluent/Dockerfile -t sidecar:ci .
           docker save sidecar:ci | gzip > sidecar.tar.gz
+      - name: Rebuild the sidecar outside the image and compare
+        run: |
+          docker cp "$(docker create sidecar:ci):/sidecar" "$RUNNER_TEMP/image"
+          CGO_ENABLED=0 go -C engine build -trimpath -buildvcs=false -o "$RUNNER_TEMP/runner" .
+          sha256sum "$RUNNER_TEMP/image" "$RUNNER_TEMP/runner"
+          cmp "$RUNNER_TEMP/image" "$RUNNER_TEMP/runner"
       - uses: actions/upload-artifact@v7
         with:
           name: sidecar-image
           path: sidecar.tar.gz
           if-no-files-found: error
           retention-days: 7
+  reproducible:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash tools/release/reproduce.sh
   sdk:
     runs-on: ubuntu-latest
     timeout-minutes: 35

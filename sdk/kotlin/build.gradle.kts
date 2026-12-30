@@ -1,3 +1,4 @@
+buildscript { configurations.classpath { resolutionStrategy.activateDependencyLocking() } }
 plugins {
     kotlin("jvm") version "2.1.20"
     `java-library`
@@ -20,6 +21,9 @@ tasks.named<Jar>("javadocJar") {
 sourceSets.named("main") { (extensions.getByName("proto") as SourceDirectorySet).srcDir("../../proto") }
 
 repositories { mavenCentral() }
+// Versions are in gradle.lockfile and checksums in gradle/verification-metadata.xml.
+// See docs/project/DEPENDENCIES.md#kotlin-build-locks before changing either.
+dependencyLocking { lockAllConfigurations() }
 
 dependencies {
     api("org.apache.avro:avro:1.12.2")
@@ -69,6 +73,13 @@ tasks.test {
 }
 tasks.named("sourcesJar") { dependsOn("generateProto") }
 tasks.withType<Jar>().configureEach { from("../../LICENSE") { into("META-INF") } }
+// Builds of the same commit must give identical files.
+tasks.withType<AbstractArchiveTask>().configureEach {
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+    filePermissions { unix("644") }
+    dirPermissions { unix("755") }
+}
 publishing {
     publications {
         create<MavenPublication>("sdk") {

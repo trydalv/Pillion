@@ -27,6 +27,16 @@ The workflow uploads the SDK first because an upload can still be dropped. If Ma
 
 If a step after the SDK upload fails, drop the deployment in the portal before running the job again.
 
+## Rebuild a release
+
+From the version after `0.1.0-alpha.1`, anyone can rebuild the SDK and get the same files. Check out the tag and pass its version. Docker is needed.
+
+```bash
+bash tools/release/reproduce.sh 0.1.0-alpha.2
+```
+
+It builds twice and prints the checksums. Compare them with the files on Maven Central. Signatures differ on every signing. See the [evidence](../evidence/reproducible-builds.md).
+
 ## Set up once
 
 **GitHub environment.** Under **Settings → Environments**, create `release`.
@@ -65,4 +75,4 @@ gpg --armor --export-secret-keys KEY_ID | clip
 
 Keep a backup of the key and its password in a password manager.
 
-**Image visibility.** GitHub creates the package as private on the first release. Open the package settings and make it public.
+**Image visibility.** The first image was public as soon as the workflow pushed it. Treat approval as publication.

@@ -90,6 +90,29 @@ Review any inventory change. Omit `-check` to print the sorted report without wr
 
 Changes to the checker, workflow, policy or inventories require human review. Automation cannot authenticate an approver, evaluate licenses, determine what data a package exports, or identify every use of a newly imported package inside an existing module. SDK checks cover published direct metadata. They do not inspect shaded bytecode, build plugins or the full classpath of downstream applications.
 
+## Kotlin build locks
+
+The SDK build accepts only recorded versions and files. This covers its libraries, Gradle plugins and code generators.
+
+| File in `sdk/kotlin` | Records |
+| --- | --- |
+| `gradle.lockfile`, `buildscript-gradle.lockfile` | The exact version of every direct and indirect library and build plugin |
+| `gradle/verification-metadata.xml` | The SHA-256 checksum of every downloaded file |
+
+A higher version or a changed file stops the build. After an intended update, run this from the repository root. It starts with an empty Gradle cache so that no file is missed.
+
+```bash
+image=$(awk '$2 ~ /^gradle:/ { print $2; exit }' sdk/Dockerfile)
+docker run --rm -v "$PWD:/src" -w /src/sdk/kotlin -e GRADLE_USER_HOME=/tmp/fresh "$image" \
+  gradle --no-daemon --write-locks --write-verification-metadata sha256 dependencies test sourcesJar javadocJar
+```
+
+- Review the diff as carefully as the update itself. Remove the entries of versions that are gone.
+- The command records the code generators for Linux only. When `protoc` or `protoc-gen-grpc-java` changes, add the checksums for Windows, macOS and Linux on ARM by hand. Local builds on those systems need them.
+- If verification fails without an update, treat it as a [stop condition](#stop-conditions). Do not regenerate the file to make it pass.
+
+Container images are pinned by digest in every Dockerfile, Compose file and workflow. Update the tag and digest together. The sample, benchmark and compatibility projects have fixed direct versions but no lock files, because they are not shipped.
+
 ## Stop conditions
 
 Do not introduce a lookalike package, unexplained fork, unverifiable binary, mismatched checksum, concealed download or unexpected data export. Stop if an artifact unexpectedly changes owner or contents until independently verified. Do not bypass verification to make a build pass. Unresolved origin, integrity, license suitability or unauthorized data access blocks adoption.
