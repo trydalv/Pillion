@@ -227,6 +227,9 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 		}
 		if p != nil {
 			if time.Now().After(p.deadline) {
+				if p.retrying() {
+					return status.Error(codes.Unavailable, "commit uncertain")
+				}
 				return status.Error(codes.DeadlineExceeded, "poll processing expired")
 			}
 			if !time.Now().Before(p.retryAt) && (p.retrying() || p.Done() || p.Stalled() || w.Drained() || time.Since(p.lastCommit) >= 250*time.Millisecond) {
@@ -271,12 +274,13 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 					if c == nil {
 						// One bounded page per ownership interval. No poll or commit survives a
 						// rebalance boundary. Abandoning a page always closes this consumer.
-						// Allow one fetch per broker. With fewer slots than leaders, an idle
+						// Allow one fetch per broker, which is -1. Zero would fetch only
+						// during a poll and delay events on quiet topics. With fewer slots than leaders, an idle
 						// broker can hold a slot for its whole wait and stall the others.
 						c, err = s.newConsumer(name, kgo.ConsumerGroup(cfg.Group), kgo.ConsumeTopics(cfg.Topic),
 							kgo.FetchIsolationLevel(kgo.ReadCommitted()),
 							kgo.DisableAutoCommit(), kgo.OnOffsetsFetched(checkOffsets), kgo.ConsumeResetOffset(kgo.NoResetOffset().AtStart()), kgo.BlockRebalanceOnPoll(),
-							kgo.RebalanceTimeout(45*time.Second), kgo.SessionTimeout(sessionTimeout), kgo.MaxConcurrentFetches(0), kgo.FetchMaxBytes(4<<20), kgo.FetchMaxPartitionBytes(partitionFetch))
+							kgo.RebalanceTimeout(45*time.Second), kgo.SessionTimeout(sessionTimeout), kgo.MaxConcurrentFetches(-1), kgo.FetchMaxBytes(4<<20), kgo.FetchMaxPartitionBytes(partitionFetch))
 						if err != nil {
 							return status.Error(codes.Internal, "consumer configuration")
 						}
