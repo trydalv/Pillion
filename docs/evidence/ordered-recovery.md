@@ -114,7 +114,7 @@ Each traffic cell gives time to catch up with live input / live p99, in seconds,
 
 | Policy | Balanced | Idle brokers | Hot partition | Peak buffered MiB | Peak process MiB |
 | --- | --- | --- | --- | --- | --- |
-| 2,048 KiB, 1 slot, 5 s (release) | 1.9 / 1.3; 3.2 / 1.9 | behind / 14.0; behind / 13.6 | behind / 11.2; behind / 11.2 | 4.1 ; 4.1 | 57 ; 63 |
+| 2,048 KiB, 1 slot, 5 s (release before the fix) | 1.9 / 1.3; 3.2 / 1.9 | behind / 14.0; behind / 13.6 | behind / 11.2; behind / 11.2 | 4.1 ; 4.1 | 57 ; 63 |
 | 2,048 KiB, 2 slots, 5 s | 1.9 / 1.4; 2.7 / 1.8 | behind / 7.4; behind / 7.9 | behind / 6.9; behind / 7.0 | 8.0 ; 8.0 | 74 ; 80 |
 | 2,048 KiB, 3 slots, 5 s | 2.9 / 1.9; 2.1 / 1.5 | 2.9 / 2.0; 2.9 / 1.9 | 3.4 / 1.6; 3.1 / 1.9 | 12.1 ; 12.1 | 93 ; 88 |
 | 2,048 KiB, per broker, 5 s | 1.5 / 1.1; 2.0 / 1.5 | 2.6 / 1.8; 2.4 / 1.7 | 4.4 / 1.7; 2.3 / 1.2 | 12.1 ; 12.1 | 92 ; 98 |
@@ -127,7 +127,30 @@ Each traffic cell gives time to catch up with live input / live p99, in seconds,
 - The release setting also stalled once in the evenly keyed memory profile. Round 2 reached a 14.2 s live p99, against 5.0 s in round 1.
 - 8 KiB with one slot remained unfinished with idle brokers and hot partitions even at a 250 ms wait.
 
-**Proposal.** Set `MaxConcurrentFetches(0)`, the client's default, and keep the 2 MiB target and broker wait. Before release, confirm the pod memory budget for one 4 MiB response per broker, or lower `FetchMaxBytes`. This run excludes the Kotlin SDK, handler work, leader changes, compressible payloads and clusters above three brokers. No release setting changed.
+**Proposal, [now applied](#fix-applied-to-the-engine).** Set `MaxConcurrentFetches(0)`, the client's default, and keep the 2 MiB target and broker wait. Before release, confirm the pod memory budget for one 4 MiB response per broker, or lower `FetchMaxBytes`. This run excludes the Kotlin SDK, handler work, leader changes, compressible payloads and clusters above three brokers.
+
+### Fix applied to the engine
+
+The regular engine now uses `MaxConcurrentFetches(0)`. The 2 MiB partition target, 4 MiB request limit and broker wait are unchanged. Release-build behavior above this section describes the engine before the change.
+
+Raising the slot count alone exposed a second failure. The engine rejected any poll above 16 MiB of encoded events, after the records had been fetched. With eight simulated brokers, 48 KiB payloads and a handler that paused for one second, the stream ended with `ResourceExhausted`. A reconnect would fetch the same records. The total check is gone. A poll remains limited to 500 records of at most 1 MiB, and the application window still bounds outstanding bytes to 16 MiB.
+
+[TestLeaders](../../engine/simulator/leaders_test.go) covers both cases with the regular build, eight brokers and sixteen partitions. With one slot, the idle-broker case could not deliver 20 records in 60 seconds. With the slot change and the old check, the large-payload case failed. Both pass with the fix.
+
+```powershell
+go -C engine/simulator test -count=1 -v -run '^TestLeaders$' .
+```
+
+The following passed with the fix on 30 December 2026. The Docker suites used the unchanged PowerShell scripts on the same Linux host. Image builds substituted a local Go module cache and a Maven Central mirror because of sandbox network limits.
+
+| Check | Result |
+| --- | --- |
+| `engine/test.ps1`, one Kafka broker, race detector | `M3_KAFKA_OK`, 16,884 handoff records, transactions and unsupported input |
+| `engine/recovery.ps1`, three brokers with leader loss and process kills | 13,100 source records, 13,099 processed, 1 quarantined and replayed, 0 missing |
+| `sdk/test.ps1`, packaged Kotlin SDK | Restarts, compatibility phases, partition placement and `M4_SDK_OK` |
+| `go -C engine/simulator run .` and `TestLeaders` | Passed |
+
+Still open are peak memory in the pod limit with a real workload, compressible payloads, a leader change under live load and the Kotlin worker benchmark on several brokers.
 
 ## Constraints on a fix
 
@@ -138,6 +161,6 @@ Each traffic cell gives time to catch up with live input / live p99, in seconds,
 
 ## Next decision
 
-The simulator now covers catch-up under live traffic with idle leaders and a hot partition. The [fetch policy comparison](#fetch-policies-on-three-kafka-brokers) confirms it on real Kafka. Review and apply one slot per broker, then repeat the engine, recovery and Kotlin SDK checks. Include a leader change, compressible payloads and realistic producer batches. Vary the per-partition target only after that. Track time to resume steady lag, worst partition lag, live p99, Fetch writes per second and commit latency. Check deadline failures, offset gaps, duplicate effects and orderly handoff before any rollout.
+The simulator now covers catch-up under live traffic with idle leaders and a hot partition. The [fetch policy comparison](#fetch-policies-on-three-kafka-brokers) confirms it on real Kafka. One slot per broker is [applied and requalified locally](#fix-applied-to-the-engine). Next, measure the packaged Kotlin worker on several brokers with compressible payloads, realistic producer batches, a leader change and the pod memory limit. Vary the per-partition target only after that. Track time to resume steady lag, worst partition lag, live p99, Fetch writes per second and commit latency. Check deadline failures, offset gaps, duplicate effects and orderly handoff before any rollout.
 
 Prefer the largest target that clears the pilot recovery objective within the request and memory budgets. Those budgets are still open. Leave the option confined to the [benchmark build](../../engine/poll_bench.go) until those checks pass. The [regular build](../../engine/poll_policy.go) keeps the existing 2 MiB behavior.

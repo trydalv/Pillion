@@ -82,19 +82,13 @@ func (s *server) fetch(ctx context.Context, c *kgo.Client, w *session.Window, or
 	now := time.Now()
 	p := &poll{records: f.Records(), deadline: now.Add(s.cfg.deadline()), lastCommit: now}
 	var items []delivery.Item
-	var total uint64
 	for _, r := range p.records {
 		e, err := s.decode(r)
 		if err != nil {
 			return nil, status.Error(codes.FailedPrecondition, "unrecognized record or writer")
 		}
-		size := uint64(proto.Size(e))
-		total += size
-		if total > session.MaxBytes {
-			return nil, status.Error(codes.ResourceExhausted, "reduce poll size")
-		}
 		p.events = append(p.events, e)
-		items = append(items, delivery.Item{Partition: r.Partition, Offset: r.Offset, Size: size})
+		items = append(items, delivery.Item{Partition: r.Partition, Offset: r.Offset, Size: uint64(proto.Size(e))})
 	}
 	page, err := delivery.New(items, w, ordered)
 	if err != nil {
@@ -234,10 +228,12 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 					if c == nil {
 						// One bounded page per ownership interval. No poll or commit survives a
 						// rebalance boundary. Abandoning a page always closes this consumer.
+						// Allow one fetch per broker. With fewer slots than leaders, an idle
+						// broker can hold a slot for its whole wait and stall the others.
 						c, err = s.newConsumer(name, kgo.ConsumerGroup(cfg.Group), kgo.ConsumeTopics(cfg.Topic),
 							kgo.FetchIsolationLevel(kgo.ReadCommitted()),
 							kgo.DisableAutoCommit(), kgo.OnOffsetsFetched(checkOffsets), kgo.ConsumeResetOffset(kgo.NoResetOffset().AtStart()), kgo.BlockRebalanceOnPoll(),
-							kgo.RebalanceTimeout(45*time.Second), kgo.MaxConcurrentFetches(1), kgo.FetchMaxBytes(4<<20))
+							kgo.RebalanceTimeout(45*time.Second), kgo.MaxConcurrentFetches(0), kgo.FetchMaxBytes(4<<20))
 						if err != nil {
 							return status.Error(codes.Internal, "consumer configuration")
 						}

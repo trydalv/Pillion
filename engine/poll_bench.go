@@ -65,7 +65,7 @@ func (s *server) newConsumer(name string, opts ...kgo.Opt) (*kgo.Client, error) 
 		return nil, badConfig
 	}
 	opts = append(opts, kgo.FetchMaxPartitionBytes(limit), kgo.WithHooks(benchFetches{s.metrics, name}))
-	// Later options win. Unset keeps the engine's single concurrent fetch.
+	// Later options win. Unset keeps the engine's one fetch per broker.
 	switch os.Getenv("FETCH_SLOTS") {
 	case "":
 	case "0": // one per broker, the client's own default

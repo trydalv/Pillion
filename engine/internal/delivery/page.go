@@ -35,22 +35,20 @@ type Page struct {
 	committed map[int32]int64
 }
 
+// New accepts any total size. The records are already in memory, and refusing
+// them would replay the same poll forever. MaxPoll and MaxEvent bound a page.
+// The window separately bounds bytes in flight to the application.
 func New(items []Item, w *session.Window, ordered bool) (*Page, error) {
 	if len(items) == 0 || len(items) > MaxPoll {
 		return nil, session.ErrLimit
 	}
 	p := &Page{window: w, ordered: ordered, remaining: len(items), active: map[string]int{}, committed: map[int32]int64{}}
-	var size uint64
 	last := map[int32]int64{}
 	for _, it := range items {
 		if prev, ok := last[it.Partition]; ok && it.Offset <= prev {
 			return nil, ErrBlocked
 		}
 		if it.Offset < 0 || it.Size == 0 || it.Size > session.MaxEvent {
-			return nil, session.ErrLimit
-		}
-		size += it.Size
-		if size > session.MaxBytes {
 			return nil, session.ErrLimit
 		}
 		last[it.Partition] = it.Offset

@@ -57,6 +57,7 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+      - run: go -C engine/simulator test -count=1 -v -run '^TestLeaders$' .
       - run: pwsh -File engine/test.ps1
       - run: pwsh -File engine/recovery.ps1
       - run: |

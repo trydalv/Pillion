@@ -14,7 +14,7 @@
 | 4 | Platform, clean checkout and staging | Reproduce the candidate in CI. Validate fixed replicas, permissions, rotation, recovery and rollback with the same artifacts. Repeat load and fault tests under agreed limits. |
 | 5 | Platform and service owner, staging | Test KEDA against the fixed baseline only where lag scaling is useful. Complete the soak, agree on-call responsibilities and record the M8 decision for each workload. |
 
-**Next local task** — Use the [ordered recovery investigation](evidence/ordered-recovery.md) to fix the idle-broker stall, now [confirmed on three Kafka brokers](evidence/ordered-recovery.md#fetch-policies-on-three-kafka-brokers). Review one fetch slot per broker against the pod memory budget, apply it and repeat the engine, recovery and SDK checks. Keep [M5 wiring](../deployment/confluent/README.md), live authorization and Argo CD in the work environment. Defer the shared application template. No changes to topic or ACL ownership.
+**Next local task** — Use the [ordered recovery investigation](evidence/ordered-recovery.md) to qualify the [idle-broker fix](evidence/ordered-recovery.md#fix-applied-to-the-engine) under load. Run the packaged Kotlin worker on several brokers with compressible payloads, a leader change and the pod memory limit. Keep [M5 wiring](../deployment/confluent/README.md), live authorization and Argo CD in the work environment. Defer the shared application template. No changes to topic or ACL ownership.
 
 ## Follow-up acceptance checks
 
@@ -29,7 +29,8 @@
 - [x] **M1/M3/M4** — Check [worker concurrency, delays and ordering](evidence/worker-benchmark.md) and reproduce the [ordered recovery frame count](evidence/ordered-recovery.md) with direct poll measurements.
 - [x] **M1/M3** — Simulate [catch-up under live traffic on three brokers](evidence/ordered-recovery.md#live-catch-up-across-three-brokers) with balanced, idle-broker and hot-partition input.
 - [x] **M3** — Confirm the single-slot stall on [real Kafka](evidence/ordered-recovery.md#fetch-policies-on-three-kafka-brokers) and compare fetch policies with peak memory.
-- [ ] **M3** — Fix the single-slot stall in the release engine and requalify. Resolve before the pilot.
+- [x] **M3** — [Allow one fetch per broker](evidence/ordered-recovery.md#fix-applied-to-the-engine), remove the poll byte rejection it exposed and repeat the engine, recovery and SDK suites.
+- [ ] **M1/M3** — Measure the fix with the Kotlin worker on several brokers, compressible payloads and the pod memory limit. Resolve before the pilot.
 - [ ] **M1/M3/M4** — Publish a capacity curve for the current SDK and engine. Capture slow-handler effects on frame completion, page deadlines and unrelated partitions before changing defaults.
 - [ ] **M6/M7** — Run failure injection during concurrent publishing and consumption. Verify group progress, per-partition lag, outage behavior across multiple workers, trace collector loss and alert firing and recovery.
 - [ ] **M2/M7** — Compare generated Go bindings with the checked-in bindings. Run [hosted checks](../.github/workflows/sidecar.yaml) from the candidate revision and record image, SDK, catalog and rollback versions together.

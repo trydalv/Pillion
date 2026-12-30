@@ -48,8 +48,29 @@ func TestPollTail(t *testing.T) {
 	for i := range items {
 		items[i].Size = session.MaxEvent
 	}
+	// Accept records that are already in memory, but never put more than the
+	// byte window in flight. Refusing the page would replay it forever.
+	p, err = New(items, window(500), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent := 0
+	for {
+		batch, err := p.Next(time.Time{}, 500)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(batch) == 0 {
+			break
+		}
+		sent += len(batch)
+	}
+	if sent != session.MaxBytes/session.MaxEvent {
+		t.Fatal("byte window", sent)
+	}
+	items[0].Size++
 	if _, err := New(items, window(1), false); err == nil {
-		t.Fatal("bytes")
+		t.Fatal("event bytes")
 	}
 }
 func TestRandomPrefix(t *testing.T) {
