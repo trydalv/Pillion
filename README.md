@@ -7,7 +7,12 @@ Pillion is a sidecar for Apache Kafka. A small Go process runs beside your appli
 **Publish** and get a receipt that says whether Kafka confirmed the event.
 
 ```kotlin
-val receipt = messaging.publish("orders", orderCodec, Outgoing(order.id, order, key = order.id.encodeToByteArray()))
+val event = Outgoing(
+    id = order.id,
+    value = order,
+    key = order.id.encodeToByteArray()
+)
+val receipt = messaging.publish("orders", orderCodec, event)
 ```
 
 Events with the same key go to the same partition, which is what keeps them in order.
