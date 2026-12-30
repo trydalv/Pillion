@@ -34,7 +34,7 @@ An addition should meet all four.
 
 Candidates to assess against the rules include retry topics with delays, transactional consume and produce, and a shared proxy for very small services. None is committed.
 
-**Proof before promises.** Publish the failure tests and measured per-pod limits alongside the software. Prefer a predictable limit to the highest throughput. Compare delivery behavior with Dapr, Confluent REST Proxy and Confluent Parallel Consumer from their current documentation before making public claims.
+**Proof before promises.** Publish the failure tests and measured per-pod limits alongside the software. Prefer a predictable limit to the highest throughput. Compare delivery behavior with [the alternatives](../README.md#alternatives) from their current documentation before making public claims.
 
 ## Confirmed environment
 
