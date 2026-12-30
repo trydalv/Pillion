@@ -48,7 +48,11 @@ fun transferCodec(schemas: Map<String, String>): AvroCodec<Transfer> =
             put("currency", value.currency)
         }
     }, { row ->
-        Transfer(row["number"] as Long, row["amount"] as Long, row["currency"].toString())
+        Transfer(
+            number = row["number"] as Long,
+            amount = row["amount"] as Long,
+            currency = row["currency"].toString()
+        )
     })
 ```
 
@@ -80,9 +84,16 @@ Keep stable IDs across retries. Capture each receipt as it arrives. A disconnect
 
 ```kotlin
 suspend fun <T : Any> handle(
-    messaging: Messaging, codec: Codec<T>, applyOnce: suspend (String, String, T?) -> Unit
+    messaging: Messaging,
+    codec: Codec<T>,
+    applyOnce: suspend (String, String, T?) -> Unit
 ) {
-    messaging.subscribe("ledger", codec, requirePartitionOrder = true, concurrency = 8) { event ->
+    messaging.subscribe(
+        "ledger",
+        codec,
+        requirePartitionOrder = true,
+        concurrency = 8
+    ) { event ->
         applyOnce(event.source, event.id, event.value)
     }
 }
@@ -113,7 +124,13 @@ suspend fun <T : Any> runLedger(
     drainMillis: Long, handle: suspend (Incoming<T>) -> Unit
 ) = coroutineScope {
     val worker = async {
-        sdk.subscribe("ledger", codec, requirePartitionOrder = true, drain = shutdown, handler = handle)
+        sdk.subscribe(
+            "ledger",
+            codec,
+            requirePartitionOrder = true,
+            drain = shutdown,
+            handler = handle
+        )
     }
     select<Unit> {
         worker.onAwait { }
