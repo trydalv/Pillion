@@ -23,7 +23,8 @@ sourceSets.named("main") { (extensions.getByName("proto") as SourceDirectorySet)
 repositories { mavenCentral() }
 // Versions are in gradle.lockfile and checksums in gradle/verification-metadata.xml.
 // See docs/project/DEPENDENCIES.md#kotlin-build-locks before changing either.
-dependencyLocking { lockAllConfigurations() }
+// The skipped lists only serve editors and name library versions the build does not use.
+configurations.matching { !it.name.endsWith("DependenciesMetadata") }.configureEach { resolutionStrategy.activateDependencyLocking() }
 
 dependencies {
     api("org.apache.avro:avro:1.12.2")
