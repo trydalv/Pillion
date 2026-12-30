@@ -1,6 +1,6 @@
 # Dependency checks and Go updates
 
-29 December 2026 · Working tree on `feature/m3-delivery-engin` based on `dbcc9b1` · [Policy](../DEPENDENCIES.md) · [Release checks](../MILESTONES.md#dependency-governance)
+29 December 2026 · Working tree on `feature/m3-delivery-engin` based on `dbcc9b1` · [Policy](../project/DEPENDENCIES.md) · [Release checks](../project/MILESTONES.md#dependency-governance)
 
 ## Local result
 
@@ -30,7 +30,7 @@ The proposed CI scanner is [golang.org/x/vuln/cmd/govulncheck](https://pkg.go.de
 
 - Ran `go mod tidy -diff`, `go mod verify`, `go vet ./...` and `go test -count=1 ./...` in the engine, contract and checker modules. Passed. The checker tests cover routine upgrades, unregistered modules, major changes, test receiver imports, scheduler isolation, unexpected replacements, API exposure, Maven metadata divergence and expiring exceptions.
 - Repeated the engine and contract tests with `go test -count=3 -shuffle=on ./...`. The contract session framing fuzz run passed 264,522 executions over five seconds. The standalone engine config tests and `./deployment/verify.ps1` passed.
-- Ran the [documented inventory commands](../DEPENDENCIES.md#automated-checks) and compared against both inventories. The 38 Go rows count modules separately per project. All eight SDK entries matched both the previous export and the freshly built Maven POM and Gradle module metadata. See the [SDK inventory](../../tools/dependencies/sdk.txt).
+- Ran the [documented inventory commands](../project/DEPENDENCIES.md#automated-checks) and compared against both inventories. The 38 Go rows count modules separately per project. All eight SDK entries matched both the previous export and the freshly built Maven POM and Gradle module metadata. See the [SDK inventory](../../tools/dependencies/sdk.txt).
 - Installed `golang.org/x/vuln/cmd/govulncheck@v1.11.0` outside the repository. Ran `govulncheck ./...` from `engine` and `contract/go` with GOOS=linux, GOARCH=amd64, CGO_ENABLED=0, GOWORK=off and GOFLAGS=-mod=readonly. Built the engine with `go build -mod=readonly -trimpath` and confirmed the Linux target and cgo setting with `go version -m`.
 - Ran `go run .` in `engine/simulator`. It passed with 3,900 confirmed records, 3,899 processed normally, one unique quarantine, two copies, one replay and zero missing. This test used a simulated Kafka cluster.
 - Checked the workflow with actionlint v1.7.7. The local Docker CLI could inspect the Go builder manifest but the session lacked access to the Docker Desktop engine pipe. A host attempt exposed duplicate Docker command matches before Compose started. The three affected scripts now prefer docker.exe on Windows and select one application. Each launcher successfully ran `docker --version` on Windows PowerShell 5.1 and PowerShell 7 with both paths present.

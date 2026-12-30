@@ -8,7 +8,7 @@ on:
       - "!**/*.md"
       - "!docs/**"
       - "!LICENSE"
-      - "docs/DEPENDENCIES.md"
+      - "docs/project/DEPENDENCIES.md"
   push:
     branches: [main]
     paths: *code

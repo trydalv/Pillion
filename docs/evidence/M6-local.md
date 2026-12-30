@@ -1,6 +1,6 @@
 # M6 failure recovery evidence
 
-The [recovery runbook](../RECOVERY.md) describes configuration, operating limits, alert templates and the authorized replay process. This work is in the project checkout alongside M3–M5.
+The [recovery runbook](../operations/RECOVERY.md) describes configuration, operating limits, alert templates and the authorized replay process. This work is in the project checkout alongside M3–M5.
 
 ## Offline and loopback results
 

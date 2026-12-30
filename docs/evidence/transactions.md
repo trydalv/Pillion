@@ -43,7 +43,7 @@ The original delivery test also passed with 500 publishes, 498 replays, 500 orde
 
 ## Schema and ordering checks
 
-After the transaction run, we added a [topic catalog ID](../PROTOCOL.md#catalog-id-for-a-pinned-topic) and an explicit partition-order requirement. Docker project `m4-2d0e4650f2` ran the new engine and a separate sample application using the Maven snapshot.
+After the transaction run, we added a [topic catalog ID](../design/PROTOCOL.md#catalog-id-for-a-pinned-topic) and an explicit partition-order requirement. Docker project `m4-2d0e4650f2` ran the new engine and a separate sample application using the Maven snapshot.
 
 | Experiment | Observation |
 | --- | --- |

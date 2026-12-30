@@ -123,4 +123,4 @@ The SDK uses local Prometheus counters for batch, delivery and commit deltas. Di
 
 Every receipt and handler result must succeed. After backlog and duplex, a separate direct-assignment reader compares group offsets with partition ends and checks each new ID, source, key, framing, Avro bytes and per-key publication order. Ordered runs also check handler completion order against Kafka offsets across all keys within each partition. A duplicate, gap or failed audit invalidates the comparison. This strict check applies to fault-free trials only.
 
-The [verification plan](../../docs/VERIFICATION.md#sdk-and-engine-benchmark) covers the remaining failure, observability, multi-worker and sustained-load tests. Do not use smoke results for pod sizing or KEDA thresholds.
+The [verification plan](../../docs/project/VERIFICATION.md#sdk-and-engine-benchmark) covers the remaining failure, observability, multi-worker and sustained-load tests. Do not use smoke results for pod sizing or KEDA thresholds.

@@ -8,7 +8,7 @@ List checks run, results and any remaining gaps.
 
 ## Dependencies
 
-Follow the [dependency policy](../docs/DEPENDENCIES.md). Delete this section for unchanged dependencies and approved reuse within scope.
+Follow the [dependency policy](../docs/project/DEPENDENCIES.md). Delete this section for unchanged dependencies and approved reuse within scope.
 
 For routine upgrades, summarize release notes, review the affected inventory diff under `tools/dependencies` and include scan and test results. For isolated test helpers, give the coordinate, upstream, license, purpose and isolation.
 

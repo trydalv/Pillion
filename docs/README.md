@@ -1,0 +1,30 @@
+# Documentation
+
+[Back to the project](../README.md)
+
+## Design
+
+- [Architecture](design/ARCHITECTURE.md): decisions, scope, direction and failure handling
+- [Protocol](design/PROTOCOL.md): the gRPC, Kotlin and Avro contracts
+- [Scaling](design/SCALING.md): running more workers and autoscaling on lag
+
+## Operations
+
+- [Deployment and operations](operations/OPERATIONS.md): rollout, pod lifecycle and diagnostics
+- [Recovery](operations/RECOVERY.md): failed records and controlled replay
+
+## Project
+
+- [Milestones](project/MILESTONES.md): current state and next work
+- [Verification](project/VERIFICATION.md): what must be tested before a pilot
+- [Engineering review](project/REVIEW.md): what the evidence supports and what is missing
+- [Dependencies](project/DEPENDENCIES.md): approved components and how to change them
+
+## Evidence
+
+Raw results are in [evidence/data](evidence/data).
+
+- **Performance:** [first benchmarks](evidence/M1-local.md), [Kotlin worker](evidence/worker-benchmark.md), [ordered backlog recovery](evidence/ordered-recovery.md), [pod limits](evidence/pod-limits.md)
+- **Correctness:** [contract](evidence/M2-local.md), [delivery engine](evidence/M3-local.md), [Kotlin SDK](evidence/M4-local.md), [compatibility](evidence/compatibility.md), [transactions, schemas and ordering](evidence/transactions.md)
+- **Operations:** [cloud wiring](evidence/M5-local.md), [broker recovery](evidence/M6-local.md), [rollout and monitoring](evidence/M7-local.md), [restarts](evidence/lifecycle.md)
+- **Dependencies:** [policy review](evidence/dependency-policy.md), [automated checks](evidence/dependency-checks.md)

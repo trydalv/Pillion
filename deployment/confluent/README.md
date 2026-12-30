@@ -23,7 +23,7 @@ The script builds `pillion:m5-local`, runs Go vet and race tests, and loads the 
 | [preflight/job.yaml](preflight/job.yaml) | Same sidecar digest and Secret mappings as the worker. Use a new job name for each preflight run |
 | [application.example.yaml](application.example.yaml) | Argo CD project, repository, revision, environment path, destination cluster and existing namespace |
 
-The template stops on missing committed offsets, including a new group. Review [bootstrap and retention](../../docs/RECOVERY.md) before starting the first consumer. The one-hour warning is an example. Keep `Mode` set to `confluent` and keep `-require-cloud` on the container. The development configuration explicitly selects `local` and uses no credentials. The application and sidecar share IPv4 loopback at port 7000. The example application environment variables are inputs for your application to read and pass to the SDK. The SDK does not read them automatically. The example expects a non-root application image, a cluster supporting native sidecars and outbound DNS and TLS connectivity to every advertised broker and the registry.
+The template stops on missing committed offsets, including a new group. Review [bootstrap and retention](../../docs/operations/RECOVERY.md) before starting the first consumer. The one-hour warning is an example. Keep `Mode` set to `confluent` and keep `-require-cloud` on the container. The development configuration explicitly selects `local` and uses no credentials. The application and sidecar share IPv4 loopback at port 7000. The example application environment variables are inputs for your application to read and pass to the SDK. The SDK does not read them automatically. The example expects a non-root application image, a cluster supporting native sidecars and outbound DNS and TLS connectivity to every advertised broker and the registry.
 
 The platform supplies two existing Kubernetes Secrets. Change the `key` fields in both manifests if your Secret keys have different names. Keep the file paths fixed.
 
@@ -36,7 +36,7 @@ The image contains the build image's public CA bundle. TLS 1.2 is the minimum. C
 
 ## Pin the Avro contracts
 
-Ship the application, its schema bundle and the sidecar configuration as a matched release. Confluent mode requires the [pinned catalog ID](../../docs/PROTOCOL.md#catalog-id-for-a-pinned-topic) on every stream. Set `Catalog` to the logical name only. The sidecar and Kotlin SDK append the digest independently. The application needs all writer versions configured on its topic, even when it publishes only the newest version. Use separate codecs when topics have different writer sets. Keep the previous matched release for rollback and confirm it can read all retained versions before reverting.
+Ship the application, its schema bundle and the sidecar configuration as a matched release. Confluent mode requires the [pinned catalog ID](../../docs/design/PROTOCOL.md#catalog-id-for-a-pinned-topic) on every stream. Set `Catalog` to the logical name only. The sidecar and Kotlin SDK append the digest independently. The application needs all writer versions configured on its topic, even when it publishes only the newest version. Use separate codecs when topics have different writer sets. Keep the previous matched release for rollback and confirm it can read all retained versions before reverting.
 
 For each permitted topic and writer reference, choose an explicit subject and positive version. Include older versions still present in retained records. Package those same schemas with the SDK. Use the exact string returned in the approved registry response's `schema` property, after JSON decoding. Compute SHA-256 over those UTF-8 bytes with no extra formatting, newline or byte-order mark. This is a byte-level check. Equivalent JSON with different whitespace produces a different digest.
 
@@ -62,7 +62,7 @@ Confirm raw key bytes, Avro payload-prefix framing, tombstones and the `sidecar.
 4. The native sidecar starts before the application. Its exec probes check the local gRPC health service only. Require application readiness to reflect the capabilities your workload needs. A registry failure at cold start can prevent startup. Broker outages after startup do not automatically fail the local probe. The application should drain its SDK streams before exiting.
 5. For rotation, prepare a second set of valid credentials in versioned Secrets, preflight the new references, then roll the pod template. Secrets are read at startup. Confirm all old pods have exited before revoking previous credentials. To roll back, restore the compatible application, image, catalog and still-valid Secret references together. Preserve the group ID unless a replay is intentional.
 
-The resources are placeholders. Account for rolling surge, replica count, one producer per worker, one consumer per active subscription and cluster quotas. Qualify the [scaling plan](../../docs/SCALING.md) separately before enabling KEDA.
+The resources are placeholders. Account for rolling surge, replica count, one producer per worker, one consumer per active subscription and cluster quotas. Qualify the [scaling plan](../../docs/design/SCALING.md) separately before enabling KEDA.
 
 ## References
 

@@ -24,7 +24,7 @@ func current(t *testing.T) policy {
 
 func TestRegisterDocumented(t *testing.T) {
 	p := current(t)
-	b, err := os.ReadFile("../../docs/DEPENDENCIES.md")
+	b, err := os.ReadFile("../../docs/project/DEPENDENCIES.md")
 	if err != nil {
 		t.Fatal(err)
 	}

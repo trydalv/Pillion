@@ -1,0 +1,111 @@
+# v1 streaming and Avro contracts
+
+[Home](../../README.md) · [Delivery invariants](ARCHITECTURE.md) · [Verification](../project/VERIFICATION.md)
+
+The [v1 schema](../../proto/sidecar/v1/events.proto) and [executable example](../../contract/README.md) define the M2 candidate. The M1 benchmark protocol remains separate. See [open gates](../evidence/M2-local.md) before adopting this API.
+
+## Implementation boundaries before v1
+
+The tables below describe the candidate wire contract. Current behavior is narrower in several places.
+
+- [Kotlin publication](../../sdk/kotlin/src/main/kotlin/pillion/Messaging.kt) uses one batch awaiting receipts per stream. The [server](../../engine/publish.go) allows four publisher streams and waits for all callbacks in each batch. The advertised ceilings do not promise that much parallel work.
+- [Subscription dispatch](../../engine/subscribe.go) uses a single page of at most 500 records and frames of at most 64. A zero window at open avoids joining. A later pause does not suspend the page deadline. The engine uses terminal RPC errors and does not currently emit StreamStatus frames.
+- The SDK always checks for a recognized ordering enum. When the application sets `requirePartitionOrder = true`, it opens with zero credit on every attempt. It grants credit only after the sidecar confirms partition ordering. A server-requested clean drain ends one session. The Kotlin subscription reconnects unless the application is stopping. See [lifecycle qualification](../project/VERIFICATION.md#subscription-lifecycle).
+- Both local and cloud consumption require exactly one nonempty `sidecar.source` and `sidecar.event-id` header each. No fallback identity is implemented. Cloud startup resolves pinned writer versions and disallows schema references. The sidecar checks framing and mappings but does not decode each Avro datum.
+
+## Stream lifecycle and compatibility
+
+Use separate bidirectional streams for `sidecar.v1.EventService/Publish` and `Subscribe`. Send one open first. Wait for opened before sending data. The logical name selects a configured binding, never a client-supplied topic. Catalog IDs must match. The client advertises its highest minor version, and the server selects the lower maximum (currently 0). All v1 implementations support minor 0. Send only negotiated features. A breaking change requires a parallel major package and RPC path. Reserve deleted names and numbers. Ignore additive message fields, fail closed on an unknown frame or required ordering mode and treat unknown publication outcomes as uncertain.
+
+| Bound | v1 candidate |
+| --- | --- |
+| Uncompressed serialized Protobuf frame | 4 MiB including envelope |
+| Serialized Event, including headers | 1 MiB |
+| Batch including results | 1 to 1,024 records |
+| Outstanding per stream | 8,192 records and 16 MiB of encoded events, or lower advertised limits |
+| Event ID, token, result reason | 1 to 128 UTF-8 bytes, 1 to 64 opaque bytes, 0 to 64 UTF-8 bytes respectively |
+
+An invalid first frame, repeated open, empty batch, invalid result or excessive capacity ends the stream with INVALID_ARGUMENT. Denied names return PERMISSION_DENIED, catalog mismatches FAILED_PRECONDITION and a competing subscriber ALREADY_EXISTS. An oversized frame or a delivery that cannot fit a positive window returns RESOURCE_EXHAUSTED. Reject invalid individual publish events independently. Use only non-sensitive reason codes.
+
+The Go engine keeps the local binding reserved until consumer cleanup finishes. During drain or after the previous RPC context has been cancelled, a new open receives UNAVAILABLE until release. A live competitor receives ALREADY_EXISTS. A client must surface that conflict. Older engines can also return ALREADY_EXISTS during teardown. Upgrade the engine alongside the SDK and investigate the owner before restarting a failed subscription.
+
+Publish drain follows the last batch. Return all receipts before drained. On subscribe, either peer can request drain. Stop dispatch once drain is observed and continue to accept outstanding results. Drained ends the stream after all attempts settle. It guarantees neither a commit nor a successful business effect. Set a bounded deadline. On timeout, cancellation or premature half-close, discard session state, treat missing receipts as unknown and leave unfinished deliveries eligible for replay. The probe reports premature half-close as FAILED_PRECONDITION. Reconnect with a fresh open, never reuse old tokens.
+
+The Kotlin subscriber reopens after a peer drain followed by Drained and normal end of stream, or after an RPC fails with UNAVAILABLE or DEADLINE_EXCEEDED. Application drain takes precedence if both peers drain. An unannounced Drained, a normal end without Drained or a handler failure terminates the call. The SDK does not reinterpret an application's own gRPC exception as a sidecar failure. Publishers retain their separate uncertainty rules.
+
+Reuse channels. Keep publish and subscription streams independent. Use one read loop and one serialized write loop per stream so neither direction waits for the other to drain. Do not issue a synchronous RPC per event. Consider `PublishOnce` later for diagnostics if justified. No public `Commit`, `Seek`, raw topic selection or administration calls.
+
+### Catalog ID for a pinned topic
+
+The platform gives the application a logical catalog name and a complete map of writer references to exact registry schema strings for the topic. Both peers construct the existing `Open.catalog` value independently. The sidecar uses the verified registry pins in Confluent mode, or the local `WriterSHA256` map in the pinned test fixture. The SDK hashes the strings it parses, before any Avro rewriting.
+
+1. For each writer, hex-encode its UTF-8 reference. Append `=`, the hex SHA-256 of the exact UTF-8 schema text, and one LF byte. Use lowercase hex throughout.
+2. Sort the full lines in ascending ASCII byte order. Concatenate them, including the final LF. Compute the lowercase hex SHA-256 of that byte sequence.
+3. Join the logical name, the reserved suffix marker `@sha256:` and the result. The fixture ID is `transfers-v1@sha256:de44d025bf3f10a1205ae910621a1af0b50f654441b845511bf598cd6ddf3a33`.
+
+The server compares the ID before admitting a publish or subscribe stream. A missing, extra or changed writer for this topic fails with FAILED_PRECONDITION. Registry IDs and unrelated topics are excluded. The check detects configuration drift between cooperating peers. It cannot authenticate clients or prove that a custom encoder supplied a valid Avro datum.
+
+The protobuf shape is unchanged. The pinned ID is a deployment compatibility change. An older name-only client cannot open a pinned binding. A new pinned client cannot open a name-only peer. Roll the sidecar and application together. The standalone M2 probe and unpinned local configurations retain name-only IDs.
+
+## Publish
+
+- Open binds the destination. Each record has a nonzero, strictly increasing attempt number within the stream, a stable event ID scoped by producer, optional key bytes, optional payload bytes, ordered repeated headers with nullable values and an approved writer-schema reference. Preserve null versus empty and duplicate header names.
+- Correlation identifies one submission attempt. Event identity survives retries, redelivery and replay. Agree on propagation in approved Kafka headers without breaking existing consumers. For older records lacking event IDs, a source-cluster/topic/partition/offset identity can identify redelivery of that record, but cannot detect two separate publications of the same business event.
+- The SDK batches by record count, encoded bytes and maximum wait, whichever comes first. A single oversized record fails explicitly. Bound pending results and queued bytes on both sides. Reject or suspend new submissions when full.
+- Correlate per-record results even across batches. `PUBLISHED` requires a successful Kafka delivery report. `REJECTED` means definitively not published, with a stable reason and retryability. `UNKNOWN` means a write may have succeeded. A disconnected stream with unresolved submissions implies uncertainty. Never blindly retry a whole partially successful batch.
+- Enable Kafka producer idempotence, `acks=all`, bounded delivery deadlines and compatible in-flight limits. Kafka's internal retries do not deduplicate new application submissions. For strict publication order, serialize submission per required ordering domain and resolve uncertain predecessors before advancing. Avoid automatic stream replay without an explicit application policy.
+
+## Subscribe
+
+Business subscriptions read committed Kafka data. An aborted record never receives a delivery token. An open transaction can hold back subsequent records on its partition even when the handler has credit. Processing order is a separate setting. Both ordering modes use the same isolation level. See the [input checks](../evidence/transactions.md).
+
+| Direction | Frame | Required semantics |
+| --- | --- | --- |
+| SDK → sidecar | Open | First frame names an approved subscription, supported contract version and initial record/byte limits. |
+| Sidecar → SDK | Opened | New session identifier, effective ordering and negotiated limits. Reject incompatible options. |
+| SDK → sidecar | Capacity | Replace the absolute in-flight record and byte limits. Zero pauses new dispatch. |
+| Sidecar → SDK | Delivery batch | Events with stable identities, writer-schema references and opaque per-attempt delivery tokens. |
+| SDK → sidecar | Result batch | Token plus success, retryable failure or explicit permanent rejection, with a bounded reason code. |
+| Sidecar → SDK | Status or error | Distinguish temporarily paused, throttled, invalid contract, unauthorized and terminal failure. |
+| Either direction | Drain or close | Stop new deliveries, finish bounded outstanding work and close. Unresolved records remain replayable. |
+
+Use one active stream per local subscription initially. A second open must not silently take ownership. Bind each opaque token to the live session, partition ownership epoch and attempt. Accept a result once. Ignore duplicate, stale, expired or superseded tokens without releasing capacity twice. Never accept offsets from clients. A processing acknowledgement is distinct from a durable Kafka offset commit.
+
+The sender debits outstanding counts and encoded event bytes on dispatch. Only a valid terminal attempt result or invalidation frees that attempt's credit. A retry consumes new credit. Reducing the window does not cancel existing handlers. Bound unresolved offsets independently. Negotiate a maximum single record and batch that fit the transport and application windows. Fail impossible configurations instead of stalling forever. Allow control frames through while data is paused. Back off and reconnect with jitter after failure, reopen and obtain fresh tokens.
+
+Use transport status for stream-wide errors and structured results for record-level failures. Do not expose secrets, payloads or internal stack traces. Use a versioned package such as `sidecar.v1`. Reserve deleted fields, add fields compatibly and define safe unknown-enum behaviour. Unrecognized outcomes must never count as success.
+
+## Avro across the boundary
+
+Protobuf describes the gRPC envelope. Avro describes event data. Target interoperability with existing JVM producers and consumers without per-event JSON conversion or per-event registry requests.
+
+**Candidate division of work**
+
+1. The Kotlin SDK uses generated Avro types or a codec supplied by the application to encode one binary datum. It identifies its actual writer schema using an agreed contract reference. No Kafka or registry credentials in the SDK.
+2. The Go sidecar resolves the reference against the destination's allowed subjects and versions. Cache immutable mappings and schema references with bounded memory and coalesced concurrent misses. Reject unknown mappings. Never substitute the latest schema for the actual writer.
+3. Apply the existing Confluent framing exactly once. For the common Avro payload-prefix format this is a version byte, a four-byte big-endian schema ID and the Avro datum. Confirm the actual environment's framing, subject naming and key format before freezing v1. Do not assume keys use Avro. Preserve null tombstones without framing.
+4. On consume, identify the writer from the original framing and provide the SDK the datum plus a catalog-scoped writer reference. Use a verified, immutable catalog packaged with both peers, including schema dependencies. Distribute new catalogs before changing the binding. Reject missing writers. The SDK resolves writer to reader using Avro rules. A registry ID alone is insufficient for a credential-free SDK without a mapping.
+5. Permit warm-cache operation with known immutable mappings during registry outages. Pause or fail clearly on an unresolved cache miss. Treat malformed data separately from registry unavailability. No automatic registration or compatibility changes from the sidecar.
+
+Check whether existing topics use schema references, logical types, special subject strategies or registry rules. Verifying a schema reference alone does not validate datum bytes. Measure actual decoding and validation against trusted forwarding and document the chosen trust policy. Pin fixtures produced by the existing JVM serializer and verify both directions, including schema evolution. No CloudEvents wrapper required.
+
+## Kotlin SDK
+
+The [Kotlin SDK](../../sdk/README.md) is packaged as a Maven artifact. Applications supply a codec and use logical bindings. The [plain Kotlin application](../../sdk/sample/src/main/kotlin/Transfer.kt) provides a runnable example.
+
+```kotlin
+messaging.publish("payment-completed", paymentCodec, Outgoing(eventId, payment, keyBytes))
+messaging.publishAll("payment-completed", paymentCodec, paymentFlow).collect { saveReceipt(it) }
+
+messaging.subscribe("order-created", orderCodec) { event ->
+    orderService.process(event)
+}
+```
+
+A single publish suspends until its outcome is known or reported uncertain. Streaming publication must expose per-event failures and bound submissions. A successful handler return acknowledges work. A classified exception signals retry or rejection. Cancellation and unfinished work never imply success. A batch handler must return per-record outcomes or implement explicit all-or-retry semantics. Do not acknowledge unprocessed records after partial completion. Expose event identity and trace context to handlers for deduplication and diagnostics. The current handler receives raw headers. Batch spans link valid traceparent values already present on the event.
+
+The SDK owns channels, independent stream pumps, reconnection, bounded coroutine concurrency, batching and drain. It must work in a plain Kotlin process. Spring Boot support is an optional later adapter. A second language should pass the same protocol tests using generated stubs.
+
+## References
+
+[gRPC performance](https://grpc.io/docs/guides/performance/) · [Flow control](https://grpc.io/docs/guides/flow-control/) · [Kotlin streaming](https://grpc.io/docs/languages/kotlin/basics/) · [Confluent framing and subjects](https://docs.confluent.io/platform/current/schema-registry/fundamentals/serdes-develop/index.html) · [Avro schema resolution](https://avro.apache.org/docs/1.12.0/specification/)

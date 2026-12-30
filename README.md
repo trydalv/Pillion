@@ -42,7 +42,7 @@ flowchart LR
     style pod fill:none,stroke:#64748B
 ```
 
-Your application talks only to the sidecar and never holds Kafka credentials. The platform team configures topics, consumer groups and limits. Read the [architecture](docs/ARCHITECTURE.md) for the full design.
+Your application talks only to the sidecar and never holds Kafka credentials. The platform team configures topics, consumer groups and limits. Read the [architecture](docs/design/ARCHITECTURE.md) for the full design.
 
 ## Why it exists
 
@@ -68,14 +68,14 @@ It works only with Kafka. That keeps partitions, offsets, ordering and replay vi
 | Unordered delivery | Tested | Events in one partition can be handled concurrently. |
 | At-least-once processing | Tested | Offsets advance only past completed work. [Recovery results](docs/evidence/M6-local.md) |
 | Retries | Tested | Up to three attempts, then delivery stops for investigation. |
-| Quarantine and replay | Tested, unordered only | Rejected events can go to an approved topic. Replay is a reviewed, one-event procedure. [Runbook](docs/RECOVERY.md) |
+| Quarantine and replay | Tested, unordered only | Rejected events can go to an approved topic. Replay is a reviewed, one-event procedure. [Runbook](docs/operations/RECOVERY.md) |
 | **Both** | | |
 | Avro with pinned schemas | Tested | A schema mismatch stops the stream before a handler runs. [Compatibility](docs/evidence/compatibility.md) |
 | Transactional topics | Tested, read only | Only committed records are delivered. The sidecar does not write transactions. |
 | Broker, application and sidecar failure | Tested | Three-broker tests with forced kills. [Recovery](docs/evidence/M6-local.md) and [restarts](docs/evidence/lifecycle.md) |
 | Kotlin SDK | Tested | No Spring or other framework required. [Quick start](sdk/README.md) |
-| Other languages | Contract only | The [gRPC contract](docs/PROTOCOL.md) is language-neutral and tested from Go. Kotlin has the only SDK. |
-| Metrics and tracing | Tested locally | Prometheus metrics and OpenTelemetry traces. [Operations](docs/OPERATIONS.md) |
+| Other languages | Contract only | The [gRPC contract](docs/design/PROTOCOL.md) is language-neutral and tested from Go. Kotlin has the only SDK. |
+| Metrics and tracing | Tested locally | Prometheus metrics and OpenTelemetry traces. [Operations](docs/operations/OPERATIONS.md) |
 | Kubernetes and Confluent Cloud | Template only | SASL/PLAIN over TLS and Schema Registry lookups are implemented. [Wiring guide](deployment/confluent/README.md) |
 | Autoscaling on consumer lag | Template only | [KEDA](https://keda.sh/) adds workers when events pile up and removes them once the backlog clears. [How it works](#autoscaling) |
 
@@ -94,7 +94,7 @@ It works only with Kafka. That keeps partitions, offsets, ordering and replay vi
 
 The numbers are starting points to tune. Kafka gives each partition to one pod at a time, so pods beyond the partition count add nothing, and one busy partition cannot be split. New pods also need time to start, so very short bursts can pass before they help.
 
-It is optional and off by default. The template has been checked offline, but not yet on a live cluster. Read the [setup and rollback guide](deployment/scaled/README.md) and the [scaling plan](docs/SCALING.md).
+It is optional and off by default. The template has been checked offline, but not yet on a live cluster. Read the [setup and rollback guide](deployment/scaled/README.md) and the [scaling plan](docs/design/SCALING.md).
 
 ### Know before you try it
 
@@ -127,7 +127,7 @@ It is optional and off by default. The template has been checked offline, but no
 - A second language SDK, chosen by demand
 - Other Kafka providers and schema formats
 
-The [milestones](docs/MILESTONES.md) track the details. New features must meet the [rules for additions](docs/ARCHITECTURE.md#direction).
+The [milestones](docs/project/MILESTONES.md) track the details. New features must meet the [rules for additions](docs/design/ARCHITECTURE.md#direction).
 
 ## Alternatives
 
@@ -158,16 +158,28 @@ Look for `M4_SDK_OK`. Continue with the [Kotlin quick start](sdk/README.md) or t
 
 | If you need to… | Read |
 | --- | --- |
-| Pick up implementation | [Agent handoff](AGENTS.md) and [milestones](docs/MILESTONES.md) |
-| Choose or upgrade a library | [Dependency policy and approved components](docs/DEPENDENCIES.md) |
-| Understand decisions, scope and failure handling | [Architecture](docs/ARCHITECTURE.md) |
-| Implement the gRPC, Kotlin and Avro contracts | [Protocol](docs/PROTOCOL.md) |
-| Scale a worker group and evaluate KEDA | [Scaling plan](docs/SCALING.md) and [Docker group test](bench/README.md#consumer-group-scaling) |
-| Integrate Kubernetes, Argo CD and Confluent Cloud | [Wiring template](deployment/confluent/README.md) and [Operations](docs/OPERATIONS.md) |
-| Handle failed records and replay | [Recovery runbook](docs/RECOVERY.md) and [M6 results](docs/evidence/M6-local.md) |
-| Measure performance and test correctness | [Verification plan](docs/VERIFICATION.md) |
+| Pick up implementation | [Agent handoff](AGENTS.md) and [milestones](docs/project/MILESTONES.md) |
+| Choose or upgrade a library | [Dependency policy and approved components](docs/project/DEPENDENCIES.md) |
+| Understand decisions, scope and failure handling | [Architecture](docs/design/ARCHITECTURE.md) |
+| Implement the gRPC, Kotlin and Avro contracts | [Protocol](docs/design/PROTOCOL.md) |
+| Scale a worker group and evaluate KEDA | [Scaling plan](docs/design/SCALING.md) and [Docker group test](bench/README.md#consumer-group-scaling) |
+| Integrate Kubernetes, Argo CD and Confluent Cloud | [Wiring template](deployment/confluent/README.md) and [Operations](docs/operations/OPERATIONS.md) |
+| Handle failed records and replay | [Recovery runbook](docs/operations/RECOVERY.md) and [M6 results](docs/evidence/M6-local.md) |
+| Measure performance and test correctness | [Verification plan](docs/project/VERIFICATION.md) |
 
-The root Gradle build, `modules/`, `examples/` and older deployment files belong to an earlier Kotlin prototype. Do not deploy them.
+The [documentation index](docs/README.md) lists everything, including test evidence.
+
+### Repository layout
+
+| Folder | Contents |
+| --- | --- |
+| `engine/` | The Go sidecar and its broker tests |
+| `sdk/` | The Kotlin SDK and sample application |
+| `proto/`, `contract/` | The gRPC contract and its compatibility tests |
+| `deployment/` | Kubernetes, autoscaling and monitoring templates |
+| `bench/` | Benchmarks and load tests |
+| `docs/` | Design, operations, project plans and evidence |
+| `tools/` | Dependency checks |
 
 ## License
 
