@@ -8,13 +8,24 @@ Run the sample with Docker Desktop in Linux container mode. From the repository 
 
 This creates an isolated local Kafka broker, generates the v1 bindings, builds the SDK, runs its tests and publishes to a Maven directory **inside the build**. A separate Kotlin application resolves that artifact, then runs alongside the Go engine on loopback. A Go client verifies the records independently. No workstation JDK, Spring context, Kafka credentials or external Maven publication is needed. The first build needs access to container images, Go modules and JVM dependencies.
 
-The log is `sdk/build/test.log`. Look for `M4_KOTLIN_OK`, `M4_GO_OK`, `LIFECYCLE_OK` and `M4_SDK_OK`. The [restart fixture](sample/src/main/kotlin/Lifecycle.kt) keeps two subscriptions in one JVM while the sidecar stops gracefully and then crashes. Allow time for Kafka to release the lost group member. A successful run exports the SDK to `sdk/build/maven`. This path is ignored by Git. The wrapper runs `.\sdk\verify.ps1` to check the artifact files and compare the packaged Kotlin sources with the checkout. Run that check separately to detect a stale build. Rebuild after changing the schema. The Maven coordinate is a development snapshot, pending the v1 compatibility and organization-specific Avro checks.
+The log is `sdk/build/test.log`. Look for `M4_KOTLIN_OK`, `M4_GO_OK`, `LIFECYCLE_OK` and `M4_SDK_OK`. The [restart fixture](sample/src/main/kotlin/Lifecycle.kt) keeps two subscriptions in one JVM while the sidecar stops gracefully and then crashes. Allow time for Kafka to release the lost group member. A successful run exports the SDK to `sdk/build/maven`. This path is ignored by Git. The wrapper runs `.\sdk\verify.ps1` to check the artifact files and compare the packaged Kotlin sources with the checkout. Run that check separately to detect a stale build. Rebuild after changing the schema. Local builds use the version `0.1.0-SNAPSHOT`.
 
 The [compatibility test](../docs/evidence/compatibility.md) runs a separate JVM with the Apache Kafka client and a seven-partition topic. Look for five `COMPAT_PHASE_OK` lines, `JVM_CONTROL_OK` and `PARTITION_OK`. Keep the complete writer set when rolling back a reader. Check whether the old application can safely ignore newly added fields.
 
 ## Use the library
 
-For a project under this repository, point Gradle at the exported local repository. Adjust the path relative to your own build.
+Releases are on Maven Central. The API can still change between alpha versions.
+
+```kotlin
+repositories {
+    mavenCentral()
+}
+dependencies {
+    implementation("io.github.trydalv:pillion-kotlin:0.1.0-alpha.1")
+}
+```
+
+To try a local build instead, point Gradle at the exported repository. Adjust the path relative to your own build.
 
 ```kotlin
 repositories {

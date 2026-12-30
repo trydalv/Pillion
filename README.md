@@ -27,7 +27,7 @@ messaging.subscribe("order-created", orderCodec) { event ->
 
 When the handler returns, the work counts as done and its offset can be committed. If the application or sidecar crashes first, the event is delivered again. Handlers must tolerate duplicates.
 
-> **Status: pre-release.** Tested on local Kafka, including broker failures. It has not run in production or against a live Confluent Cloud cluster. There is no published image or Maven release yet, and the v1 contract can still change.
+> **Status: alpha.** The first version, [0.1.0-alpha.1](https://github.com/trydalv/Pillion/releases/tag/v0.1.0-alpha.1), is for evaluation. It is tested on local Kafka, including broker failures. It has not run in production or against a live Confluent Cloud cluster, and the v1 contract can still change.
 
 ## How it works
 
@@ -115,7 +115,7 @@ It is optional and off by default. The template has been checked offline, but no
 
 **Now**
 
-- Preparing the first release: image and dependency scans, license review and where to publish
+- Release hardening: reproducible builds, automatic vulnerability scans and a review of the build and test tools
 
 **Before a first pilot**
 
@@ -147,9 +147,29 @@ A sidecar costs memory in every pod, adds a local network hop and gives you anot
 
 This project fits best when several teams or languages share Kafka, partition order matters and a platform team wants to own the Kafka behavior. Comparison checked on 30 December 2026. Check each project's current documentation before deciding.
 
+## Install
+
+Use the same version of both parts.
+
+**The Kotlin SDK** is on Maven Central. It needs JDK 21.
+
+```kotlin
+dependencies {
+    implementation("io.github.trydalv:pillion-kotlin:0.1.0-alpha.1")
+}
+```
+
+**The sidecar image** is on GitHub's container registry. It runs on Linux x86-64.
+
+```bash
+docker pull ghcr.io/trydalv/pillion:0.1.0-alpha.1
+```
+
+The sidecar needs a configuration that names your topics, consumer groups and schemas. Start from the [Kubernetes template](deployment/confluent/README.md) and pin the image by the digest in the [release notes](https://github.com/trydalv/Pillion/releases/tag/v0.1.0-alpha.1).
+
 ## Try it
 
-You need Docker with Linux containers and PowerShell. The script starts a disposable Kafka broker, builds the SDK and runs the sample. No Kafka account is needed.
+To see it work first, run the sample from a copy of this repository. You need Docker with Linux containers and PowerShell. The script starts a disposable Kafka broker, builds the SDK and runs the sample. No Kafka account is needed.
 
 ```powershell
 .\sdk\test.ps1
