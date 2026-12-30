@@ -11,7 +11,7 @@ RUN protoc --go_out=loop --go_opt=module=sidecar.local/loop \
     --go-grpc_out=loop --go-grpc_opt=module=sidecar.local/loop loop.proto \
  && cd loop && CGO_ENABLED=1 go test -mod=mod . && CGO_ENABLED=1 go build -mod=mod -o /loop .
 
-FROM gradle:8.13-jdk21 AS jvm
+FROM gradle:8.13-jdk21@sha256:67b8c4bfd2b064e58a7307e2da1fc3881bc03ecc7a57cf61d8b570a02ebfaea2 AS jvm
 USER root
 RUN mkdir -p /home/gradle/project && chown gradle:gradle /home/gradle/project
 USER gradle
@@ -20,7 +20,7 @@ COPY --chown=gradle:gradle *.gradle.kts ./
 COPY --chown=gradle:gradle src/ src/
 RUN gradle --no-daemon installDist
 
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:21-jre@sha256:29a28010cbba870b62ada5c495c258393aef8476c9ba886059de4901024bbd6b
 WORKDIR /app
 COPY --from=jvm /home/gradle/project/build/install/m1/ ./
 COPY --from=go /fixture /loop ./

@@ -6,7 +6,7 @@ RUN go mod download
 COPY engine/ ./
 RUN CGO_ENABLED=0 go build -o /sidecar . && CGO_ENABLED=0 go build -o /verify ./cmd/verify-sdk
 
-FROM gradle:8.13-jdk21 AS jvm
+FROM gradle:8.13-jdk21@sha256:67b8c4bfd2b064e58a7307e2da1fc3881bc03ecc7a57cf61d8b570a02ebfaea2 AS jvm
 USER root
 WORKDIR /src/sdk/kotlin
 COPY LICENSE /src/
@@ -27,7 +27,7 @@ COPY bench/perf/*.gradle.kts ./
 COPY bench/perf/src/ src/
 RUN gradle --no-daemon --console=plain installDist -Dmaven.repo.local=/maven
 
-FROM eclipse-temurin:21-jre AS performance
+FROM eclipse-temurin:21-jre@sha256:29a28010cbba870b62ada5c495c258393aef8476c9ba886059de4901024bbd6b AS performance
 WORKDIR /test
 COPY --from=perf-engine /sidecar ./
 COPY --from=perf-build /src/bench/perf/build/install/worker-bench/ ./
@@ -43,7 +43,7 @@ COPY --from=engine /sidecar ./
 
 # Independent native Kafka producer and reader. Keep its classpath out of the
 # sample distribution and out of the SDK's exported Maven repository.
-FROM gradle:8.13-jdk21 AS benchmark
+FROM gradle:8.13-jdk21@sha256:67b8c4bfd2b064e58a7307e2da1fc3881bc03ecc7a57cf61d8b570a02ebfaea2 AS benchmark
 USER root
 RUN mkdir -p /home/gradle/project && chown gradle:gradle /home/gradle/project
 USER gradle
@@ -52,7 +52,7 @@ COPY --chown=gradle:gradle bench/*.gradle.kts ./
 COPY --chown=gradle:gradle bench/src/ src/
 RUN gradle --no-daemon --console=plain installDist
 
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:21-jre@sha256:29a28010cbba870b62ada5c495c258393aef8476c9ba886059de4901024bbd6b
 WORKDIR /test
 COPY --from=benchmark /home/gradle/project/build/install/m1/lib/ /bench/lib/
 COPY --from=engine /sidecar /verify ./

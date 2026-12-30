@@ -50,7 +50,7 @@ jobs:
         run: |
           docker run --rm -u root -v "$PWD:/src" -w /src/sdk/kotlin \
             -e ORG_GRADLE_PROJECT_signingKey -e ORG_GRADLE_PROJECT_signingPassword \
-            gradle:8.13-jdk21 gradle --no-daemon --console=plain centralBundle -PreleaseVersion="$VERSION"
+            gradle:8.13-jdk21@sha256:67b8c4bfd2b064e58a7307e2da1fc3881bc03ecc7a57cf61d8b570a02ebfaea2 gradle --no-daemon --console=plain centralBundle -PreleaseVersion="$VERSION"
       # Goes first because it can still be dropped. A maintainer publishes it in the portal.
       - name: Upload the SDK to the Maven Central portal
         env:
