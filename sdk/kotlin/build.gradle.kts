@@ -59,6 +59,7 @@ tasks.test {
     }
 }
 tasks.named("sourcesJar") { dependsOn("generateProto") }
+tasks.withType<Jar>().configureEach { from("../../LICENSE") { into("META-INF") } }
 publishing {
     publications {
         create<MavenPublication>("sdk") { from(components["java"]) }

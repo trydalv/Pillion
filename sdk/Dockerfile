@@ -9,6 +9,7 @@ RUN CGO_ENABLED=0 go build -o /sidecar . && CGO_ENABLED=0 go build -o /verify ./
 FROM gradle:8.13-jdk21 AS jvm
 USER root
 WORKDIR /src/sdk/kotlin
+COPY LICENSE /src/
 COPY proto/ /src/proto/
 COPY sdk/kotlin/ ./
 RUN gradle --no-daemon --console=plain test publishToMavenLocal -Dmaven.repo.local=/maven

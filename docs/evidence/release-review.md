@@ -42,11 +42,11 @@ OpenTelemetry also moves the indirect `cenkalti/backoff` from v5 to v7, from the
 | Sidecar, 32 Go modules and the Go standard library | Apache-2.0, BSD-3-Clause and MIT |
 | Kotlin SDK, 36 runtime artifacts | Apache-2.0, BSD-3-Clause and MIT, plus `javax.annotation-api` under CDDL or GPLv2 with the classpath exception |
 
-No license blocks an Apache-2.0 release. The SDK refers to its dependencies and does not bundle them. The image does contain compiled Go modules, and their licenses require the notices to ship with it. **The image has no license files yet.**
+No license blocks an Apache-2.0 release. The SDK refers to its dependencies and does not bundle them. The image does contain compiled Go modules, and their licenses require the notices to ship with it. The build now adds the project license and `/THIRD-PARTY-NOTICES`, generated from the packages compiled into the binary. The SDK jars contain the project license.
 
 ## Before publishing
 
-- [ ] Add the project license and third-party notices to the image, and the license to the SDK jar.
+- [x] Add the project license and third-party notices to the image, and the license to the SDK jars.
 - [ ] Choose the Maven group. Maven Central does not accept new `com.github` groups. `io.github.trydalv` can be verified with the GitHub account.
 - [ ] Add the project URL, license, developer and source details to the Maven metadata. Maven Central also needs signatures and a documentation jar.
 - [ ] Choose the version and where to publish.

@@ -7,6 +7,10 @@ $prefix = Join-Path $folder "pillion-kotlin-$version"
 foreach ($suffix in '.jar','-sources.jar','.pom','.module') {
     if (!(Test-Path -LiteralPath "$prefix$suffix" -PathType Leaf)) { throw "Missing $prefix$suffix" }
 }
+foreach ($suffix in '.jar','-sources.jar') {
+    $jar = [IO.Compression.ZipFile]::OpenRead("$prefix$suffix")
+    try { if (!$jar.GetEntry('META-INF/LICENSE')) { throw "License missing from $prefix$suffix" } } finally { $jar.Dispose() }
+}
 $source = Join-Path $PSScriptRoot 'kotlin/src/main/kotlin'
 $archive = [IO.Compression.ZipFile]::OpenRead("$prefix-sources.jar")
 try {

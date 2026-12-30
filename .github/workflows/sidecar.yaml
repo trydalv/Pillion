@@ -114,6 +114,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: pwsh -File sdk/test.ps1
+      - run: pwsh -File sdk/verify.ps1
       - name: Check published Kotlin API and runtime dependencies
         shell: bash
         run: |

@@ -9,3 +9,7 @@
 !engine/local.json
 !engine/internal/
 !engine/internal/**
+!LICENSE
+!deployment/
+!deployment/confluent/
+!deployment/confluent/notices.sh
