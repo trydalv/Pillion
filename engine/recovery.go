@@ -25,6 +25,7 @@ type recoveryState struct {
 	breaker     delivery.Breaker
 	lastWarning time.Time
 	lostAt      time.Time
+	lastFailure string
 }
 
 // Losing Kafka closes the consumer, and the application reconnects. Several
@@ -33,7 +34,11 @@ func (r *recoveryState) lost(name, operation string, err error, now time.Time) {
 	if r.lostAt.IsZero() {
 		r.lostAt = now
 	}
-	log.Printf("event=consumer_lost subscription=%q operation=%s reason=%s", name, operation, failureReason(err))
+	// Retries repeat the same failure several times a second.
+	if failure := operation + failureReason(err); failure != r.lastFailure {
+		r.lastFailure = failure
+		log.Printf("event=consumer_lost subscription=%q operation=%s reason=%s", name, operation, failureReason(err))
+	}
 }
 
 const outageLimit = 25 * time.Second
@@ -71,7 +76,7 @@ func (r *recoveryState) resumed(name string, now time.Time) {
 		return
 	}
 	log.Printf("event=consumer_resumed subscription=%q paused_ms=%d", name, now.Sub(r.lostAt).Milliseconds())
-	r.lostAt = time.Time{}
+	r.lostAt, r.lastFailure = time.Time{}, ""
 }
 
 // Fixed names only. Error text can contain broker addresses.
