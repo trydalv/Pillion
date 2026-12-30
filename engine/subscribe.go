@@ -69,7 +69,13 @@ type poll struct {
 	records              []*kgo.Record
 	events               []*pb.Event
 	deadline, lastCommit time.Time
+	// Set while a failed commit waits for its next attempt.
+	retryAt time.Time
 }
+
+// A commit is retried by the same group member while this page blocks any
+// rebalance. If the group has moved on, the broker refuses the old generation.
+func (p *poll) retrying() bool { return !p.retryAt.IsZero() }
 
 func (s *server) fetch(ctx context.Context, c *kgo.Client, w *session.Window, name string, state *recoveryState, ordered bool) (*poll, error) {
 	wait, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
@@ -82,7 +88,12 @@ func (s *server) fetch(ctx context.Context, c *kgo.Client, w *session.Window, na
 		}
 		if !errors.Is(failure.Err, context.DeadlineExceeded) {
 			if ctx.Err() == nil {
-				state.lost(name, "fetch", failure.Err, time.Now())
+				now := time.Now()
+				state.lost(name, "fetch", failure.Err, now)
+				// The client rejoins by itself. Records in the same poll still count.
+				if state.tolerate(now) && (transient(failure.Err) || lostMembership(failure.Err)) {
+					continue
+				}
 			}
 			return nil, status.Error(codes.Unavailable, "fetch failed")
 		}
@@ -111,7 +122,8 @@ func (s *server) fetch(ctx context.Context, c *kgo.Client, w *session.Window, na
 	return p, nil
 }
 
-func (p *poll) commit(ctx context.Context, c *kgo.Client, s *server, name string, state *recoveryState) error {
+func (p *poll) commit(ctx context.Context, c *kgo.Client, s *server, name string, state *recoveryState, retry bool) error {
+	p.retryAt = time.Time{}
 	return p.Commit(func(indices []int) error {
 		var records []*kgo.Record
 		for _, i := range indices {
@@ -124,12 +136,23 @@ func (p *poll) commit(ctx context.Context, c *kgo.Client, s *server, name string
 			finish(true)
 			s.metrics.count(name, "commit", "uncertain", 1)
 			if ctx.Err() == nil {
-				state.lost(name, "commit", err, time.Now())
+				now := time.Now()
+				state.lost(name, "commit", err, now)
+				if retry && transient(err) && state.tolerate(now) {
+					// Finished work must not expire while the group moves to another
+					// broker. With PageSeconds this stays below the rebalance timeout.
+					if limit := state.lostAt.Add(outageLimit); limit.After(p.deadline) {
+						p.deadline = limit
+					}
+					p.retryAt = now.Add(250 * time.Millisecond)
+					return errRetryCommit
+				}
 			}
 			return status.Error(codes.Unavailable, "commit uncertain")
 		}
 		finish(false)
 		s.metrics.count(name, "commit", "confirmed", 1)
+		state.resumed(name, time.Now())
 		return nil
 	})
 }
@@ -204,10 +227,17 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 		}
 		if p != nil {
 			if time.Now().After(p.deadline) {
+				if p.retrying() {
+					return status.Error(codes.Unavailable, "commit uncertain")
+				}
 				return status.Error(codes.DeadlineExceeded, "poll processing expired")
 			}
-			if p.Done() || p.Stalled() || w.Drained() || time.Since(p.lastCommit) >= 250*time.Millisecond {
-				if err := p.commit(ctx, c, s, name, state); err != nil {
+			if !time.Now().Before(p.retryAt) && (p.retrying() || p.Done() || p.Stalled() || w.Drained() || time.Since(p.lastCommit) >= 250*time.Millisecond) {
+				// Shutdown and blocked partitions keep their prompt outcome.
+				retry := !owner.closing.Load() && !p.Stalled()
+				if err := p.commit(ctx, c, s, name, state, retry); err == errRetryCommit {
+					continue
+				} else if err != nil {
 					return err
 				}
 				p.lastCommit = time.Now()
@@ -220,7 +250,7 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 				}
 			}
 		}
-		if w.Drained() {
+		if w.Drained() && (p == nil || !p.retrying()) {
 			return stream.Send(&pb.SubscribeResponse{Frame: &pb.SubscribeResponse_Drained{Drained: &pb.Drained{}}})
 		}
 		var in input
@@ -244,12 +274,13 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 					if c == nil {
 						// One bounded page per ownership interval. No poll or commit survives a
 						// rebalance boundary. Abandoning a page always closes this consumer.
-						// Allow one fetch per broker. With fewer slots than leaders, an idle
+						// Allow one fetch per broker, which is -1. Zero would fetch only
+						// during a poll and delay events on quiet topics. With fewer slots than leaders, an idle
 						// broker can hold a slot for its whole wait and stall the others.
 						c, err = s.newConsumer(name, kgo.ConsumerGroup(cfg.Group), kgo.ConsumeTopics(cfg.Topic),
 							kgo.FetchIsolationLevel(kgo.ReadCommitted()),
 							kgo.DisableAutoCommit(), kgo.OnOffsetsFetched(checkOffsets), kgo.ConsumeResetOffset(kgo.NoResetOffset().AtStart()), kgo.BlockRebalanceOnPoll(),
-							kgo.RebalanceTimeout(45*time.Second), kgo.SessionTimeout(sessionTimeout), kgo.MaxConcurrentFetches(0), kgo.FetchMaxBytes(4<<20), kgo.FetchMaxPartitionBytes(partitionFetch))
+							kgo.RebalanceTimeout(45*time.Second), kgo.SessionTimeout(sessionTimeout), kgo.MaxConcurrentFetches(-1), kgo.FetchMaxBytes(4<<20), kgo.FetchMaxPartitionBytes(partitionFetch))
 						if err != nil {
 							return status.Error(codes.Internal, "consumer configuration")
 						}

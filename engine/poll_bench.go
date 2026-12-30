@@ -73,7 +73,7 @@ func (s *server) newConsumer(name string, opts ...kgo.Opt) (*kgo.Client, error) 
 	switch os.Getenv("FETCH_SLOTS") {
 	case "":
 	case "0": // one per broker, the client's own default
-		opts = append(opts, kgo.MaxConcurrentFetches(0))
+		opts = append(opts, kgo.MaxConcurrentFetches(-1))
 	case "1":
 		opts = append(opts, kgo.MaxConcurrentFetches(1))
 	case "2":

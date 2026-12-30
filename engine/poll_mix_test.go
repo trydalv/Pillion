@@ -186,7 +186,7 @@ func measureMix(t *testing.T, ctx context.Context, s *server, topic string, coun
 				check(t, p.Resolve(d.Token, delivery.Success, time.Now()))
 			}
 		}
-		check(t, p.commit(ctx, c, s, "ledger", state))
+		check(t, p.commit(ctx, c, s, "ledger", state, false))
 		c.AllowRebalance()
 	}
 	if next != ends || frames != peakSum {
