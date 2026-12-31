@@ -110,9 +110,9 @@ suspend fun <T : Any> handle(
 }
 ```
 
-A normal return signals success. Throw `RetryEvent()` for a transient handler failure or `RejectEvent()` for permanent rejection. By default the engine stops on rejection. Only an approved unordered binding can quarantine an explicit rejection after durable confirmation. See the [recovery policy](../docs/operations/RECOVERY.md). Other exceptions terminate processing. For partial success use `subscribeBatch` and return one `Decision` per input in order. Concurrent handlers may run on different partitions. The sidecar controls ordering. Move blocking work onto an appropriate dispatcher.
+A normal return signals success. Throw `RetryEvent()` for a transient handler failure or `RejectEvent()` for permanent rejection. By default the engine stops on rejection. Only an approved unordered binding can quarantine an explicit rejection after durable confirmation. See the [recovery policy](../docs/operations/RECOVERY.md). Other exceptions terminate processing. For partial success use `subscribeBatch` and return one `Decision` per input in order. Concurrent handlers may run on different partitions and, with order per key, on different keys of one partition. The sidecar controls ordering. Move blocking work onto an appropriate dispatcher.
 
-`concurrency` limits how many handlers run at once. `subscribe` also keeps up to 64 more events waiting in the application, so that a free handler can start the next one immediately. Running and waiting events together hold at most 16 MiB of event data. Allow for that in the application's memory if your events are large. The sidecar takes up to 500 events from Kafka at a time. A slow event does not hold up the rest of that group, except for events that must come after it. The next group waits until it is done. On shutdown the SDK returns events that have not started, and Kafka delivers them again later. An older sidecar cannot take them back, so the SDK then requests only as many events as it can handle at once. `subscribeBatch` always receives at most `concurrency` events per call.
+`concurrency` limits how many handlers run at once. `subscribe` also keeps up to 64 more events waiting in the application, so that a free handler can start the next one immediately. Running and waiting events together hold at most 16 MiB of event data. Allow for that in the application's memory if your events are large. The sidecar takes up to 500 events from Kafka at a time. A slow event does not hold up the rest of that group, except for events that must come after it. The next group waits until it is done. On shutdown the SDK returns events that have not started, and Kafka delivers them again later. An older sidecar cannot take them back, so the SDK then requests only as many events as it can handle at once. `subscribeBatch` always receives at most `concurrency` events per call. With strict order that is at most one per partition. With order per key it is at most one per key in each partition, so a batch can hold several events without a key.
 
 Use `(source, id)` as the deduplication key. The sample uses an in-memory set only to illustrate duplicates. If the handler writes a database, insert the identity under a unique constraint and apply the effect in the same transaction. Commit before returning. For an external service, use its idempotency mechanism where available.
 
@@ -120,18 +120,27 @@ Use `(source, id)` as the deduplication key. The sample uses an in-memory set on
 
 `Ordering` in the sidecar configuration sets the order for each subscription. It is the biggest choice for speed.
 
-| | Any order (`none`) | Strict order (`partition`) |
-| --- | --- | --- |
-| What a handler can rely on | Nothing about order. Two events with the same key can run at the same time. | Events of one partition run one at a time, as written. That covers all events with the same key while the key stays in one partition. |
-| Catching up with 5 ms of work per event | About 11,000 events per second | About 1,400 events per second |
-| What sets the pace | `concurrency` | The number of partitions and the busiest one. A higher `concurrency` than partitions does not help. |
-| An event that keeps failing | Stops the subscription | Stops the subscription after the other partitions finish their part of the batch |
-| An event the handler rejects | Stops the subscription, or goes to quarantine if that is configured | Same as an event that keeps failing |
-| Fits | Events that stand alone, or handlers that ignore outdated updates | Changes to the same thing that must be applied step by step |
+| | Any order (`none`) | Order per key (`key`) | Strict order (`partition`) |
+| --- | --- | --- | --- |
+| What a handler can rely on | Nothing about order. Two events with the same key can run at the same time. | Events with the same key run one at a time, as written. Different keys run at the same time. | Events of one partition run one at a time, as written, whatever their keys. |
+| Catching up with 5 ms of work per event | About 11,000 events per second | About 10,500 events per second | About 1,400 events per second |
+| What sets the pace | `concurrency` | `concurrency` and the busiest key | The number of partitions and the busiest one. A higher `concurrency` than partitions does not help. |
+| An event that keeps failing | Stops the subscription | Stops the subscription. Other keys go on while the event is tried again, so some of their events are delivered again after a restart. | Stops the subscription after the other partitions finish their part of the batch |
+| An event the handler rejects | Stops the subscription, or goes to quarantine if that is configured | Same as an event that keeps failing | Same as an event that keeps failing |
+| Fits | Events that stand alone, or handlers that ignore outdated updates | Updates to many separate things, such as accounts or orders | Changes that depend on each other across keys, if those keys share a partition. They usually do not, unless the topic has only one. |
 
-The [measurements](../docs/evidence/larger-deliveries.md) used 12 partitions, up to 64 events at once and one local broker. Your rates will differ, but the reason for the gap stays: strict order runs at most one event per partition at a time.
+The [measurements](../docs/evidence/order-per-key.md) used 12 partitions, 256 keys, up to 64 events at once and one local broker. Your rates will differ, but the reason for the gaps stays: strict order runs at most one event per partition at a time, and order per key at most one per key. The gain needs more handlers than partitions, and evenly spread keys. With 5 ms of work, the default of 8 handlers limits every setting to 1,600 events per second. If one key has a fifth of the events, the limit is 1,000.
 
-Set `requirePartitionOrder = true` on `subscribe` or `subscribeBatch` when a handler relies on per-partition order. The SDK checks the sidecar's response on each open, including reconnects. An unordered binding fails before any delivery. Omitting the option accepts either mode. Neither mode guarantees order across partitions.
+**Using order per key**
+
+- It needs a version after 0.1.0-alpha.1 of both the SDK and the sidecar. [Update both](../docs/operations/OPERATIONS.md#replay-upgrades-and-rollback) before changing the setting.
+- Publish with a key, as in `Outgoing(id, value, key)`. Events without a key share one order within their partition. An empty key is not a missing key.
+- A key keeps its order only while it stays in one partition. Adding partitions to a topic can move it.
+- One busy key still runs one event at a time.
+- Events of other keys that finished behind an unfinished one are delivered again after a failure, and also after a normal shutdown or rollout. Handlers must recognize repeats.
+- A blocked event stops the whole subscription until it is repaired. See the [blocked key steps](../docs/operations/OPERATIONS.md#diagnostics-and-response).
+
+Set `requireOrder` on `subscribe` or `subscribeBatch` when a handler relies on order. `EventOrder.KEY` accepts order per key and strict order. `EventOrder.PARTITION` accepts only strict order, and `requirePartitionOrder = true` means the same. The SDK checks the sidecar's response on each open, including reconnects, and fails before any delivery if the order is weaker. Without this option it accepts every setting. `requireOrder` needs a version after 0.1.0-alpha.1. No setting keeps order across partitions.
 
 ## Supervise a worker
 

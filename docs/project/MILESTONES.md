@@ -46,6 +46,7 @@ The maintainer will run these on a work computer and then in a proper work envir
 - [x] **M1/M3** — [Keep the consumer through a coordinator failure](../evidence/coordinator-loss.md).
 - [x] **M1/M3** — [Mix partitions while catching up](../evidence/ordered-catch-up.md) in strict order.
 - [x] **M1/M3/M4** — [Send more events per delivery](../evidence/larger-deliveries.md) and return the ones that have not started on shutdown.
+- [x] **M1/M3/M4** — Add [order per key](../evidence/order-per-key.md) as a third ordering setting.
 - [ ] **M1/M3/M4** — Publish a capacity curve for the current SDK and engine. Capture slow-handler effects on frame completion, page deadlines and unrelated partitions before changing defaults.
 - [ ] **M6/M7** — Run failure injection during concurrent publishing and consumption. Verify group progress, per-partition lag, outage behavior across multiple workers, trace collector loss and alert firing and recovery.
 - [ ] **M2/M7** — Compare generated Go bindings with the checked-in bindings. Run [hosted checks](../../.github/workflows/sidecar.yaml) from the candidate revision and record image, SDK, catalog and rollback versions together.
@@ -86,7 +87,7 @@ Evidence is the linked design set above. The historical baseline is `5901687`.
 - [x] Add typed configuration, loopback server, shared producer and isolated subscription consumers.
 - [x] Implement bounded queues, credit accounting, safe offset tracking, consumer replacement, graceful drain and cancellation. See [local M3 tests](../evidence/M3-local.md).
 - [x] Exercise ownership handoff and memory pressure with multiple consumers on real Kafka.
-- [x] Support `partition` and `none` ordering and independent subscriptions in one pod.
+- [x] Support `partition`, `key` and `none` ordering and independent subscriptions in one pod.
 
 **Exit** — Real Kafka tests and randomized state tests demonstrate no commit over unresolved work, no lost poll tails and bounded memory under overload. Run Go race detection.
 
@@ -162,6 +163,6 @@ The [dependency policy](DEPENDENCIES.md) applies across milestones. Reuse within
 | M5 | Auth mechanism, cluster tier and quotas, representative staging access and rotation process |
 | M6–M8 | Which handlers persist data, duplicate tolerance, replay rights, ordering boundaries, retention and team ownership |
 
-Defer per-key scheduling, Spring Boot starter, additional SDKs, shared chart integration, dedicated replay UI and outbox tooling until justified. No universal exactly-once guarantee, local durable spool, runtime topic administration or general-purpose streaming framework.
+Defer Spring Boot starter, additional SDKs, shared chart integration, dedicated replay UI and outbox tooling until justified. No universal exactly-once guarantee, local durable spool, runtime topic administration or general-purpose streaming framework.
 
 For each update record the date, commit, commands, evidence link, remaining risks and next task. Keep this file's current-state paragraph accurate.

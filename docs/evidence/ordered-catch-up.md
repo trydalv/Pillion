@@ -4,6 +4,8 @@
 
 **Decision.** For strictly ordered subscriptions, read a little ahead and mix partitions, so that several partitions are processed at the same time while catching up. This made catching up about eight times faster in these tests. Applications and configuration do not change.
 
+**Update.** [Order per key](order-per-key.md) reads ahead in the same way.
+
 ## The problem
 
 Strict order allows one unfinished event per partition, so the work can only run in parallel across partitions. The Kafka library returns events from one partition until it has no more of them. With a backlog, almost every batch came from a single partition, and its events were processed one by one.
