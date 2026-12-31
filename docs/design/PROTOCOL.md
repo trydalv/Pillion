@@ -27,7 +27,11 @@ Use separate bidirectional streams for `sidecar.v1.EventService/Publish` and `Su
 
 An invalid first frame, repeated open, empty batch, invalid result or excessive capacity ends the stream with INVALID_ARGUMENT. Denied names return PERMISSION_DENIED, catalog mismatches FAILED_PRECONDITION and a competing subscriber ALREADY_EXISTS. An oversized frame or a delivery that cannot fit a positive window returns RESOURCE_EXHAUSTED. Reject invalid individual publish events independently. Use only non-sensitive reason codes.
 
+A subscription that Kafka refuses ends as well. The status is FAILED_PRECONDITION if Kafka has called the topic unknown for ten seconds, PERMISSION_DENIED without access to the topic or the group, and UNAUTHENTICATED if it does not accept the sidecar's credentials. An event that the sidecar cannot read ends it with FAILED_PRECONDITION and the event's position. A client must not reopen by itself after any of these. The description is for people and can change.
+
 The engine publishes record batches of up to 1 MiB, which fits the default broker and topic limit. Keep a topic's `max.message.bytes` at or above that default. Kafka adds its own framing, so an event within about 200 bytes of 1 MiB can be refused after it passes the size check. A refused event is reported as rejected with `EVENT_TOO_LARGE`. It is certainly not in Kafka.
+
+`UNKNOWN_TOPIC`, `NOT_AUTHORIZED` and `NOT_AUTHENTICATED` name the other refusals. The outcome is REJECTED as long as the sidecar never sent the event to a broker. It is UNKNOWN if it did, for example because the topic was deleted meanwhile. The sidecar never creates a topic and does not let the broker create one for it.
 
 The Go engine keeps the local binding reserved until consumer cleanup finishes. During drain or after the previous RPC context has been cancelled, a new open receives UNAVAILABLE until release. A live competitor receives ALREADY_EXISTS. A client must surface that conflict. Older engines can also return ALREADY_EXISTS during teardown. Upgrade the engine alongside the SDK and investigate the owner before restarting a failed subscription.
 

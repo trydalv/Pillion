@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"net"
 	"os"
 	"os/exec"
 	"testing"
@@ -15,13 +14,7 @@ import (
 func TestLeaders(t *testing.T) {
 	const brokers = 8
 	c, err := kfake.NewCluster(kfake.NumBrokers(brokers), kfake.SeedTopics(2*brokers, "leaders-idle", "leaders-large", "leaders-handover", "leaders-keyed-handover", "leaders-mixed-handover", "leaders-failed-key", "leaders-stopped-key", "leaders-return", "leaders-shutdown", "leaders-outage", "leaders-one-failure", "leaders-stop-failure", "leaders-slow-failure", "leaders-wait"),
-		kfake.ListenFn(func(_, address string) (net.Listener, error) {
-			_, port, err := net.SplitHostPort(address)
-			if err != nil {
-				return nil, err
-			}
-			return net.Listen("tcp4", "127.0.0.1:"+port)
-		}))
+		kfake.ListenFn(loopback))
 	if err != nil {
 		t.Fatal(err)
 	}

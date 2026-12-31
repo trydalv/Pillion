@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	pb "github.com/trydalv/kafka-tcp-sidecar/contract/gen/sidecar/v1"
 	"github.com/trydalv/kafka-tcp-sidecar/contract/session"
 	"github.com/twmb/franz-go/pkg/kerr"
@@ -11,6 +12,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"io"
+	"log"
 	"strings"
 	"sync"
 	"time"
@@ -53,7 +55,7 @@ func (s *server) encode(topic string, e *pb.Event) (*kgo.Record, string) {
 func (s *server) decode(r *kgo.Record) (*pb.Event, error) {
 	id, data, err := session.Unframe(r.Value)
 	if err != nil {
-		return nil, err
+		return nil, errors.New("has no schema ID in front of its value")
 	}
 	e := &pb.Event{Key: r.Key, Payload: data}
 	if data != nil {
@@ -64,30 +66,33 @@ func (s *server) decode(r *kgo.Record) (*pb.Event, error) {
 			}
 		}
 		if e.Writer == "" {
-			return nil, invalid()
+			return nil, fmt.Errorf("has schema ID %d, which is not configured", id)
 		}
 	}
 	for _, h := range r.Headers {
 		if !utf8.ValidString(h.Key) || h.Key == "" {
-			return nil, invalid()
+			return nil, errors.New("has a header without a valid name")
 		}
 		switch h.Key {
 		case idHeader:
 			if e.Id != "" || len(h.Value) == 0 || len(h.Value) > 128 || !utf8.Valid(h.Value) {
-				return nil, invalid()
+				return nil, errors.New("has more than one or an invalid header " + idHeader)
 			}
 			e.Id = string(h.Value)
 		case sourceHeader:
 			if e.Source != "" || len(h.Value) == 0 || !utf8.Valid(h.Value) {
-				return nil, invalid()
+				return nil, errors.New("has more than one or an invalid header " + sourceHeader)
 			}
 			e.Source = string(h.Value)
 		default:
 			e.Headers = append(e.Headers, &pb.Header{Name: h.Key, Value: h.Value})
 		}
 	}
-	if e.Id == "" || e.Source == "" {
-		return nil, invalid()
+	if e.Id == "" {
+		return nil, errors.New("has no header " + idHeader)
+	}
+	if e.Source == "" {
+		return nil, errors.New("has no header " + sourceHeader)
 	}
 	return e, nil
 }
@@ -114,6 +119,29 @@ func bounded(ctx context.Context, timeout time.Duration, send func() error) erro
 	}
 }
 
+// outcome translates what Kafka said about an event. An event without a partition
+// was never sent, so it is certainly not stored.
+func outcome(r *kgo.Record, err error) (pb.Publication, string) {
+	refused := pb.Publication_PUBLICATION_UNKNOWN
+	if r.Partition < 0 {
+		refused = pb.Publication_PUBLICATION_REJECTED
+	}
+	switch {
+	case err == nil:
+		return pb.Publication_PUBLICATION_PUBLISHED, ""
+	case errors.Is(err, kerr.MessageTooLarge):
+		// Refused by the client or the broker, so certainly not stored.
+		return pb.Publication_PUBLICATION_REJECTED, "EVENT_TOO_LARGE"
+	case errors.Is(err, kerr.UnknownTopicOrPartition), errors.Is(err, kerr.UnknownTopicID):
+		return refused, "UNKNOWN_TOPIC"
+	case errors.Is(err, kerr.TopicAuthorizationFailed):
+		return refused, "NOT_AUTHORIZED"
+	case errors.Is(err, kerr.SaslAuthenticationFailed):
+		return refused, "NOT_AUTHENTICATED"
+	}
+	return pb.Publication_PUBLICATION_UNKNOWN, "DELIVERY_UNCERTAIN"
+}
+
 func (s *server) Publish(stream pb.EventService_PublishServer) error {
 	select {
 	case s.publishers <- struct{}{}:
@@ -127,7 +155,7 @@ func (s *server) Publish(stream pb.EventService_PublishServer) error {
 	}
 	binding := first.GetOpen().GetName()
 	topic := s.cfg.Destinations[binding]
-	hello, err := s.open(first.GetOpen(), topic)
+	hello, err := s.open(first.GetOpen(), "destination", topic)
 	if err != nil {
 		return err
 	}
@@ -173,23 +201,21 @@ func (s *server) Publish(stream pb.EventService_PublishServer) error {
 				receipt.Reason = reason
 				continue
 			}
+			r.Partition = -1 // the client replaces it as soon as it knows the topic
 			wg.Add(1)
-			s.producer.Produce(stream.Context(), r, func(_ *kgo.Record, err error) {
+			s.producer.Produce(stream.Context(), r, func(r *kgo.Record, err error) {
 				defer wg.Done()
-				if errors.Is(err, kerr.MessageTooLarge) {
-					// Refused by the client or the broker, so certainly not stored.
-					receipt.Reason = "EVENT_TOO_LARGE"
-				} else if err != nil {
-					receipt.Outcome = pb.Publication_PUBLICATION_UNKNOWN
-					receipt.Reason = "DELIVERY_UNCERTAIN"
-				} else {
-					receipt.Outcome = pb.Publication_PUBLICATION_PUBLISHED
-				}
+				receipt.Outcome, receipt.Reason = outcome(r, err)
 			})
 		}
 		wg.Wait()
 		var published, rejected, unknown int
+		problems := map[string]int{}
 		for _, r := range receipts.Records {
+			switch r.Reason {
+			case "UNKNOWN_TOPIC", "NOT_AUTHORIZED", "NOT_AUTHENTICATED":
+				problems[r.Reason]++
+			}
 			switch r.Outcome {
 			case pb.Publication_PUBLICATION_PUBLISHED:
 				published++
@@ -198,6 +224,9 @@ func (s *server) Publish(stream pb.EventService_PublishServer) error {
 			default:
 				unknown++
 			}
+		}
+		for _, reason := range names(problems) {
+			log.Printf("event=publish_refused destination=%q topic=%q reason=%s events=%d", binding, topic, reason, problems[reason])
 		}
 		s.metrics.count(binding, "publish", "published", published)
 		s.metrics.count(binding, "publish", "rejected", rejected)

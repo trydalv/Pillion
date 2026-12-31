@@ -44,13 +44,17 @@ func start(c Config, stop <-chan struct{}) (*server, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Brokers refuse record batches over about 1 MiB by default. The client does
-	// not split a refused batch, so every event in it would fail.
-	producer, err := newKafka(opts, kgo.RequiredAcks(kgo.AllISRAcks()), kgo.ProducerLinger(3*time.Millisecond), kgo.RecordDeliveryTimeout(15*time.Second), kgo.MaxBufferedRecords(session.MaxRecords), kgo.MaxBufferedBytes(session.MaxBytes), kgo.ProducerBatchMaxBytes(1<<20))
+	producer, err := newProducer(opts)
 	if err != nil {
 		return nil, err
 	}
 	return &server{cfg: c, metrics: newTelemetry(), commit: (*kgo.Client).CommitRecords, catalog: cat, kafka: opts, producer: producer, stop: stop, publishers: make(chan struct{}, 4)}, nil
+}
+
+func newProducer(base []kgo.Opt) (*kgo.Client, error) {
+	// Brokers refuse record batches over about 1 MiB by default. The client does
+	// not split a refused batch, so every event in it would fail.
+	return newKafka(base, kgo.RequiredAcks(kgo.AllISRAcks()), kgo.ProducerLinger(3*time.Millisecond), kgo.RecordDeliveryTimeout(15*time.Second), kgo.MaxBufferedRecords(session.MaxRecords), kgo.MaxBufferedBytes(session.MaxBytes), kgo.ProducerBatchMaxBytes(1<<20))
 }
 func (s *server) rpc() *grpc.Server {
 	g := grpc.NewServer(grpc.MaxRecvMsgSize(session.MaxFrame), grpc.MaxSendMsgSize(session.MaxFrame), grpc.MaxConcurrentStreams(32))
@@ -60,15 +64,15 @@ func (s *server) rpc() *grpc.Server {
 	return g
 }
 func invalid() error { return status.Error(codes.InvalidArgument, "invalid frame") }
-func (s *server) open(o *pb.Open, topic string) (*pb.Opened, error) {
+func (s *server) open(o *pb.Open, kind, topic string) (*pb.Opened, error) {
 	if o == nil || o.Name == "" {
 		return nil, invalid()
 	}
 	if topic == "" {
-		return nil, status.Error(codes.PermissionDenied, "unknown binding")
+		return nil, status.Errorf(codes.PermissionDenied, "the sidecar has no %s named %q", kind, o.Name)
 	}
 	if o.Catalog != s.cfg.catalogID(topic) {
-		return nil, status.Error(codes.FailedPrecondition, "catalog mismatch")
+		return nil, status.Errorf(codes.FailedPrecondition, "catalog mismatch: the application and the sidecar have different schemas for the %s %q", kind, o.Name)
 	}
 	id := make([]byte, 16)
 	if _, err := rand.Read(id); err != nil {

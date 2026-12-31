@@ -84,7 +84,10 @@ func (s *server) pollRecords(ctx, wait context.Context, c *kgo.Client, name stri
 	for _, failure := range f.Errors() {
 		if errors.Is(failure.Err, kerr.OffsetOutOfRange) {
 			log.Printf("event=offset_out_of_range partition=%d", failure.Partition)
-			return nil, status.Error(codes.FailedPrecondition, "offset outside retention")
+			return nil, status.Errorf(codes.FailedPrecondition, "the saved position in partition %d is outside what the topic still holds", failure.Partition)
+		}
+		if err := refused(failure.Err); err != nil {
+			return nil, err
 		}
 		// The wait ended, not the subscription.
 		if errors.Is(failure.Err, context.DeadlineExceeded) || errors.Is(failure.Err, context.Canceled) && ctx.Err() == nil {
@@ -149,7 +152,7 @@ func (s *server) fetch(ctx context.Context, c *kgo.Client, w *session.Window, na
 	for _, r := range p.records {
 		e, err := s.decode(r)
 		if err != nil {
-			return nil, status.Error(codes.FailedPrecondition, "unrecognized record or writer")
+			return nil, status.Errorf(codes.FailedPrecondition, "the event at partition %d offset %d %v", r.Partition, r.Offset, err)
 		}
 		p.events = append(p.events, e)
 		items = append(items, delivery.Item{Partition: r.Partition, Offset: r.Offset, Size: uint64(proto.Size(e))})
@@ -206,7 +209,7 @@ func (p *poll) commit(ctx context.Context, c *kgo.Client, s *server, name string
 	})
 }
 
-func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
+func (s *server) Subscribe(stream pb.EventService_SubscribeServer) (err error) {
 	first, err := stream.Recv()
 	if err != nil {
 		return recvError(err)
@@ -214,8 +217,9 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 	req := first.GetOpen()
 	name := req.GetBinding().GetName()
 	cfg := s.cfg.Subscriptions[name]
-	hello, err := s.open(req.GetBinding(), cfg.Topic)
+	hello, err := s.open(req.GetBinding(), "subscription", cfg.Topic)
 	if err != nil {
+		new(recoveryState).ended(name, err, false, time.Now())
 		return err
 	}
 	w := session.New([16]byte(hello.Session))
@@ -249,10 +253,12 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 		return nil
 	}
 	var c *kgo.Client
+	var topic chan error // why the subscription can never start
 	var ahead *lookahead
 	var p *poll
 	broken := false // a failed or stalled send may still run, and another must not overlap
 	defer func() {
+		state.ended(name, err, stream.Context().Err() != nil, time.Now())
 		owner.closing.Store(true)
 		// After an error, events can still wait in the application. Keep it from
 		// starting them, because leaving the group gives their partitions away.
@@ -289,6 +295,13 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 			return err
 		}
 		state.recovered(s.metrics, name, time.Now())
+		select {
+		case err := <-topic:
+			if err != nil {
+				return err
+			}
+		default:
+		}
 		if p != nil {
 			if time.Now().After(p.deadline) {
 				if p.retrying() {
@@ -358,12 +371,16 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 						if err != nil {
 							return status.Error(codes.Internal, "consumer configuration")
 						}
+						topic = make(chan error, 1)
+						go func() {
+							topic <- awaitTopic(ctx, cfg.Topic, func() error { return topicError(ctx, s.producer, cfg.Topic) })
+						}()
 					}
 					p, err = s.fetch(ctx, c, w, name, state, ahead)
 					if missing.Load() {
 						s.metrics.count(name, "fetch", "missing_offset", 1)
 						log.Printf("event=offset_missing subscription=%q", name)
-						return status.Error(codes.FailedPrecondition, "missing committed position")
+						return status.Error(codes.FailedPrecondition, "the group has no saved position. MissingOffset earliest would start with the oldest event")
 					}
 					if p != nil {
 						s.observePoll(name, p.records)

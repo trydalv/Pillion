@@ -34,6 +34,9 @@ type recoveryState struct {
 	waitUntil time.Time
 	logged    int
 	logStart  time.Time
+	// The last reason why a stream ended that the SDK opens again by itself.
+	lastEnd   string
+	endLogged time.Time
 }
 
 var (
@@ -101,9 +104,95 @@ func (s *server) giveUp(ctx context.Context, name string, cfg Subscription, stat
 		log.Printf("event=subscription_waiting subscription=%q seconds=%d", name, int(failureWait/time.Second))
 		return waiting
 	}
-	log.Printf("event=subscription_stopped subscription=%q", name)
 	_ = grpc.SetTrailer(ctx, metadata.Pairs("sidecar-token-bin", f.token)) // the reason alone is enough
 	return status.Error(codes.Aborted, f.reason)
+}
+
+// ended says why a stream is over. After some errors the SDK opens the next one by
+// itself, so the same reason comes only once a minute.
+func (r *recoveryState) ended(name string, err error, left bool, now time.Time) {
+	reason := status.Convert(err)
+	switch code := reason.Code(); {
+	case left:
+		log.Printf("event=subscription_closed subscription=%q reason=application_left", name)
+	case err == nil:
+		log.Printf("event=subscription_closed subscription=%q reason=drained", name)
+	case err == waiting:
+		// Already in the log as subscription_waiting.
+	case code == codes.Unavailable || code == codes.DeadlineExceeded:
+		if reason.Message() != r.lastEnd || now.Sub(r.endLogged) >= time.Minute {
+			r.lastEnd, r.endLogged = reason.Message(), now
+			log.Printf("event=subscription_interrupted subscription=%q reason=%q", name, reason.Message())
+		}
+	default:
+		log.Printf("event=subscription_stopped subscription=%q code=%s reason=%q", name, code, reason.Message())
+	}
+}
+
+// refused recognizes answers that another attempt cannot change. The Kafka client
+// would try again without end.
+func refused(err error) error {
+	switch {
+	case errors.Is(err, kerr.TopicAuthorizationFailed):
+		return status.Error(codes.PermissionDenied, "Kafka does not allow the sidecar to read the topic")
+	case errors.Is(err, kerr.GroupAuthorizationFailed):
+		return status.Error(codes.PermissionDenied, "Kafka does not allow the sidecar to use the consumer group")
+	case errors.Is(err, kerr.SaslAuthenticationFailed):
+		return status.Error(codes.Unauthenticated, "Kafka does not accept the credentials of the sidecar")
+	}
+	return nil
+}
+
+// How long Kafka has to call a topic unknown before the subscription stops. A broker
+// that has just started, or a topic that is brand new, can need a moment.
+var topicWait = 10 * time.Second
+
+// awaitTopic returns why a subscription can never start, or nil if the topic exists.
+// The Kafka client would wait for a missing topic without a word.
+func awaitTopic(ctx context.Context, topic string, ask func() error) error {
+	var since time.Time
+	for {
+		err := ask()
+		switch {
+		case err == nil:
+			return nil
+		case errors.Is(err, kerr.UnknownTopicOrPartition):
+			if since.IsZero() {
+				since = time.Now()
+			}
+			if time.Since(since) >= topicWait {
+				return status.Errorf(codes.FailedPrecondition, "Kafka has no topic %q", topic)
+			}
+		case errors.Is(err, kerr.InvalidTopicException):
+			return status.Errorf(codes.FailedPrecondition, "Kafka does not accept %q as the name of a topic", topic)
+		case refused(err) != nil:
+			return refused(err)
+		default:
+			since = time.Time{} // an outage says nothing about the topic
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(min(time.Second, topicWait)):
+		}
+	}
+}
+
+// topicError asks Kafka about one topic. It never creates one.
+func topicError(ctx context.Context, c *kgo.Client, topic string) error {
+	req := kmsg.NewPtrMetadataRequest()
+	req.AllowAutoTopicCreation = false
+	asked := kmsg.NewMetadataRequestTopic()
+	asked.Topic = &topic
+	req.Topics = append(req.Topics, asked)
+	resp, err := req.RequestWith(ctx, c)
+	if err != nil {
+		return err
+	}
+	if len(resp.Topics) != 1 {
+		return errors.New("Kafka answered for another topic")
+	}
+	return kerr.ErrorForCode(resp.Topics[0].ErrorCode)
 }
 
 // Losing Kafka closes the consumer, and the application reconnects. Several

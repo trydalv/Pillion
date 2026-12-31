@@ -102,6 +102,7 @@ Each number comes from a test on a single machine between 29 and 31 December 202
 It also:
 
 - refuses unknown schemas and events over 1 MiB before they reach Kafka
+- says [what is wrong](sdk/README.md#when-a-subscription-cannot-run) when a topic is missing, access is denied or a setting does not fit, instead of staying silent ([tests](docs/evidence/clear-errors.md#safety-checks))
 - lets a subscription [wait and try again](docs/operations/RECOVERY.md#operating-policy) instead of stopping, if you prefer that
 - sets rejected events aside in an approved topic when order does not matter, with a [reviewed way to replay them](docs/operations/RECOVERY.md)
 - delivers only committed events from transactional topics
@@ -133,7 +134,6 @@ These are the limits today, sorted by what happens with them. If you run into on
 | **Proof in production** | It has not run with real users. The Confluent Cloud login, the [Kubernetes template](deployment/confluent/README.md) and [autoscaling](#autoscaling) are built, but not yet tried on a live cluster. |
 | **Events from other applications** | Events need the headers `sidecar.source` and `sidecar.event-id`, which Pillion adds when it publishes. Without them the subscription stops. |
 | **Many publishers at once** | A sidecar takes **4** `publish` calls at a time and refuses the next one. Send many events through one `publishAll` instead. |
-| **Clear errors** | A missing topic gives an unknown receipt after about 4 seconds, or a silent subscription. Every wrong setting gives the same general error. |
 | **Metrics outside the pod** | A collector has to run in the same pod. |
 
 | Later | How it is today |

@@ -1,0 +1,249 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log"
+	"net"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	pb "github.com/trydalv/kafka-tcp-sidecar/contract/gen/sidecar/v1"
+	"github.com/twmb/franz-go/pkg/kerr"
+	"github.com/twmb/franz-go/pkg/kgo"
+	"github.com/twmb/franz-go/pkg/kmsg"
+	"github.com/twmb/franz-go/pkg/sasl/plain"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+)
+
+// access runs a sidecar with its own user against the simulator of TestAccess. On
+// the real broker of test.ps1 there is no sign-in, so only the admin's tests run.
+func access(t *testing.T, ctx context.Context, user, password, topic, group string) (*server, pb.EventServiceClient) {
+	t.Helper()
+	address, real := os.Getenv("ACCESS_SIMULATOR"), os.Getenv("M3_KAFKA") == "1" && user == "admin"
+	if address == "" && !real {
+		t.Skip("requires engine/simulator")
+	}
+	cfg := config(t)
+	if !real {
+		cfg.Broker = address
+	}
+	cfg.Destinations = map[string]string{"transfers": topic}
+	cfg.Subscriptions = map[string]Subscription{"ledger": {Topic: topic, Group: group, Ordering: "partition", MissingOffset: "earliest"}}
+	s, err := start(cfg, ctx.Done())
+	check(t, err)
+	if !real {
+		s.producer.Close()
+		s.kafka = append(s.kafka, kgo.SASL(plain.Auth{User: user, Pass: password}.AsMechanism()))
+		s.producer, err = newProducer(s.kafka)
+		check(t, err)
+	}
+	t.Cleanup(s.producer.Close)
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	check(t, err)
+	g := s.rpc()
+	go g.Serve(l)
+	t.Cleanup(g.Stop)
+	return s, m6Client(t, l.Addr().String())
+}
+
+// send publishes one event and returns what the application is told about it.
+func send(t *testing.T, ctx context.Context, cl pb.EventServiceClient, id string) *pb.Receipt {
+	t.Helper()
+	pub, err := cl.Publish(ctx)
+	check(t, err)
+	check(t, pub.Send(&pb.PublishRequest{Frame: &pb.PublishRequest_Open{Open: open("transfers")}}))
+	_, err = pub.Recv()
+	check(t, err)
+	event := &pb.Event{Id: id, Writer: "transfer/2", Payload: []byte{1}}
+	check(t, pub.Send(&pb.PublishRequest{Frame: &pb.PublishRequest_Batch{Batch: &pb.PublishBatch{Records: []*pb.Submission{{Attempt: 1, Event: event}}}}}))
+	reply, err := pub.Recv()
+	check(t, err)
+	return reply.GetReceipts().GetRecords()[0]
+}
+
+// stopped opens a subscription and returns the error that ends it.
+func stopped(t *testing.T, ctx context.Context, cl pb.EventServiceClient) error {
+	t.Helper()
+	sub := subscribe(t, ctx, cl, "ledger", 64)
+	_, err := sub.Recv()
+	check(t, err)
+	_, err = sub.Recv()
+	return err
+}
+
+// Without a check, a subscription to a missing topic is open and silent. Nothing
+// may create the topic, although the broker would.
+func TestMissingTopic(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	defer func(d time.Duration) { topicWait = d }(topicWait)
+	topicWait = 2 * time.Second
+	logged := logs(t)
+	s, cl := access(t, ctx, "admin", "admin", "access-missing", "access-missing")
+	began := time.Now()
+	err := stopped(t, ctx, cl)
+	if status.Code(err) != codes.FailedPrecondition || status.Convert(err).Message() != `Kafka has no topic "access-missing"` || time.Since(began) < topicWait {
+		t.Fatal(time.Since(began), err)
+	}
+	if r := send(t, ctx, cl, "lost"); r.Outcome != pb.Publication_PUBLICATION_REJECTED || r.Reason != "UNKNOWN_TOPIC" {
+		t.Fatal(r)
+	}
+	if err := topicError(ctx, s.producer, "access-missing"); !errors.Is(err, kerr.UnknownTopicOrPartition) {
+		t.Fatal("the topic exists now", err)
+	}
+	other := subscribe(t, ctx, cl, "unknown", 1)
+	if _, err := other.Recv(); status.Code(err) != codes.PermissionDenied || status.Convert(err).Message() != `the sidecar has no subscription named "unknown"` {
+		t.Fatal(err)
+	}
+	for _, line := range []string{
+		`event=subscription_stopped subscription="ledger" code=FailedPrecondition reason="Kafka has no topic`,
+		`event=subscription_stopped subscription="unknown" code=PermissionDenied`,
+		`event=publish_refused destination="transfers" topic="access-missing" reason=UNKNOWN_TOPIC events=1`,
+	} {
+		if !strings.Contains(logged(), line) {
+			t.Errorf("not in the log: %s", line)
+		}
+	}
+	t.Logf("MISSING_TOPIC_OK stopped_ms=%d", time.Since(began).Milliseconds())
+}
+
+// logs returns a function that reads what the sidecar has logged so far.
+func logs(t *testing.T) func() string {
+	var mu sync.Mutex
+	var out strings.Builder
+	previous := log.Writer()
+	log.SetOutput(writer(func(b []byte) (int, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		return out.Write(b)
+	}))
+	t.Cleanup(func() { log.SetOutput(previous) })
+	return func() string {
+		mu.Lock()
+		defer mu.Unlock()
+		return out.String()
+	}
+}
+
+type writer func([]byte) (int, error)
+
+func (w writer) Write(b []byte) (int, error) { return w(b) }
+
+// While Kafka cannot be reached, nobody knows whether the topic exists.
+func TestOutageHidesNoTopic(t *testing.T) {
+	defer func(d time.Duration) { topicWait = d }(topicWait)
+	topicWait = 50 * time.Millisecond
+	answers := []error{kerr.UnknownTopicOrPartition, errors.New("connection refused"), kerr.UnknownTopicOrPartition, nil}
+	err := awaitTopic(t.Context(), "orders", func() error {
+		answer := answers[0]
+		answers = answers[1:]
+		return answer
+	})
+	if err != nil || len(answers) != 0 {
+		t.Fatal(err, len(answers))
+	}
+}
+
+// A topic that appears in time is used without a restart.
+func TestLateTopic(t *testing.T) {
+	const topic = "access-late"
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	s, cl := access(t, ctx, "admin", "admin", topic, topic)
+	sub := subscribe(t, ctx, cl, "ledger", 64)
+	_, err := sub.Recv()
+	check(t, err)
+	time.Sleep(2 * time.Second)
+	req := kmsg.NewPtrCreateTopicsRequest()
+	req.Topics = []kmsg.CreateTopicsRequestTopic{{Topic: topic, NumPartitions: 1, ReplicationFactor: 1}}
+	created, err := req.RequestWith(ctx, s.producer)
+	check(t, err)
+	check(t, kerr.ErrorForCode(created.Topics[0].ErrorCode))
+	if r := send(t, ctx, cl, "first"); r.Outcome != pb.Publication_PUBLICATION_PUBLISHED {
+		t.Fatal(r)
+	}
+	ack(t, sub, m6Receive(t, sub, "first").Token, pb.Processing_PROCESSING_SUCCESS)
+	drain(t, sub)
+	finish(t, sub)
+}
+
+func TestAccessDenied(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	const topicDenied, groupDenied = "Kafka does not allow the sidecar to read the topic", "Kafka does not allow the sidecar to use the consumer group"
+	for _, tc := range []struct {
+		name, password, topic, group string
+		code                         codes.Code
+		message                      string
+		outcome                      pb.Publication
+		reason                       string
+	}{
+		{"hidden topic", "limited", "access-hidden", "access-group", codes.PermissionDenied, topicDenied, pb.Publication_PUBLICATION_REJECTED, "NOT_AUTHORIZED"},
+		{"topic without access", "limited", "access-seen", "access-group", codes.PermissionDenied, topicDenied, pb.Publication_PUBLICATION_UNKNOWN, "NOT_AUTHORIZED"},
+		{"group", "limited", "access-open", "access-other", codes.PermissionDenied, groupDenied, pb.Publication_PUBLICATION_PUBLISHED, ""},
+		{"password", "wrong", "access-open", "access-group", codes.Unauthenticated, "Kafka does not accept the credentials of the sidecar", pb.Publication_PUBLICATION_REJECTED, "NOT_AUTHENTICATED"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, cl := access(t, ctx, "limited", tc.password, tc.topic, tc.group)
+			began := time.Now()
+			err := stopped(t, ctx, cl)
+			if status.Code(err) != tc.code || status.Convert(err).Message() != tc.message {
+				t.Errorf("after %v: %v", time.Since(began), err)
+			}
+			if r := send(t, ctx, cl, "event"); r.Outcome != tc.outcome || r.Reason != tc.reason {
+				t.Errorf("receipt %v %q", r.Outcome, r.Reason)
+			}
+		})
+	}
+}
+
+func TestPreflightTopics(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	s, _ := access(t, ctx, "limited", "limited", "access-open", "access-group")
+	check(t, checkTopics(ctx, s.producer, s.cfg))
+	s.cfg.Destinations = map[string]string{"a": "access-hidden", "b": "access-open"}
+	s.cfg.Subscriptions = map[string]Subscription{"c": {Topic: "access-seen", QuarantineTopic: "access-quarantine"}}
+	err := checkTopics(ctx, s.producer, s.cfg)
+	if err == nil || err.Error() != `topics that cannot be used: "access-hidden": TOPIC_AUTHORIZATION_FAILED, "access-quarantine": TOPIC_AUTHORIZATION_FAILED` {
+		t.Fatal(err)
+	}
+}
+
+func TestEndedLog(t *testing.T) {
+	var out bytes.Buffer
+	previous := log.Writer()
+	log.SetOutput(&out)
+	defer log.SetOutput(previous)
+	start := time.Unix(1000, 0)
+	var state recoveryState
+	lost := status.Error(codes.Unavailable, "fetch failed")
+	state.ended("orders", nil, false, start)
+	state.ended("orders", context.Canceled, true, start)
+	state.ended("orders", waiting, false, start)
+	for i := range 90 {
+		state.ended("orders", lost, false, start.Add(time.Duration(i)*time.Second))
+	}
+	state.ended("orders", status.Error(codes.DeadlineExceeded, "poll processing expired"), false, start.Add(90*time.Second))
+	state.ended("orders", status.Error(codes.FailedPrecondition, `Kafka has no topic "a"`), false, start)
+	want := `event=subscription_closed subscription="orders" reason=drained
+event=subscription_closed subscription="orders" reason=application_left
+event=subscription_interrupted subscription="orders" reason="fetch failed"
+event=subscription_interrupted subscription="orders" reason="fetch failed"
+event=subscription_interrupted subscription="orders" reason="poll processing expired"
+event=subscription_stopped subscription="orders" code=FailedPrecondition reason="Kafka has no topic \"a\""
+`
+	var got strings.Builder
+	for line := range strings.Lines(out.String()) {
+		got.WriteString(line[strings.Index(line, "event="):])
+	}
+	if got.String() != want {
+		t.Fatalf("got\n%s", got.String())
+	}
+}
