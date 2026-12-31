@@ -30,7 +30,7 @@ foreach ($n in 8,16,32,64) {
 }
 ```
 
-The benchmark sets both the SDK subscription window and the native handler limit to the selected value. Each invocation creates a fresh project. Compare backlog time, frames, CPU, peak memory and concurrent p99 at the same offered rate. Repeat promising settings with `-NativeFirst`. This varies frame size and concurrency together, so it cannot isolate their individual effects.
+The benchmark sets the SDK's `concurrency` and the native handler limit to the selected value. The SDK also [keeps up to 64 more events waiting](../../docs/evidence/larger-deliveries.md). Each invocation creates a fresh project. Compare backlog time, frames, CPU, peak memory and concurrent p99 at the same offered rate. Repeat promising settings with `-NativeFirst`. This varies frame size and concurrency together, so it cannot isolate their individual effects.
 
 The [first sweep](../../docs/evidence/worker-benchmark.md#concurrency-sweep) identified 32 and 64 for comparison with the default of eight. Reverse the order, then repeat with an occasional slow handler.
 
@@ -107,7 +107,7 @@ Run the release sidecar with the packaged Kotlin SDK on three disposable brokers
 .\bench\perf\load.ps1 -Runs 3 -Cases typical,extreme,large,broker-loss,leader-loss
 ```
 
-Each case drains a backlog, then handles steady traffic for a minute. The `broker-loss` case kills the group's coordinator and `leader-loss` kills another broker, both for about 15 seconds. The `quiet` cases send five events per second, so a delayed fetch shows up as latency. Cases ending in `-old` use the settings from before January 2027. Omit `-Cases` to run everything.
+Each case drains a backlog, then handles steady traffic for a minute. The `broker-loss` case kills the group's coordinator and `leader-loss` kills another broker, both for about 15 seconds. The `quiet` cases send five events per second, so a delayed fetch shows up as latency. Cases ending in `-old` use the settings from before January 2027. Omit `-Cases` to run everything. Consumption uses strict partition order. Add `-Ordering none` to measure it without.
 
 In the `publish` cases the SDK sends an unpaced burst over four streams, then steady traffic. An independent client reads the topic back and compares every event with its receipt. The `both` cases also consume through the same sidecar.
 

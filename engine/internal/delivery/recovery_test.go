@@ -55,3 +55,32 @@ func TestBreaker(t *testing.T) {
 		t.Fatal("never recovered")
 	}
 }
+
+func TestUnstarted(t *testing.T) {
+	w := window(2)
+	p, err := New([]Item{{Partition: 0, Offset: 0, Size: 1}, {Partition: 0, Offset: 1, Size: 1}}, w, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	batch, err := p.Next(now, 64)
+	if err != nil || len(batch) != 2 || p.Draining() {
+		t.Fatal(batch, err)
+	}
+	w.Drain()
+	for i, outcome := range []Outcome{Success, Unstarted} {
+		// A repeated reply changes nothing.
+		for range 2 {
+			if err := p.Resolve(batch[i].Token, outcome, now); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if !p.Draining() || !w.Drained() || p.Done() || p.Pending() != 0 || p.entries[1].tries != 0 {
+		t.Fatal("returned event must stay unfinished without using a try")
+	}
+	var committed []int
+	if err := p.Commit(func(i []int) error { committed = i; return nil }); err != nil || len(committed) != 1 || committed[0] != 0 {
+		t.Fatal(committed, err)
+	}
+}

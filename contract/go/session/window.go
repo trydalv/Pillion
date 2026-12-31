@@ -84,8 +84,9 @@ func (w *Window) Release(token string) bool {
 	return true
 }
 
-func (w *Window) Drain()        { w.draining = true }
-func (w *Window) Drained() bool { return w.draining && len(w.pending) == 0 }
+func (w *Window) Drain()         { w.draining = true }
+func (w *Window) Draining() bool { return w.draining }
+func (w *Window) Drained() bool  { return w.draining && len(w.pending) == 0 }
 
 func (w *Window) Invalidate() {
 	clear(w.pending)

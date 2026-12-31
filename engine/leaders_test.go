@@ -25,7 +25,13 @@ func leaderServer(t *testing.T, ctx context.Context, topic string) (*server, pb.
 	cfg := config(t)
 	cfg.Broker = addr
 	cfg.Subscriptions = map[string]Subscription{"ledger": {Topic: topic, Group: topic + "-ledger", Ordering: "partition", MissingOffset: "earliest"}}
-	s, err := start(cfg, ctx.Done())
+	return serveLeader(t, cfg, ctx.Done())
+}
+
+// serveLeader starts a sidecar that drains its streams when stop closes.
+func serveLeader(t *testing.T, cfg Config, stop <-chan struct{}) (*server, pb.EventServiceClient) {
+	t.Helper()
+	s, err := start(cfg, stop)
 	check(t, err)
 	t.Cleanup(s.producer.Close)
 	l, err := net.Listen("tcp4", "127.0.0.1:0")

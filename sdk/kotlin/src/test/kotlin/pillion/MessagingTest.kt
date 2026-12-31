@@ -5,6 +5,8 @@ import io.grpc.Status
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import sidecar.v1.*
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.*
 
@@ -89,6 +91,11 @@ private class LifecyclePeer : EventServiceGrpcKt.EventServiceCoroutineImplBase()
                 val mode = if (name == "changed" && n == 1) Ordering.ORDERING_PARTITION else Ordering.ORDERING_NONE
                 val opened = Subscribed.newBuilder().setStream(session).setOrdering(mode)
                 emit(SubscribeResponse.newBuilder().setOpened(opened).build())
+                // The sidecar also drains before it ends a stream with an error.
+                if (name == "blocked" || name == "expired" && n == 1) {
+                    emit(SubscribeResponse.newBuilder().setDrain(Drain.getDefaultInstance()).build())
+                    throw (if (name == "blocked") Status.FAILED_PRECONDITION else Status.DEADLINE_EXCEEDED).asException()
+                }
                 if (n == 1 && name == "restart") {
                     emit(SubscribeResponse.newBuilder().setDrain(Drain.getDefaultInstance()).build())
                     finishDrain.await()
@@ -108,6 +115,65 @@ private class LifecyclePeer : EventServiceGrpcKt.EventServiceCoroutineImplBase()
                 return@takeWhile false
             }
             true
+        }.collect()
+    }
+}
+
+/** Sends as many events as the credit allows and records what comes back. */
+private class PrefetchPeer(
+    private val returnsUnstarted: Boolean, private val total: Int, private val retire: Deferred<Unit>? = null
+) : EventServiceGrpcKt.EventServiceCoroutineImplBase() {
+    val credits = CopyOnWriteArrayList<Int>()
+    val frames = CopyOnWriteArrayList<List<ProcessingResult>>()
+    val drained = AtomicBoolean()
+    fun outcomes() = frames.flatten().associate { it.token.toStringUtf8().toInt() to it.outcome }
+
+    override fun subscribe(requests: Flow<SubscribeRequest>): Flow<SubscribeResponse> = flow {
+        var credit = 0
+        var sent = 0
+        var open = 0
+        suspend fun fill() {
+            val batch = Deliveries.newBuilder()
+            while (!drained.get() && open < credit && sent < total) {
+                val event = Event.newBuilder().setId("$sent").setSource("test").setWriter("text").setPayload(ByteString.EMPTY)
+                batch.addRecords(Delivery.newBuilder().setEvent(event).setToken(ByteString.copyFromUtf8("${sent++}")))
+                open++
+            }
+            if (batch.recordsCount > 0) emit(SubscribeResponse.newBuilder().setBatch(batch).build())
+        }
+        requests.takeWhile { frame ->
+            if (frame.hasOpen()) {
+                credit = frame.open.capacity.records
+                credits += credit
+                val opened = Subscribed.newBuilder().setStream(session).setOrdering(Ordering.ORDERING_NONE)
+                    .setReturnsUnstarted(returnsUnstarted)
+                emit(SubscribeResponse.newBuilder().setOpened(opened).build())
+                fill()
+            }
+            if (frame.hasCapacity()) {
+                credit = frame.capacity.records
+                credits += credit
+                fill()
+                if (retire != null) {
+                    retire.await()
+                    drained.set(true)
+                    emit(SubscribeResponse.newBuilder().setDrain(Drain.getDefaultInstance()).build())
+                }
+            }
+            if (frame.hasResults()) {
+                val records = frame.results.recordsList
+                if (records.any { it.outcome == Processing.PROCESSING_NOT_STARTED } && !drained.get()) {
+                    throw Status.INVALID_ARGUMENT.asException()
+                }
+                frames += records
+                open -= records.size
+                fill()
+            }
+            if (frame.hasDrain()) drained.set(true)
+            if (drained.get() && open == 0) {
+                emit(SubscribeResponse.newBuilder().setDrained(Drained.getDefaultInstance()).build())
+                false
+            } else true
         }.collect()
     }
 }
@@ -243,5 +309,160 @@ class MessagingTest {
                 }
             }
         } finally { server.shutdownNow() }
+    }
+
+    @Test fun eventsWaitForAFreeHandler() = runBlocking {
+        val peer = PrefetchPeer(returnsUnstarted = true, total = 200)
+        withClient(peer) { client ->
+            val stop = CompletableDeferred<Unit>()
+            val running = AtomicInteger()
+            val most = AtomicInteger()
+            val handled = CopyOnWriteArrayList<Int>()
+            client.subscribe("orders", Text, concurrency = 3, drain = stop) {
+                most.accumulateAndGet(running.incrementAndGet(), ::maxOf)
+                delay(1)
+                running.decrementAndGet()
+                handled += it.id.toInt()
+                if (handled.size == 200) stop.complete(Unit)
+            }
+            assertEquals(listOf(3, 67), peer.credits.toList())
+            assertEquals(3, most.get())
+            assertEquals((0 until 200).toList(), handled.sorted())
+            assertTrue(peer.outcomes().size == 200 && peer.outcomes().values.all { it == Processing.PROCESSING_SUCCESS })
+        }
+    }
+
+    @Test fun oneSlowEventDoesNotHoldUpOthers() = runBlocking {
+        val peer = PrefetchPeer(returnsUnstarted = true, total = 200)
+        withClient(peer) { client ->
+            val stop = CompletableDeferred<Unit>()
+            val others = AtomicInteger()
+            client.subscribe("orders", Text, concurrency = 2, drain = stop) {
+                // Needs more than one full window of other events to finish first.
+                if (it.id == "0") { while (others.get() < 199) delay(1); stop.complete(Unit) } else others.incrementAndGet()
+            }
+            assertEquals(200, peer.outcomes().size)
+        }
+    }
+
+    @Test fun drainReturnsEventsThatNeverStarted() = runBlocking {
+        val peer = PrefetchPeer(returnsUnstarted = true, total = 200)
+        withClient(peer) { client ->
+            val stop = CompletableDeferred<Unit>()
+            val started = CopyOnWriteArrayList<Int>()
+            client.subscribe("orders", Text, concurrency = 2, drain = stop) {
+                started += it.id.toInt()
+                if (started.size == 2) stop.complete(Unit)
+                stop.await()
+                delay(20)
+            }
+            assertEquals(listOf(0, 1), started.sorted())
+            val outcomes = peer.outcomes()
+            assertEquals(66, outcomes.size)
+            assertEquals(setOf(0, 1), outcomes.filterValues { it == Processing.PROCESSING_SUCCESS }.keys)
+            assertEquals(64, outcomes.values.count { it == Processing.PROCESSING_NOT_STARTED })
+        }
+    }
+
+    @Test fun sidecarDrainReturnsWaitingEvents() = runBlocking {
+        val retire = CompletableDeferred<Unit>()
+        val peer = PrefetchPeer(returnsUnstarted = true, total = 200, retire = retire)
+        withClient(peer) { client ->
+            val stop = CompletableDeferred<Unit>()
+            val started = CopyOnWriteArrayList<Int>()
+            client.subscribe("orders", Text, concurrency = 2, drain = stop) {
+                started += it.id.toInt()
+                if (started.size == 2) retire.complete(Unit)
+                client.subscriptionStates.first { all -> all["orders"] == SubscriptionState.DRAINING }
+                // Stop the application only after the waiting events went back by themselves.
+                if (it.id == "1") { while (peer.outcomes().size < 65) delay(1); stop.complete(Unit) }
+            }
+            assertEquals(listOf(0, 1), started.sorted())
+            assertEquals(64, peer.outcomes().values.count { it == Processing.PROCESSING_NOT_STARTED })
+        }
+    }
+
+    @Test fun errorAfterDrainKeepsItsMeaning() = runBlocking {
+        val peer = LifecyclePeer()
+        withClient(peer) { sdk ->
+            val stop = CompletableDeferred<Unit>()
+            val job = launch { sdk.subscribe("expired", Text, drain = stop) { fail("unexpected event") } }
+            while (peer.opens.get() < 2) delay(1)
+            stop.complete(Unit)
+            job.join()
+            assertEquals(SubscriptionState.STOPPED, sdk.subscriptionStates.value["expired"])
+            val failure = runCatching { sdk.subscribe("blocked", Text) { fail("unexpected event") } }.exceptionOrNull()
+            assertEquals(Status.Code.FAILED_PRECONDITION, Status.fromThrowable(failure!!).code)
+            assertEquals(SubscriptionState.FAILED, sdk.subscriptionStates.value["blocked"])
+        }
+    }
+
+    @Test fun failingHandlerStartsNoWaitingEvent() = runBlocking {
+        withClient(PrefetchPeer(returnsUnstarted = true, total = 200)) { client ->
+            val started = AtomicInteger()
+            val failure = assertFailsWith<IllegalStateException> {
+                client.subscribe("orders", Text, concurrency = 2) {
+                    started.incrementAndGet()
+                    // The other events arrive meanwhile.
+                    if (it.id == "0") { delay(50); error("broken handler") }
+                    withContext(NonCancellable) { delay(100) }
+                }
+            }
+            assertEquals("broken handler", failure.message)
+            assertEquals(2, started.get())
+        }
+    }
+
+    @Test fun olderSidecarGetsNoExtraCredit() = runBlocking {
+        val peer = PrefetchPeer(returnsUnstarted = false, total = 100)
+        withClient(peer) { client ->
+            val stop = CompletableDeferred<Unit>()
+            val handled = AtomicInteger()
+            client.subscribe("orders", Text, concurrency = 4, drain = stop) {
+                if (handled.incrementAndGet() == 10) stop.complete(Unit)
+                delay(1)
+            }
+            assertEquals(listOf(4), peer.credits.toList())
+            assertTrue(peer.outcomes().values.all { it == Processing.PROCESSING_SUCCESS })
+        }
+    }
+
+    @Test fun busySubscriptionLeavesRoomForOtherWork() = runBlocking {
+        val peer = PrefetchPeer(returnsUnstarted = true, total = 640)
+        withClient(peer) { client ->
+            val stop = CompletableDeferred<Unit>()
+            var turns = 0
+            var seen = 0
+            var streak = 0
+            var longest = 0
+            var handled = 0
+            // Everything here shares one thread.
+            val other = launch { while (isActive) { turns++; yield() } }
+            client.subscribe("orders", Text, concurrency = 4, drain = stop) {
+                if (turns != seen) { seen = turns; streak = 0 }
+                longest = maxOf(longest, ++streak)
+                if (++handled == 640) stop.complete(Unit)
+            }
+            other.cancelAndJoin()
+            assertEquals(640, handled)
+            assertTrue(longest <= 4, "$longest events in a row")
+        }
+    }
+
+    @Test fun batchHandlerKeepsItsLimit() = runBlocking {
+        val peer = PrefetchPeer(returnsUnstarted = true, total = 20)
+        // Batches still get only what they can handle at once.
+        withClient(peer) { client ->
+            val stop = CompletableDeferred<Unit>()
+            val sizes = CopyOnWriteArrayList<Int>()
+            client.subscribeBatch("orders", Text, concurrency = 5, drain = stop) { batch ->
+                sizes += batch.size
+                if (sizes.sum() == 20) stop.complete(Unit)
+                batch.map { Decision.SUCCESS }
+            }
+            assertEquals(listOf(5), peer.credits.toList())
+            assertTrue(sizes.all { it <= 5 }, "$sizes")
+            assertTrue(peer.outcomes().size == 20 && peer.outcomes().values.all { it == Processing.PROCESSING_SUCCESS })
+        }
     }
 }

@@ -101,6 +101,7 @@ const (
 	Success Outcome = iota + 1
 	Retry
 	Reject
+	Unstarted // never reached a handler, so it does not count as a try
 )
 
 func (p *Page) Resolve(token string, result Outcome, now time.Time) error {
@@ -108,7 +109,7 @@ func (p *Page) Resolve(token string, result Outcome, now time.Time) error {
 	if !ok {
 		return nil
 	}
-	if result != Success && result != Retry {
+	if result != Success && result != Retry && result != Unstarted {
 		return ErrBlocked
 	}
 	e := &p.entries[i]
@@ -118,10 +119,13 @@ func (p *Page) Resolve(token string, result Outcome, now time.Time) error {
 	delete(p.active, token)
 	p.window.Release(token)
 	e.token = ""
-	if result == Success {
+	switch result {
+	case Success:
 		e.done = true
 		p.remaining--
-	} else {
+	case Unstarted:
+		e.tries--
+	default:
 		delay := 50 * time.Millisecond << (e.tries - 1)
 		e.ready = now.Add(delay + rand.N(delay))
 	}

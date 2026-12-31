@@ -11,6 +11,10 @@ func (p *Page) Active(token string) (int, int, bool) {
 	return i, p.entries[i].tries, true
 }
 
+// Draining reports whether attempts can be given back without being handled.
+// Otherwise the record would be dispatched again at once.
+func (p *Page) Draining() bool { return p.window.Draining() }
+
 // Block releases the attempt, but leaves the record unresolved. Finish other
 // partitions from this poll before closing the stream and discarding the tail.
 func (p *Page) Block(token string) {

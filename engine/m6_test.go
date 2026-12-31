@@ -317,7 +317,7 @@ func m6Poison(t *testing.T, ctx context.Context, cl pb.EventServiceClient, s *se
 		t.Fatal("expected five deliveries")
 	}
 	check(t, sub.Send(&pb.SubscribeRequest{Frame: &pb.SubscribeRequest_Results{Results: results}}))
-	if _, err = sub.Recv(); status.Code(err) != codes.Unavailable {
+	if err = ended(t, sub); status.Code(err) != codes.Unavailable {
 		t.Fatal("outage not stopped", err)
 	}
 	retry := subscribe(t, ctx, cl, "recovery", 1)

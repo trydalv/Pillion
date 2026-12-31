@@ -14,7 +14,7 @@ import (
 // Eight brokers with two partitions each, using the regular engine build.
 func TestLeaders(t *testing.T) {
 	const brokers = 8
-	c, err := kfake.NewCluster(kfake.NumBrokers(brokers), kfake.SeedTopics(2*brokers, "leaders-idle", "leaders-large", "leaders-handover"),
+	c, err := kfake.NewCluster(kfake.NumBrokers(brokers), kfake.SeedTopics(2*brokers, "leaders-idle", "leaders-large", "leaders-handover", "leaders-return", "leaders-shutdown"),
 		kfake.ListenFn(func(_, address string) (net.Listener, error) {
 			_, port, err := net.SplitHostPort(address)
 			if err != nil {
@@ -26,7 +26,7 @@ func TestLeaders(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	for _, topic := range []string{"leaders-idle", "leaders-large", "leaders-handover"} {
+	for _, topic := range []string{"leaders-idle", "leaders-large", "leaders-handover", "leaders-return", "leaders-shutdown"} {
 		for p := range int32(2 * brokers) {
 			if err := c.MoveTopicPartition(topic, p, p%brokers); err != nil {
 				t.Fatal(err)
@@ -35,7 +35,7 @@ func TestLeaders(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "go", "test", "-race", "-count=1", "-v", "-run", "^(TestIdleLeaders|TestLargeLeaders|TestOrderedHandover)$", ".")
+	cmd := exec.CommandContext(ctx, "go", "test", "-race", "-count=1", "-v", "-run", "^(TestIdleLeaders|TestLargeLeaders|TestOrderedHandover|TestReturnUnstarted|TestShutdownReturn)$", ".")
 	cmd.Dir = ".."
 	cmd.Env = append(os.Environ(), "LEADER_SIMULATOR="+c.ListenAddrs()[0])
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr

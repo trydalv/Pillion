@@ -64,7 +64,7 @@ func (m *telemetry) start(ctx context.Context, c Config) error {
 	// Emit zero baselines before the first scrape so rare failures are visible to increase().
 	for binding := range c.Subscriptions {
 		for op, results := range map[string][]string{
-			"handler": {"success", "retry", "reject"}, "fetch": {"error", "missing_offset"},
+			"handler": {"success", "retry", "reject", "returned"}, "fetch": {"error", "missing_offset"},
 			"commit": {"confirmed", "uncertain"}, "recovery": {"outage", "blocked", "retention_risk"},
 			"quarantine": {"confirmed", "uncertain"}, "deliver": {"sent"},
 		} {

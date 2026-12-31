@@ -9,7 +9,7 @@ The [v1 schema](../../proto/sidecar/v1/events.proto) and [executable example](..
 The tables below describe the candidate wire contract. Current behavior is narrower in several places.
 
 - [Kotlin publication](../../sdk/kotlin/src/main/kotlin/pillion/Messaging.kt) uses one batch awaiting receipts per stream. The [server](../../engine/publish.go) allows four publisher streams and waits for all callbacks in each batch. The advertised ceilings do not promise that much parallel work.
-- [Subscription dispatch](../../engine/subscribe.go) uses a single page of at most 500 records and frames of at most 64. Ordered subscriptions [read ahead](../evidence/ordered-catch-up.md) so that a page mixes partitions. A zero window at open avoids joining. A later pause does not suspend the page deadline. The engine uses terminal RPC errors and does not currently emit StreamStatus frames.
+- [Subscription dispatch](../../engine/subscribe.go) uses a single page of at most 500 records and frames of at most 64. Ordered subscriptions [read ahead](../evidence/ordered-catch-up.md) so that a page mixes partitions. The Kotlin `subscribe` keeps [up to 64 events waiting](../evidence/larger-deliveries.md) for its handlers if the sidecar can take back the ones it never starts. A zero window at open avoids joining. A later pause does not suspend the page deadline. The engine uses terminal RPC errors and does not currently emit StreamStatus frames.
 - The SDK always checks for a recognized ordering enum. When the application sets `requirePartitionOrder = true`, it opens with zero credit on every attempt. It grants credit only after the sidecar confirms partition ordering. A server-requested clean drain ends one session. The Kotlin subscription reconnects unless the application is stopping. See [lifecycle qualification](../project/VERIFICATION.md#subscription-lifecycle).
 - Both local and cloud consumption require exactly one nonempty `sidecar.source` and `sidecar.event-id` header each. No fallback identity is implemented. Cloud startup resolves pinned writer versions and disallows schema references. The sidecar checks framing and mappings but does not decode each Avro datum.
 
@@ -64,16 +64,20 @@ Business subscriptions read committed Kafka data. An aborted record never receiv
 | Direction | Frame | Required semantics |
 | --- | --- | --- |
 | SDK → sidecar | Open | First frame names an approved subscription, supported contract version and initial record/byte limits. |
-| Sidecar → SDK | Opened | New session identifier, effective ordering and negotiated limits. Reject incompatible options. |
+| Sidecar → SDK | Opened | New session identifier, effective ordering, negotiated limits and whether unstarted events can be returned. Reject incompatible options. |
 | SDK → sidecar | Capacity | Replace the absolute in-flight record and byte limits. Zero pauses new dispatch. |
 | Sidecar → SDK | Delivery batch | Events with stable identities, writer-schema references and opaque per-attempt delivery tokens. |
-| SDK → sidecar | Result batch | Token plus success, retryable failure or explicit permanent rejection, with a bounded reason code. |
+| SDK → sidecar | Result batch | Token plus success, retryable failure or explicit permanent rejection, with a bounded reason code. During a drain, also events that no handler has seen. |
 | Sidecar → SDK | Status or error | Distinguish temporarily paused, throttled, invalid contract, unauthorized and terminal failure. |
 | Either direction | Drain or close | Stop new deliveries, finish bounded outstanding work and close. Unresolved records remain replayable. |
 
 Use one active stream per local subscription initially. A second open must not silently take ownership. Bind each opaque token to the live session, partition ownership epoch and attempt. Accept a result once. Ignore duplicate, stale, expired or superseded tokens without releasing capacity twice. Never accept offsets from clients. A processing acknowledgement is distinct from a durable Kafka offset commit.
 
 The sender debits outstanding counts and encoded event bytes on dispatch. Only a valid terminal attempt result or invalidation frees that attempt's credit. A retry consumes new credit. Reducing the window does not cancel existing handlers. Bound unresolved offsets independently. Negotiate a maximum single record and batch that fit the transport and application windows. Fail impossible configurations instead of stalling forever. Allow control frames through while data is paused. Back off and reconnect with jitter after failure, reopen and obtain fresh tokens.
+
+**Returning unstarted events.** A sidecar that sets `Subscribed.returns_unstarted` accepts `PROCESSING_NOT_STARTED` once either peer has requested drain. It releases the attempt without counting a try or a failure. The event stays uncommitted, so the next subscription receives it again. Outside a drain, returning an outstanding event ends the stream with INVALID_ARGUMENT. Never send it to a sidecar that did not set the field. A Capacity frame that crosses with the sidecar's own drain has no effect.
+
+**Errors while events are outstanding.** The sidecar leaves the consumer group before the client receives the error status, so another pod can already own the partitions. It therefore sends Drain first, and the SDK starts none of the events that are still waiting. The status then follows without Drained. Handlers that already run can still finish, so effects must be idempotent.
 
 Use transport status for stream-wide errors and structured results for record-level failures. Do not expose secrets, payloads or internal stack traces. Use a versioned package such as `sidecar.v1`. Reserve deleted fields, add fields compatibly and define safe unknown-enum behaviour. Unrecognized outcomes must never count as success.
 

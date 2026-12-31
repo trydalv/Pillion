@@ -19,6 +19,7 @@ services:
     memswap_limit: 512m
     environment:
       TOPIC: "${LOAD_TOPIC:-unset}"
+      ORDERING: "${LOAD_ORDERING:-partition}"
       BINARY: "${LOAD_BINARY:-sidecar}"
       GOMEMLIMIT: "${LOAD_GOMEMLIMIT:-400MiB}"
       PARTITION_FETCH_KIB: "${LOAD_FETCH_KIB:-}"
@@ -27,7 +28,7 @@ services:
     entrypoint: ["sh","-c"]
     command:
       - >-
-        sed -e "s/m3-transfers/$$TOPIC/g" -e "s/local-ledger/$$TOPIC-ledger/" local.json > /tmp/worker.json
+        sed -e "s/m3-transfers/$$TOPIC/g" -e "s/local-ledger/$$TOPIC-ledger/" -e "s/partition/$$ORDERING/" local.json > /tmp/worker.json
         && exec ./$$BINARY /tmp/worker.json
     healthcheck:
       test: ["CMD","./sidecar","-action=probe","/tmp/worker.json"]

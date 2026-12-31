@@ -200,6 +200,11 @@ func (s *server) resolve(ctx context.Context, name string, cfg Subscription, sta
 			outcome = delivery.Retry
 		case pb.Processing_PROCESSING_REJECT:
 			outcome = delivery.Reject
+		case pb.Processing_PROCESSING_NOT_STARTED:
+			if p != nil && !p.Draining() {
+				return invalid()
+			}
+			outcome = delivery.Unstarted
 		default:
 			return invalid()
 		}
@@ -214,7 +219,7 @@ func (s *server) resolve(ctx context.Context, name string, cfg Subscription, sta
 		seen[token] = true
 		work = append(work, decision{token, i, n, outcome})
 	}
-	var success, retry, reject int
+	var success, retry, reject, returned int
 	for _, d := range work {
 		switch d.result {
 		case delivery.Success:
@@ -223,15 +228,18 @@ func (s *server) resolve(ctx context.Context, name string, cfg Subscription, sta
 			retry++
 		case delivery.Reject:
 			reject++
+		case delivery.Unstarted:
+			returned++
 		}
 	}
 	s.metrics.count(name, "handler", "success", success)
 	s.metrics.count(name, "handler", "retry", retry)
 	s.metrics.count(name, "handler", "reject", reject)
+	s.metrics.count(name, "handler", "returned", returned)
 	// Assess the entire frame before any quarantine write. Expired tokens and
 	// repeated replies never count toward the failure threshold.
 	for _, d := range work {
-		if d.result == delivery.Success {
+		if d.result == delivery.Success || d.result == delivery.Unstarted {
 			continue
 		}
 		r := p.records[d.index]

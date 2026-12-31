@@ -79,6 +79,19 @@ func ack(t *testing.T, sub pb.EventService_SubscribeClient, token []byte, outcom
 func drain(t *testing.T, sub pb.EventService_SubscribeClient) {
 	check(t, sub.Send(&pb.SubscribeRequest{Frame: &pb.SubscribeRequest_Drain{Drain: &pb.Drain{}}}))
 }
+
+// ended returns the error of a stream that ends while the client holds events.
+// A drain comes first, so that the application starts none of them meanwhile.
+func ended(t *testing.T, sub pb.EventService_SubscribeClient) error {
+	t.Helper()
+	m, err := sub.Recv()
+	check(t, err)
+	if m.GetDrain() == nil {
+		t.Fatal("no drain before the error", m)
+	}
+	_, err = sub.Recv()
+	return err
+}
 func finish(t *testing.T, sub pb.EventService_SubscribeClient) {
 	res, err := sub.Recv()
 	check(t, err)

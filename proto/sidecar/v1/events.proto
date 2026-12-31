@@ -120,6 +120,7 @@ enum Ordering {
 message Subscribed {
   Opened stream = 1;
   Ordering ordering = 2;
+  bool returns_unstarted = 3; // During a drain, accepts PROCESSING_NOT_STARTED.
 }
 
 message SubscribeResponse {
@@ -150,6 +151,9 @@ enum Processing {
   PROCESSING_SUCCESS = 1;
   PROCESSING_RETRY = 2;
   PROCESSING_REJECT = 3;
+  // The handler never saw the event. Only valid during a drain, and only if
+  // Subscribed.returns_unstarted is set.
+  PROCESSING_NOT_STARTED = 4;
 }
 
 message ProcessingResult {

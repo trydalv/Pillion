@@ -237,8 +237,17 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 	}
 	var c *kgo.Client
 	var ahead *lookahead
+	var p *poll
+	broken := false // a failed or stalled send may still run, and another must not overlap
 	defer func() {
 		owner.closing.Store(true)
+		// After an error, events can still wait in the application. Keep it from
+		// starting them, because leaving the group gives their partitions away.
+		if p != nil && p.Pending() > 0 && !p.Draining() && !broken && stream.Context().Err() == nil {
+			bounded(stream.Context(), time.Second, func() error {
+				return stream.Send(&pb.SubscribeResponse{Frame: &pb.SubscribeResponse_Drain{Drain: &pb.Drain{}}})
+			})
+		}
 		if c != nil {
 			c.CloseAllowingRebalance()
 		}
@@ -250,13 +259,12 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 	if cfg.Ordering == "partition" {
 		mode = pb.Ordering_ORDERING_PARTITION
 	}
-	opened := &pb.Subscribed{Stream: hello, Ordering: mode}
+	opened := &pb.Subscribed{Stream: hello, Ordering: mode, ReturnsUnstarted: true}
 	if err := stream.Send(&pb.SubscribeResponse{Frame: &pb.SubscribeResponse_Opened{Opened: opened}}); err != nil {
 		return err
 	}
 	ch := make(chan input, 1)
 	go receive(ctx, stream, ch)
-	var p *poll
 	stop := s.stop
 	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()
@@ -380,6 +388,7 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 						s.metrics.count(name, "deliver", "sent", len(batch))
 					}
 					if err != nil {
+						broken = true
 						return err
 					}
 					continue
@@ -402,7 +411,8 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 			w.Drain()
 		case in.msg.GetCapacity() != nil:
 			capacity = in.msg.GetCapacity()
-			if w.Set(capacity.Records, capacity.BytesLimit) != nil {
+			// A drain from this side can cross with the application's first credit.
+			if err := w.Set(capacity.Records, capacity.BytesLimit); err != nil && err != session.ErrDraining {
 				return invalid()
 			}
 		case in.msg.GetResults() != nil:
