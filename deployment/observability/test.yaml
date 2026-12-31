@@ -16,6 +16,11 @@ tests:
         values: '0 0 1 1 1 0 0'
       - series: 'sidecar_subscription_blocked{namespace="dev",workload="worker",pod="b",binding="orders"}'
         values: '0 0 0 1 1 1 0'
+      # A topic that is missing for four minutes.
+      - series: 'sidecar_events_total{namespace="dev",workload="worker",pod="a",binding="payments",operation="publish",result="refused"}'
+        values: '0 5 10 15 20 20x10'
+      - series: 'up{job="pillion",pod="c"}'
+        values: '1 0 0 0 0 1'
     alert_rule_test:
       - eval_time: 1m
         alertname: SidecarSubscriptionBlocked
@@ -25,7 +30,7 @@ tests:
         exp_alerts: &blocked
           - exp_labels: {namespace: dev, workload: worker, binding: orders, severity: critical}
             exp_annotations:
-              summary: orders is held up by an event that failed for the last time. Look for record_blocked in the log
+              summary: orders has stopped or waits. Look for subscription_stopped or subscription_waiting in the log
       - eval_time: 5m
         alertname: SidecarSubscriptionBlocked
         exp_alerts: *blocked
@@ -38,9 +43,24 @@ tests:
           - exp_labels: {namespace: dev, workload: worker, binding: orders, result: blocked, severity: warning}
             exp_annotations:
               summary: Check orders for blocked and follow the recovery runbook
+          - exp_labels: {namespace: dev, workload: worker, binding: payments, result: refused, severity: warning}
+            exp_annotations:
+              summary: Check payments for refused and follow the recovery runbook
       - eval_time: 5m
         alertname: SidecarDeliveryStalled
         exp_alerts:
           - exp_labels: {namespace: dev, workload: worker, pod: a, binding: orders, severity: critical}
             exp_annotations:
               summary: Outstanding deliveries without handler success on a/orders
+      - eval_time: 12m
+        alertname: SidecarRecoveryRequired
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: SidecarScrapeFailed
+        exp_alerts:
+          - exp_labels: {job: pillion, pod: c, severity: warning}
+            exp_annotations:
+              summary: Check the local collector and sidecar on c
+      - eval_time: 5m
+        alertname: SidecarScrapeFailed
+        exp_alerts: []

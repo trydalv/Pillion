@@ -6,7 +6,7 @@ groups:
       - alert: KafkaSidecarRetentionRisk
         expr: |
           sum by (namespace, pod) (
-            count_over_time({container="pillion"} |` "event=(retention_risk|offset_missing|offset_out_of_range) " [5m])
+            count_over_time({container="pillion"} |~ "event=(retention_risk|offset_missing|offset_out_of_range) " [5m])
           ) > 0
         labels:
           severity: critical
@@ -15,12 +15,12 @@ groups:
       - alert: KafkaSidecarProcessingBlocked
         expr: |
           sum by (namespace, pod) (
-            count_over_time({container="pillion"} |` "event=(record_blocked|handler_outage|quarantine_uncertain) " [5m])
+            count_over_time({container="pillion"} |~ "event=(record_blocked|handler_outage|quarantine_uncertain|subscription_stopped|subscription_waiting|publish_refused) " [5m])
           ) > 0
         labels:
           severity: warning
         annotations:
-          summary: "Investigate handler failures or an uncertain quarantine write on {{ $labels.namespace }}/{{ $labels.pod }}"
+          summary: "Read the reason in the log of {{ $labels.namespace }}/{{ $labels.pod }}"
       - alert: KafkaSidecarQuarantined
         expr: |
           sum by (namespace, pod) (

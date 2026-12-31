@@ -66,7 +66,8 @@ Export Prometheus metrics, structured Go logs and OpenTelemetry traces. Propagat
 | --- | --- |
 | Lag or oldest unprocessed age rising | Compare handler latency, retries, credits, hot partitions and broker throttling. Escalate before retention is exhausted. |
 | No progress on one ordered partition | Identify the failing record via authorized metadata. Repair the handler or dependency. Resume under the agreed ordering policy. |
-| Subscription stopped with `HandlerFailed`, or `sidecar_subscription_blocked` is 1 | One event failed three times or was rejected. Follow the blocked event steps below. |
+| `sidecar_subscription_blocked` is 1 | The subscription stopped or waits. Read the reason in the log line `subscription_stopped` or `subscription_waiting`. |
+| Subscription stopped with `HandlerFailed` | One event failed three times or was rejected. Follow the blocked event steps below. |
 | Many handlers failing | Each event gets three attempts, and then the subscription stops or waits. Diagnose the dependency. Avoid bulk dead-lettering. |
 | `subscription_stopped` in the log | The line gives the reason, such as a missing topic. The application got the same one. Correct the cause and start the subscription again. |
 | Authentication or registry failures | Check the affected credential and config version. Distinguish lookup outage, incompatible writer and malformed datum. |

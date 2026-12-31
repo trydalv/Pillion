@@ -76,9 +76,14 @@ func TestAttemptLogLimit(t *testing.T) {
 
 // blocked reads the signal as a scraper sees it.
 func blocked(m *telemetry, binding string) bool {
+	return exposed(m, fmt.Sprintf("sidecar_subscription_blocked{binding=%q} 1", binding))
+}
+
+// exposed looks for a line in what Prometheus would collect.
+func exposed(m *telemetry, line string) bool {
 	w := httptest.NewRecorder()
 	m.handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
-	return strings.Contains(w.Body.String(), fmt.Sprintf("sidecar_subscription_blocked{binding=%q} 1\n", binding))
+	return strings.Contains(w.Body.String(), line+"\n")
 }
 
 func TestBlockedSignal(t *testing.T) {

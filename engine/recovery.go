@@ -109,8 +109,9 @@ func (s *server) giveUp(ctx context.Context, name string, cfg Subscription, stat
 }
 
 // ended says why a stream is over. After some errors the SDK opens the next one by
-// itself, so the same reason comes only once a minute.
-func (r *recoveryState) ended(name string, err error, left bool, now time.Time) {
+// itself, so the same reason comes only once a minute. Any other error needs
+// somebody to act, and the signal stays until the subscription works again.
+func (r *recoveryState) ended(m *telemetry, name string, err error, left bool, now time.Time) {
 	reason := status.Convert(err)
 	switch code := reason.Code(); {
 	case left:
@@ -125,6 +126,7 @@ func (r *recoveryState) ended(name string, err error, left bool, now time.Time) 
 			log.Printf("event=subscription_interrupted subscription=%q reason=%q", name, reason.Message())
 		}
 	default:
+		r.block(m, name, now)
 		log.Printf("event=subscription_stopped subscription=%q code=%s reason=%q", name, code, reason.Message())
 	}
 }
