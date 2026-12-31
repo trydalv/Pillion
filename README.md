@@ -8,14 +8,14 @@ Pillion is a sidecar for Apache Kafka. A small Go process runs beside your appli
 
 ```kotlin
 val event = Outgoing(
-    id = order.id,
+    id = "${order.id}-created",
     value = order,
     key = order.id.encodeToByteArray()
 )
 val receipt = messaging.publish("orders", orderCodec, event)
 ```
 
-Events with the same key go to the same partition, which is what keeps them in order.
+The ID belongs to this event, not to the order. Use the same one if you send the event again, and a new one for every other event. Events with the same key go to the same partition, which is what keeps them in order.
 
 **Consume** with a handler.
 
@@ -87,6 +87,20 @@ It works only with Kafka. That keeps partitions, offsets, ordering and replay vi
 
 **Can you trust the files?** The SDK is signed. Every code change is checked for known vulnerabilities, and the released image is scanned again [every week](docs/evidence/vulnerability-scans.md). From the version after 0.1.0-alpha.1, anyone can [rebuild the SDK](docs/operations/RELEASING.md#rebuild-a-release) and get identical files.
 
+### Choose an order
+
+Each subscription uses one of three settings. It is the biggest choice for speed.
+
+| | Any order | Order per key | Strict order |
+| --- | --- | --- | --- |
+| Two events with the same key | Can run at the same time | One after the other, as written | One after the other, as written |
+| Two events with different keys | Can run at the same time | Can run at the same time | One at a time within a partition |
+| Catching up, 5 ms of work per event | About 11,000 events per second | About 10,500 events per second | About 1,400 events per second |
+| What sets the pace | How many events your application handles at once | The same, and the busiest key | The number of partitions |
+| Fits | Events that stand alone | Updates to many separate things, such as orders | Changes that depend on each other across keys in the same partition |
+
+Measured with 12 partitions, 256 keys, 64 events at once and one local broker, on the current `main` branch. The published 0.1.0-alpha.1 has no order per key and is slower in the other two. The [SDK guide](sdk/README.md#choose-an-order) has the full comparison.
+
 ### Autoscaling
 
 **Why it is included.** A consumer can fall far behind while its CPU stays low, for example when handlers wait on a database. CPU-based scaling misses that. Lag, the number of events waiting in Kafka, shows it directly.
@@ -138,7 +152,7 @@ A sidecar costs memory in every pod, adds a local network hop and gives you anot
 
 | Option | Choose it when | How it differs |
 | --- | --- | --- |
-| Native Kafka client | You need the highest throughput or full control, and your teams know Kafka | No extra process. Each application owns commits, retries and shutdown. In [our benchmarks](docs/evidence/worker-benchmark.md) the native client is the reference to beat. |
+| Native Kafka client | You need the highest throughput or full control, and your teams know Kafka | No extra process. Each application owns commits, retries and shutdown. In [our benchmarks](docs/evidence/larger-deliveries.md) Pillion reaches 99% of its rate when handlers do 5 ms of work, but only about a third when they do nothing. |
 | Shared in-house library | Nearly all services use one language | Simpler to run. Every application must upgrade, and each language needs its own implementation. |
 | [Dapr](https://docs.dapr.io/developing-applications/building-blocks/pubsub/pubsub-overview/) | You want one API across many brokers, plus state, secrets and workflows | A broader runtime with a [Kafka component](https://docs.dapr.io/reference/components-reference/supported-pubsub/setup-apache-kafka/) that supports Avro. Check its [handling of exhausted retries](https://github.com/dapr/components-contrib/pull/4592). This project stops delivery instead. |
 | [Kafka share consumers](https://kafka.apache.org/42/getting-started/upgrade/) | You want queue-style processing with per-record acknowledgement and do not need order | Built into Kafka and production-ready from 4.2. Record order is given up. |
