@@ -11,13 +11,13 @@ Pillion is a sidecar for Apache Kafka. A small Go process runs beside your appli
 
 It is free and open source, and you are welcome to [take part](#take-part).
 
-[![What it can do](docs/assets/buttons/can.svg)](#what-it-can-do)
-[![What it cannot do yet](docs/assets/buttons/not-yet.svg)](#what-it-cannot-do-yet)
-[![What it will never do](docs/assets/buttons/never.svg)](#what-it-will-never-do)
-[![Trust](docs/assets/buttons/trust.svg)](#can-you-trust-it)
+[![Can do](docs/assets/buttons/can.svg "What it can do")](#what-it-can-do)
+[![Not yet](docs/assets/buttons/not-yet.svg "What it cannot do yet")](#what-it-cannot-do-yet)
+[![Never](docs/assets/buttons/never.svg "What it will never do")](#what-it-will-never-do)
+[![Trust](docs/assets/buttons/trust.svg "Can you trust it?")](#can-you-trust-it)
 [![Install](docs/assets/buttons/install.svg)](#install)
 [![Take part](docs/assets/buttons/take-part.svg)](#take-part)
-[![Docs](docs/assets/buttons/docs.svg)](#documentation)
+[![Docs](docs/assets/buttons/docs.svg "Documentation")](#documentation)
 
 | [99%](docs/evidence/larger-deliveries.md#results) | [6 ms](docs/evidence/larger-deliveries.md#results) | [0](docs/evidence/coordinator-loss.md#results-with-both-changes) |
 | :---: | :---: | :---: |
