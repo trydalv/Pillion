@@ -9,6 +9,7 @@ import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Semaphore
 import sidecar.v1.*
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.random.Random
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -161,17 +162,15 @@ class Messaging(
     suspend fun <T : Any> subscribe(
         name: String, codec: Codec<T>, requirePartitionOrder: Boolean, concurrency: Int = 8,
         drain: Deferred<Unit>? = null, handler: suspend (Incoming<T>) -> Unit
-    ) = subscribeBatch(name, codec, requirePartitionOrder, concurrency, drain) { batch ->
-        coroutineScope {
-            batch.map { event ->
-                async {
-                    try { handler(event); Decision.SUCCESS }
-                    catch (_: RetryEvent) { Decision.RETRY }
-                    catch (_: RejectEvent) { Decision.REJECT }
-                }
-            }.awaitAll()
-        }
-    }
+    ) = run(name, codec, requirePartitionOrder, concurrency, drain, Single { event ->
+        try { handler(event); Decision.SUCCESS }
+        catch (_: RetryEvent) { Decision.RETRY }
+        catch (_: RejectEvent) { Decision.REJECT }
+    })
+
+    private sealed interface Work<T : Any>
+    private class Single<T : Any>(val handle: suspend (Incoming<T>) -> Decision) : Work<T>
+    private class Batch<T : Any>(val handle: suspend (List<Incoming<T>>) -> List<Decision>) : Work<T>
 
     private fun transition(name: String, state: SubscriptionState) {
         states.update { it + (name to state) }
@@ -188,11 +187,16 @@ class Messaging(
         handler: suspend (List<Incoming<T>>) -> List<Decision>
     ) = subscribeBatch(name, codec, false, concurrency, drain, handler)
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun <T : Any> subscribeBatch(
         name: String, codec: Codec<T>, requirePartitionOrder: Boolean, concurrency: Int = 8,
         drain: Deferred<Unit>? = null,
         handler: suspend (List<Incoming<T>>) -> List<Decision>
+    ) = run(name, codec, requirePartitionOrder, concurrency, drain, Batch(handler))
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun <T : Any> run(
+        name: String, codec: Codec<T>, requirePartitionOrder: Boolean, concurrency: Int,
+        drain: Deferred<Unit>?, work: Work<T>
     ) {
         require(name.isNotBlank() && concurrency in 1..1024)
         states.update { current ->
@@ -209,7 +213,7 @@ class Messaging(
                 currentCoroutineContext().ensureActive()
                 val started = System.nanoTime()
                 try {
-                    session(name, codec, requirePartitionOrder, concurrency, drain, handler)
+                    session(name, codec, requirePartitionOrder, concurrency, drain, work)
                 } catch (e: TransportLost) {
                     currentCoroutineContext().ensureActive()
                     // An interrupted application drain is not a confirmed drain.
@@ -237,27 +241,66 @@ class Messaging(
 
     private suspend fun <T : Any> session(
         name: String, codec: Codec<T>, requirePartitionOrder: Boolean, concurrency: Int, drain: Deferred<Unit>?,
-        handler: suspend (List<Incoming<T>>) -> List<Decision>
+        work: Work<T>
     ) = coroutineScope {
         val tx = Channel<SubscribeRequest>(concurrency + 1)
-        val window = Window.newBuilder().setRecords(concurrency).setBytesLimit(16L shl 20).build()
+        fun window(records: Int) = Window.newBuilder().setRecords(records).setBytesLimit(16L shl 20).build()
+        var credit = concurrency
         // Zero credit keeps the engine out of the group until it confirms the required ordering.
-        val initial = if (requirePartitionOrder) Window.getDefaultInstance() else window
+        val initial = if (requirePartitionOrder) Window.getDefaultInstance() else window(credit)
         val open = Subscription.newBuilder().setBinding(binding(name, codec)).setCapacity(initial)
         tx.send(SubscribeRequest.newBuilder().setOpen(open).build())
         var opened = false
         var drained = false
         var watcher: Job? = null
         val drainLock = Mutex()
-        var draining = false
+        // Set after Drain is queued, so a returned event always follows it.
+        val draining = AtomicBoolean()
         suspend fun beginDrain(fromPeer: Boolean = false) = drainLock.withLock {
-            if (!draining) {
+            if (!draining.get()) {
                 transition(name, SubscriptionState.DRAINING)
                 if (!fromPeer) tx.send(SubscribeRequest.newBuilder().setDrain(Drain.getDefaultInstance()).build())
-                draining = true
+                draining.set(true)
             }
         }
+        fun result(delivery: Delivery, outcome: Processing) =
+            ProcessingResult.newBuilder().setToken(delivery.token).setOutcome(outcome).build()
+        suspend fun report(results: List<ProcessingResult>) {
+            currentCoroutineContext().ensureActive()
+            if (drain?.isCompleted == true) beginDrain()
+            tx.send(SubscribeRequest.newBuilder().setResults(Results.newBuilder().addAllRecords(results)).build())
+        }
+        // An application's own cancellation ends the subscription, not just one event.
+        suspend fun <R> handling(block: suspend () -> R): R = try { block() } catch (e: CancellationException) {
+            if (this@coroutineScope.isActive) this@coroutineScope.cancel(e)
+            throw e
+        }
         val permits = Semaphore(concurrency)
+        // Credit bounds both queues. Events wait here until one of the handlers is free.
+        val ready = Channel<Delivery>(Channel.UNLIMITED)
+        val settled = Channel<ProcessingResult>(Channel.UNLIMITED)
+        fun startHandlers(work: Single<T>, returnsUnstarted: Boolean) {
+            repeat(concurrency) {
+                launch {
+                    for (delivery in ready) {
+                        if (returnsUnstarted && drain?.isCompleted == true) beginDrain()
+                        settled.send(result(delivery, if (returnsUnstarted && draining.get()) {
+                            Processing.PROCESSING_NOT_STARTED
+                        } else handling { work.handle(delivery.event.read(codec)).wire() }))
+                        // Give other coroutines a turn. A handler that never suspends
+                        // would otherwise keep its thread until the queue is empty.
+                        yield()
+                    }
+                }
+            }
+            launch {
+                for (first in settled) {
+                    val results = mutableListOf(first)
+                    while (results.size < 1024) results += settled.tryReceive().getOrNull() ?: break
+                    report(results)
+                }
+            }
+        }
         try {
             client.subscribe(tx.receiveAsFlow()).catch { e ->
                 if (e is io.grpc.StatusException || e is io.grpc.StatusRuntimeException) {
@@ -274,16 +317,24 @@ class Messaging(
                         check(!opened && reply.opened.stream.minor == 0 && !reply.opened.stream.session.isEmpty)
                         check(reply.opened.ordering == Ordering.ORDERING_NONE ||
                             reply.opened.ordering == Ordering.ORDERING_PARTITION)
+                        // Hold more events than the handlers can run, so that one exchange
+                        // carries many. Without a way to return the rest, shutdown would
+                        // have to wait for all of them.
+                        val prefetch = work is Single && reply.opened.returnsUnstarted && credit < PREFETCH
+                        if (prefetch) credit = PREFETCH
                         if (requirePartitionOrder) {
                             check(reply.opened.ordering == Ordering.ORDERING_PARTITION) {
                                 "Subscription requires partition ordering"
                             }
+                        }
+                        if (requirePartitionOrder || prefetch) {
                             if (drain?.isCompleted != true) {
-                                tx.send(SubscribeRequest.newBuilder().setCapacity(window).build())
+                                tx.send(SubscribeRequest.newBuilder().setCapacity(window(credit)).build())
                             }
                         }
                         opened = true
                         transition(name, SubscriptionState.OPEN)
+                        if (work is Single) startHandlers(work, reply.opened.returnsUnstarted)
                         if (drain != null) watcher = launch {
                             drain.join()
                             beginDrain()
@@ -292,33 +343,26 @@ class Messaging(
                     !opened -> error("Missing subscription open")
                     reply.hasBatch() -> {
                         val deliveries = reply.batch.recordsList
-                        check(deliveries.size in 1..concurrency)
-                        permits.acquire()
-                        launch {
-                            try {
-                                val decisions = handler(deliveries.map { it.event.read(codec) })
-                                check(decisions.size == deliveries.size) { "One decision required per event" }
-                                val results = Results.newBuilder()
-                                deliveries.zip(decisions).forEach { (d, action) ->
-                                    val result = when (action) {
-                                        Decision.SUCCESS -> Processing.PROCESSING_SUCCESS
-                                        Decision.RETRY -> Processing.PROCESSING_RETRY
-                                        Decision.REJECT -> Processing.PROCESSING_REJECT
-                                    }
-                                    results.addRecords(ProcessingResult.newBuilder().setToken(d.token).setOutcome(result))
+                        check(deliveries.size in 1..credit)
+                        when (work) {
+                            is Single -> deliveries.forEach { ready.send(it) }
+                            is Batch -> {
+                                permits.acquire()
+                                launch {
+                                    try {
+                                        handling {
+                                            val decisions = work.handle(deliveries.map { it.event.read(codec) })
+                                            check(decisions.size == deliveries.size) { "One decision required per event" }
+                                            report(deliveries.zip(decisions).map { (d, action) -> result(d, action.wire()) })
+                                        }
+                                    } finally { permits.release() }
                                 }
-                                ensureActive()
-                                if (drain?.isCompleted == true) beginDrain()
-                                tx.send(SubscribeRequest.newBuilder().setResults(results).build())
-                            } catch (e: CancellationException) {
-                                if (this@coroutineScope.isActive) this@coroutineScope.cancel(e)
-                                throw e
-                            } finally { permits.release() }
+                            }
                         }
                     }
                     reply.hasDrain() -> beginDrain(fromPeer = true)
                     reply.hasDrained() -> {
-                        check(drainLock.withLock { draining }) { "Unsolicited drain completion" }
+                        check(drainLock.withLock { draining.get() }) { "Unsolicited drain completion" }
                         drained = true
                     }
                     reply.hasStatus() -> Unit
@@ -328,9 +372,20 @@ class Messaging(
             check(drained) { "Stream ended before drain" }
         } finally {
             watcher?.cancel()
+            ready.cancel()
+            settled.cancel()
             tx.cancel()
         }
     }
+}
+
+// Matches the largest delivery frame of the sidecar.
+private const val PREFETCH = 64
+
+private fun Decision.wire() = when (this) {
+    Decision.SUCCESS -> Processing.PROCESSING_SUCCESS
+    Decision.RETRY -> Processing.PROCESSING_RETRY
+    Decision.REJECT -> Processing.PROCESSING_REJECT
 }
 
 class PublishInterrupted(cause: Throwable) : Exception("Publication stopped after uncertain receipts", cause)

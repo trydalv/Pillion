@@ -321,7 +321,9 @@ private fun report(arm: String, run: Int, mode: String, t: Trial, before: Sample
         if (arm == "sdk") {
             val frames = delta("deliver", "count").toInt()
             val delivered = if (mode == "duplex") count + 1 else count
-            check(frames in ((delivered + concurrency - 1) / concurrency)..delivered) {
+            // The SDK holds more events than it handles at once, up to a full frame.
+            val largestFrame = maxOf(concurrency, 64)
+            check(frames in ((delivered + largestFrame - 1) / largestFrame)..delivered) {
                 "Unexpected delivery frame count: $frames"
             }
             val sendMicros = (delta("deliver", "sum") * 1e6).toLong()

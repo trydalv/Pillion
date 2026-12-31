@@ -11,6 +11,22 @@ func (p *Page) Active(token string) (int, int, bool) {
 	return i, p.entries[i].tries, true
 }
 
+// Return gives back an attempt that never reached a handler, so it does not count
+// as a try. It reports false unless the session is draining, because the record
+// would otherwise be dispatched again at once.
+func (p *Page) Return(token string) bool {
+	if !p.window.Draining() {
+		return false
+	}
+	if i, _, ok := p.Active(token); ok {
+		delete(p.active, token)
+		p.window.Release(token)
+		p.entries[i].token = ""
+		p.entries[i].tries--
+	}
+	return true
+}
+
 // Block releases the attempt, but leaves the record unresolved. Finish other
 // partitions from this poll before closing the stream and discarding the tail.
 func (p *Page) Block(token string) {

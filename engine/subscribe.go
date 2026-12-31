@@ -250,7 +250,7 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 	if cfg.Ordering == "partition" {
 		mode = pb.Ordering_ORDERING_PARTITION
 	}
-	opened := &pb.Subscribed{Stream: hello, Ordering: mode}
+	opened := &pb.Subscribed{Stream: hello, Ordering: mode, ReturnsUnstarted: true}
 	if err := stream.Send(&pb.SubscribeResponse{Frame: &pb.SubscribeResponse_Opened{Opened: opened}}); err != nil {
 		return err
 	}
@@ -402,7 +402,8 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 			w.Drain()
 		case in.msg.GetCapacity() != nil:
 			capacity = in.msg.GetCapacity()
-			if w.Set(capacity.Records, capacity.BytesLimit) != nil {
+			// A drain from this side can cross with the application's first credit.
+			if err := w.Set(capacity.Records, capacity.BytesLimit); err != nil && err != session.ErrDraining {
 				return invalid()
 			}
 		case in.msg.GetResults() != nil:

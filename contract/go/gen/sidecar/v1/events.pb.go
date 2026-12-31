@@ -129,6 +129,9 @@ const (
 	Processing_PROCESSING_SUCCESS     Processing = 1
 	Processing_PROCESSING_RETRY       Processing = 2
 	Processing_PROCESSING_REJECT      Processing = 3
+	// The handler never saw the event. Only valid during a drain, and only if
+	// Subscribed.returns_unstarted is set.
+	Processing_PROCESSING_NOT_STARTED Processing = 4
 )
 
 // Enum value maps for Processing.
@@ -138,12 +141,14 @@ var (
 		1: "PROCESSING_SUCCESS",
 		2: "PROCESSING_RETRY",
 		3: "PROCESSING_REJECT",
+		4: "PROCESSING_NOT_STARTED",
 	}
 	Processing_value = map[string]int32{
 		"PROCESSING_UNSPECIFIED": 0,
 		"PROCESSING_SUCCESS":     1,
 		"PROCESSING_RETRY":       2,
 		"PROCESSING_REJECT":      3,
+		"PROCESSING_NOT_STARTED": 4,
 	}
 )
 
@@ -1245,11 +1250,12 @@ func (x *Subscription) GetCapacity() *Window {
 }
 
 type Subscribed struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Stream        *Opened                `protobuf:"bytes,1,opt,name=stream,proto3" json:"stream,omitempty"`
-	Ordering      Ordering               `protobuf:"varint,2,opt,name=ordering,proto3,enum=sidecar.v1.Ordering" json:"ordering,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Stream           *Opened                `protobuf:"bytes,1,opt,name=stream,proto3" json:"stream,omitempty"`
+	Ordering         Ordering               `protobuf:"varint,2,opt,name=ordering,proto3,enum=sidecar.v1.Ordering" json:"ordering,omitempty"`
+	ReturnsUnstarted bool                   `protobuf:"varint,3,opt,name=returns_unstarted,json=returnsUnstarted,proto3" json:"returns_unstarted,omitempty"` // During a drain, accepts PROCESSING_NOT_STARTED.
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Subscribed) Reset() {
@@ -1294,6 +1300,13 @@ func (x *Subscribed) GetOrdering() Ordering {
 		return x.Ordering
 	}
 	return Ordering_ORDERING_UNSPECIFIED
+}
+
+func (x *Subscribed) GetReturnsUnstarted() bool {
+	if x != nil {
+		return x.ReturnsUnstarted
+	}
+	return false
 }
 
 type SubscribeResponse struct {
@@ -1748,11 +1761,12 @@ const file_sidecar_v1_events_proto_rawDesc = "" +
 	"\x05frame\"j\n" +
 	"\fSubscription\x12*\n" +
 	"\abinding\x18\x01 \x01(\v2\x10.sidecar.v1.OpenR\abinding\x12.\n" +
-	"\bcapacity\x18\x02 \x01(\v2\x12.sidecar.v1.WindowR\bcapacity\"j\n" +
+	"\bcapacity\x18\x02 \x01(\v2\x12.sidecar.v1.WindowR\bcapacity\"\x97\x01\n" +
 	"\n" +
 	"Subscribed\x12*\n" +
 	"\x06stream\x18\x01 \x01(\v2\x12.sidecar.v1.OpenedR\x06stream\x120\n" +
-	"\bordering\x18\x02 \x01(\x0e2\x14.sidecar.v1.OrderingR\bordering\"\x8e\x02\n" +
+	"\bordering\x18\x02 \x01(\x0e2\x14.sidecar.v1.OrderingR\bordering\x12+\n" +
+	"\x11returns_unstarted\x18\x03 \x01(\bR\x10returnsUnstarted\"\x8e\x02\n" +
 	"\x11SubscribeResponse\x120\n" +
 	"\x06opened\x18\x01 \x01(\v2\x16.sidecar.v1.SubscribedH\x00R\x06opened\x12.\n" +
 	"\x05batch\x18\x02 \x01(\v2\x16.sidecar.v1.DeliveriesH\x00R\x05batch\x122\n" +
@@ -1783,13 +1797,14 @@ const file_sidecar_v1_events_proto_rawDesc = "" +
 	"\bOrdering\x12\x18\n" +
 	"\x14ORDERING_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12ORDERING_PARTITION\x10\x01\x12\x11\n" +
-	"\rORDERING_NONE\x10\x02*m\n" +
+	"\rORDERING_NONE\x10\x02*\x89\x01\n" +
 	"\n" +
 	"Processing\x12\x1a\n" +
 	"\x16PROCESSING_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12PROCESSING_SUCCESS\x10\x01\x12\x14\n" +
 	"\x10PROCESSING_RETRY\x10\x02\x12\x15\n" +
-	"\x11PROCESSING_REJECT\x10\x03*W\n" +
+	"\x11PROCESSING_REJECT\x10\x03\x12\x1a\n" +
+	"\x16PROCESSING_NOT_STARTED\x10\x04*W\n" +
 	"\x05State\x12\x15\n" +
 	"\x11STATE_UNSPECIFIED\x10\x00\x12\x10\n" +
 	"\fSTATE_ACTIVE\x10\x01\x12\x10\n" +

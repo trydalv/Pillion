@@ -187,6 +187,7 @@ func (s *server) resolve(ctx context.Context, name string, cfg Subscription, sta
 	}
 	now := time.Now()
 	var work []decision
+	var returned int
 	seen := map[string]bool{}
 	for _, r := range b.Records {
 		if r == nil || len(r.Token) == 0 || len(r.Token) > 64 || len(r.Reason) > 64 {
@@ -200,6 +201,14 @@ func (s *server) resolve(ctx context.Context, name string, cfg Subscription, sta
 			outcome = delivery.Retry
 		case pb.Processing_PROCESSING_REJECT:
 			outcome = delivery.Reject
+		case pb.Processing_PROCESSING_NOT_STARTED:
+			if p != nil {
+				if !p.Return(string(r.Token)) {
+					return invalid()
+				}
+				returned++
+			}
+			continue
 		default:
 			return invalid()
 		}
@@ -228,6 +237,7 @@ func (s *server) resolve(ctx context.Context, name string, cfg Subscription, sta
 	s.metrics.count(name, "handler", "success", success)
 	s.metrics.count(name, "handler", "retry", retry)
 	s.metrics.count(name, "handler", "reject", reject)
+	s.metrics.count(name, "handler", "returned", returned)
 	// Assess the entire frame before any quarantine write. Expired tokens and
 	// repeated replies never count toward the failure threshold.
 	for _, d := range work {
