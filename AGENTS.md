@@ -25,6 +25,8 @@ Run the [automated checks](docs/project/DEPENDENCIES.md#automated-checks) for de
 - Topic and ACL provisioning already exists. Do not add a controller, grant permissions or auto-create production resources. Use synthetic data and local test credentials. Never commit credentials, customer records or payload dumps.
 - Keep experiments in `bench/`. The M2 probe is isolated under `contract/`.
 - The first Kotlin prototype was removed and remains in Git history at `5901687`. Do not copy its performance numbers, consumer model or security assumptions. Its [known faults](docs/design/ARCHITECTURE.md#regressions-from-the-historical-prototype) stay as regression cases.
+- Keep the README honest and current. Its lists of what Pillion [can do](README.md#what-it-can-do), [cannot do yet](README.md#what-it-cannot-do-yet) and [will never do](README.md#what-it-will-never-do) follow the latest evidence, whether that is better or worse. When a change adds or removes a limit, or a measurement moves a number, update the README in the same pull request. Link the test and correct the dates. The same number can also appear at the top of the README, in its order table and alternatives, and in the [SDK guide](sdk/README.md#choose-an-order).
+- List only tested things under what it can do. Mark plans as plans, without dates. Never state a number that no linked test measured.
 - Keep Markdown under `docs/`, except for README files beside the code they describe. Use `design/`, `operations/`, `project/` and `evidence/`, with raw results in `evidence/data/`. List new pages in the [index](docs/README.md).
 - A Spring adapter and shared Helm/application template integration are follow-ups. Neither is a prerequisite for the core SDK or local benchmark.
 
