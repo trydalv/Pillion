@@ -31,6 +31,9 @@ $all = @(
     @{ Name='publish-plain'; Bytes=16384;  Unique=100; Backlog=12800; Rate=300; Publish=1 }
     @{ Name='publish-large'; Bytes=131072; Unique=16;  Backlog=4096;  Rate=40; Publish=1 }
     @{ Name='publish-max';   Bytes=900000; Unique=100; Backlog=512;   Rate=5; Publish=1 }
+    # Every publish stream of the sidecar in use, the second time with the largest batches.
+    @{ Name='publish-many';     Bytes=16384;  Unique=16;  Backlog=25600; Rate=300; Publish=1; Streams=32 }
+    @{ Name='publish-many-max'; Bytes=900000; Unique=100; Backlog=1024;  Rate=5; Publish=1; Streams=32 }
     @{ Name='publish-loss';  Bytes=16384;  Unique=16;  Backlog=12800; Rate=300; Publish=1; Fault='any' }
     @{ Name='both';          Bytes=16384;  Unique=16;  Backlog=25600; Rate=300; Publish=1; Consume=1 }
     @{ Name='both-loss';     Bytes=16384;  Unique=16;  Backlog=12800; Rate=300; Publish=1; Consume=1; Fault='coordinator' }
@@ -93,7 +96,7 @@ try {
             $worker = "$project-$topic"
             Invoke-LoadDocker run -d --no-deps --name $worker -e "TOPIC=$topic" -e "GROUP=$group" -e "ORDERING=$env:LOAD_ORDERING" -e "RECORD_BYTES=$($case.Bytes)" `
                 -e "BACKLOG=$($case.Backlog)" -e "RATE=$($case.Rate)" -e 'SECONDS=60' -e "UNIQUE_PERCENT=$($case.Unique)" `
-                -e "FAULT=$([int][bool]$case.Fault)" -e "PUBLISH=$([int]$case.Publish)" -e "CONSUME=$([int]$case.Consume)" worker
+                -e "FAULT=$([int][bool]$case.Fault)" -e "PUBLISH=$([int]$case.Publish)" -e "CONSUME=$([int]$case.Consume)" -e "STREAMS=$(if ($case.Streams) { $case.Streams } else { 4 })" worker
             $lost = ''
             if ($case.Fault) {
                 $deadline = (Get-Date).AddSeconds(120)

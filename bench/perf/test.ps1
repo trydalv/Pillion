@@ -8,10 +8,12 @@ param(
     [ValidateSet('none','key','partition')][string]$Ordering = 'none',
     [switch]$HotKey, [switch]$NativeFirst,
     [ValidateRange(0,262144)][int]$SlowEvery = 0,
-    [ValidateRange(1,1000)][int]$SlowMs = 5
+    [ValidateRange(1,1000)][int]$SlowMs = 5,
+    [ValidateSet(0,1,4,32,64,128,256)][int]$Callers = 0
 )
 $ErrorActionPreference = 'Stop'
 if ($Count % 64) { throw 'Count must be a multiple of 64.' }
+if ($Callers -and ($Rate -or $HotKey)) { throw 'Callers publish as fast as they can and share the keys. Leave out Rate and HotKey.' }
 if ($Rate -and $Count / $Rate -gt 60) { throw 'Limit scheduled traffic to 60 seconds per phase.' }
 # With order, the simulated delays can run one after another.
 $atOnce = if ($HotKey -or $Ordering -eq 'partition') { 1 } else { $Concurrency }
@@ -47,7 +49,7 @@ try {
         $options = @('run','--rm','--no-deps','-T','-e',"COUNT=$Count",'-e',"RUNS=$Runs",
             '-e',"RATE=$Rate",'-e',"PARTITIONS=$Partitions",'-e',"HOT=$([int]$HotKey.IsPresent)",
             '-e',"ORDERING=$($Ordering.ToLowerInvariant())",'-e',"SLOW_EVERY=$SlowEvery",'-e',"SLOW_MS=$SlowMs",
-            '-e',"CONCURRENCY=$Concurrency",'-e',"PARTITION_FETCH_KIB=$PartitionFetchKiB",'worker-bench') + $arms
+            '-e',"CONCURRENCY=$Concurrency",'-e',"PARTITION_FETCH_KIB=$PartitionFetchKiB",'-e',"CALLERS=$Callers",'worker-bench') + $arms
         Invoke-PerfDocker @options
     } finally {
         Invoke-PerfDocker down -v --rmi local

@@ -19,6 +19,7 @@ Look for **Verified both workers**. Keep the matching log and CSV under `bench/p
 .\bench\perf\test.ps1 -Count 65536 -Rate 5000 -Partitions 12 -Ordering partition -HotKey
 .\bench\perf\test.ps1 -Count 65536 -Rate 5000 -Partitions 12 -Ordering key
 .\bench\perf\test.ps1 -Count 65536 -Rate 5000 -Partitions 12 -SlowEvery 500 -SlowMs 25
+.\bench\perf\test.ps1 -Count 8192 -Partitions 12 -Callers 32
 ```
 
 Choose rates from pilot measurements. Reverse client order to check for broker warm-up effects. Use 3-10 measured runs and 64-262144 records in multiples of 64. A positive rate schedules bursts of 64 against a monotonic clock. Pacing waits run on the IO dispatcher so the receipt loop can continue. Late submissions retain their original due time. This bounded producer can fall behind. Inspect schedule delay and achieved rate before comparing latencies. A zero rate timestamps individual submissions as the producer accepts work, so it cannot reveal a growing upstream queue.
