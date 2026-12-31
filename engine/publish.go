@@ -209,12 +209,15 @@ func (s *server) Publish(stream pb.EventService_PublishServer) error {
 			})
 		}
 		wg.Wait()
-		var published, rejected, unknown int
+		var published, rejected, unknown, refused int
 		problems := map[string]int{}
 		for _, r := range receipts.Records {
 			switch r.Reason {
 			case "UNKNOWN_TOPIC", "NOT_AUTHORIZED", "NOT_AUTHENTICATED":
+				// Every event for this topic fails until somebody corrects the cause.
 				problems[r.Reason]++
+				refused++
+				continue
 			}
 			switch r.Outcome {
 			case pb.Publication_PUBLICATION_PUBLISHED:
@@ -231,7 +234,8 @@ func (s *server) Publish(stream pb.EventService_PublishServer) error {
 		s.metrics.count(binding, "publish", "published", published)
 		s.metrics.count(binding, "publish", "rejected", rejected)
 		s.metrics.count(binding, "publish", "unknown", unknown)
-		finishBatch(rejected+unknown > 0)
+		s.metrics.count(binding, "publish", "refused", refused)
+		finishBatch(rejected+unknown+refused > 0)
 		response := &pb.PublishResponse{Frame: &pb.PublishResponse_Receipts{Receipts: receipts}}
 		if err := bounded(stream.Context(), s.cfg.deadline(), func() error { return stream.Send(response) }); err != nil {
 			return err

@@ -219,7 +219,7 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) (err error) {
 	cfg := s.cfg.Subscriptions[name]
 	hello, err := s.open(req.GetBinding(), "subscription", cfg.Topic)
 	if err != nil {
-		new(recoveryState).ended(name, err, false, time.Now())
+		new(recoveryState).ended(nil, name, err, false, time.Now())
 		return err
 	}
 	w := session.New([16]byte(hello.Session))
@@ -258,7 +258,7 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) (err error) {
 	var p *poll
 	broken := false // a failed or stalled send may still run, and another must not overlap
 	defer func() {
-		state.ended(name, err, stream.Context().Err() != nil, time.Now())
+		state.ended(s.metrics, name, err, stream.Context().Err() != nil, time.Now())
 		owner.closing.Store(true)
 		// After an error, events can still wait in the application. Keep it from
 		// starting them, because leaving the group gives their partitions away.

@@ -110,6 +110,12 @@ func TestMissingTopic(t *testing.T) {
 			t.Errorf("not in the log: %s", line)
 		}
 	}
+	if !blocked(s.metrics, "ledger") {
+		t.Error("no signal for the stopped subscription")
+	}
+	if !exposed(s.metrics, `sidecar_events_total{binding="transfers",operation="publish",result="refused"} 1`) {
+		t.Error("the refused event is not counted")
+	}
 	t.Logf("MISSING_TOPIC_OK stopped_ms=%d", time.Since(began).Milliseconds())
 }
 
@@ -224,14 +230,14 @@ func TestEndedLog(t *testing.T) {
 	start := time.Unix(1000, 0)
 	var state recoveryState
 	lost := status.Error(codes.Unavailable, "fetch failed")
-	state.ended("orders", nil, false, start)
-	state.ended("orders", context.Canceled, true, start)
-	state.ended("orders", waiting, false, start)
+	state.ended(nil, "orders", nil, false, start)
+	state.ended(nil, "orders", context.Canceled, true, start)
+	state.ended(nil, "orders", waiting, false, start)
 	for i := range 90 {
-		state.ended("orders", lost, false, start.Add(time.Duration(i)*time.Second))
+		state.ended(nil, "orders", lost, false, start.Add(time.Duration(i)*time.Second))
 	}
-	state.ended("orders", status.Error(codes.DeadlineExceeded, "poll processing expired"), false, start.Add(90*time.Second))
-	state.ended("orders", status.Error(codes.FailedPrecondition, `Kafka has no topic "a"`), false, start)
+	state.ended(nil, "orders", status.Error(codes.DeadlineExceeded, "poll processing expired"), false, start.Add(90*time.Second))
+	state.ended(nil, "orders", status.Error(codes.FailedPrecondition, `Kafka has no topic "a"`), false, start)
 	want := `event=subscription_closed subscription="orders" reason=drained
 event=subscription_closed subscription="orders" reason=application_left
 event=subscription_interrupted subscription="orders" reason="fetch failed"
