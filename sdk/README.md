@@ -123,7 +123,7 @@ Use `(source, id)` as the deduplication key. The sample uses an in-memory set on
 | | Any order (`none`) | Strict order (`partition`) |
 | --- | --- | --- |
 | What a handler can rely on | Nothing about order. Two events with the same key can run at the same time. | Events of one partition run one at a time, as written. That covers all events with the same key while the key stays in one partition. |
-| Catching up with 5 ms of work per event | About 10,900 events per second | About 1,400 events per second |
+| Catching up with 5 ms of work per event | About 11,000 events per second | About 1,400 events per second |
 | What sets the pace | `concurrency` | The number of partitions and the busiest one. A higher `concurrency` than partitions does not help. |
 | An event that keeps failing | Stops the subscription | Stops the subscription after the other partitions finish their part of the batch |
 | An event the handler rejects | Stops the subscription, or goes to quarantine if that is configured | Same as an event that keeps failing |
