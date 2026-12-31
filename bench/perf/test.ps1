@@ -13,8 +13,10 @@ param(
 $ErrorActionPreference = 'Stop'
 if ($Count % 64) { throw 'Count must be a multiple of 64.' }
 if ($Rate -and $Count / $Rate -gt 60) { throw 'Limit scheduled traffic to 60 seconds per phase.' }
+# With order, the simulated delays can run one after another.
+$atOnce = if ($HotKey -or $Ordering -eq 'partition') { 1 } else { $Concurrency }
 if ($SlowEvery -and ([Math]::Ceiling(500 / $SlowEvery) * $SlowMs -gt 5000 -or
-        [Math]::Floor($Count / $SlowEvery) * $SlowMs -gt 30000)) {
+        [Math]::Floor($Count / $SlowEvery) * $SlowMs / $atOnce -gt 30000)) {
     throw 'Reduce simulated delays to leave time for page and round deadlines.'
 }
 $cliName = if ($env:OS -eq 'Windows_NT') { 'docker.exe' } else { 'docker' }

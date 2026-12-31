@@ -2,6 +2,7 @@ package perf
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.sync.Semaphore
 import org.apache.avro.generic.GenericData
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.consumer.KafkaConsumer
@@ -236,8 +237,13 @@ private class Worker(val arm: String) : AutoCloseable {
                         "key" -> records.groupBy { ByteBuffer.wrap(it.key()) }.values.toList()
                         else -> records.chunked(1)
                     }
-                    for (chunk in lanes.chunked(concurrency)) coroutineScope {
-                        chunk.forEach { lane -> launch { lane.forEach { process(it) } } }
+                    // Start the next lane as soon as a handler is free.
+                    val free = Semaphore(concurrency)
+                    coroutineScope {
+                        for (lane in lanes) {
+                            free.acquire()
+                            launch { try { lane.forEach { process(it) } } finally { free.release() } }
+                        }
                     }
                     val before = now()
                     c.commitSync()
