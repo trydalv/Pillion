@@ -20,7 +20,7 @@ For deployments, pin the exact image:
 @IMAGE@
 ```
 
-See [what is supported](https://github.com/trydalv/Pillion/blob/v@VERSION@/README.md#what-is-supported) and [what to know before you try it](https://github.com/trydalv/Pillion/blob/v@VERSION@/README.md#know-before-you-try-it).
+See [what it can do](https://github.com/trydalv/Pillion/blob/v@VERSION@/README.md#what-it-can-do), [what it cannot do yet](https://github.com/trydalv/Pillion/blob/v@VERSION@/README.md#what-it-cannot-do-yet) and [what it will never do](https://github.com/trydalv/Pillion/blob/v@VERSION@/README.md#what-it-will-never-do).
 
 ## Tests and benchmarks
 
