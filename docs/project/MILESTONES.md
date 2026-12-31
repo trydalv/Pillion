@@ -37,6 +37,7 @@ The maintainer will run these on a work computer and then in a proper work envir
 - [ ] **M2/M5** — Repeat with the organization's serializer, partitioner and existing topic profile. Rehearse mixed application and sidecar image releases and rollback.
 - [x] **M1/M3/M4** — Both clients passed all three phases and [16 offset audits](../evidence/worker-benchmark.md) on one partition with unordered handlers.
 - [x] **M1/M3/M4** — Check [worker concurrency, delays and ordering](../evidence/worker-benchmark.md) and reproduce the [ordered recovery frame count](../evidence/ordered-recovery.md) with direct poll measurements.
+- [x] **M1/M3/M4** — Repeat the [comparison with the native client](../evidence/benchmark-comparison.md) using the updated Kafka client, including handlers that do work.
 - [x] **M1/M3** — Simulate [catch-up under live traffic on three brokers](../evidence/ordered-recovery.md#live-catch-up-across-three-brokers) with balanced, idle-broker and hot-partition input.
 - [x] **M3** — Confirm the single-slot stall on [real Kafka](../evidence/ordered-recovery.md#fetch-policies-on-three-kafka-brokers) and compare fetch policies with peak memory.
 - [x] **M3** — [Allow one fetch per broker](../evidence/ordered-recovery.md#fix-applied-to-the-engine), remove the poll byte rejection it exposed and repeat the engine, recovery and SDK suites.
