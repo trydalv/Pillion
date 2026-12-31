@@ -121,6 +121,7 @@ It is optional and off by default. The template has been checked offline, but no
 ### Know before you try it
 
 - **Existing topics need two headers.** Consumed records must carry `sidecar.source` and `sidecar.event-id`. The sidecar adds them when it publishes. Other producers must add them, or the subscription stops.
+- **Topics must already exist.** Pillion never creates them, even if the broker allows it.
 - **An unknown receipt is not retried for you.** The event may or may not be in Kafka. Your application decides whether to send it again.
 - **Each publishing stream waits for one batch before sending the next.** This favors clear receipts over maximum throughput.
 - **Avro only.** Schema references are not supported in Confluent mode.
@@ -133,6 +134,11 @@ It is optional and off by default. The template has been checked offline, but no
 
 **Next, before a first pilot**
 
+- One rule for every handler failure: stop after three attempts and log each one. An option to wait and keep trying instead.
+- Reading Avro topics that other applications write
+- Clear errors for missing topics and configuration mistakes
+- Metrics and traces that can be collected from outside the pod
+- An overnight test with several sidecars
 - Checks on Confluent Cloud with real Avro topics
 - Measured limits per pod, plus readiness and alert wiring
 - A staging rollout with rollback

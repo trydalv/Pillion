@@ -2,7 +2,7 @@
 
 [Agent handoff](../../AGENTS.md) · [Architecture](../design/ARCHITECTURE.md) · [Protocol](../design/PROTOCOL.md) · [Operations](../operations/OPERATIONS.md) · [Verification](VERIFICATION.md)
 
-**Current state, 30 December 2026** — Local delivery and recovery checks passed in the project working tree. M3 and M4 check marks refer to their original local scope. M1 capacity, M2 interoperability with existing applications, M5 cloud qualification, M6 sustained recovery and M7 rollout remain open. Read the [engineering review](REVIEW.md) before starting new work. The original milestone numbers group the evidence. Use the sequence below for execution.
+**Current state, 31 December 2026** — Local delivery and recovery checks passed in the project working tree. M3 and M4 check marks refer to their original local scope. M1 capacity, M2 interoperability with existing applications, M5 cloud qualification, M6 sustained recovery and M7 rollout remain open. Read the [engineering review](REVIEW.md) before starting new work. The original milestone numbers group the evidence. Use the sequence below for execution.
 
 ## Revised work order
 
@@ -14,7 +14,31 @@
 | 4 | Platform, clean checkout and staging | Reproduce the candidate in CI. Validate fixed replicas, permissions, rotation, recovery and rollback with the same artifacts. Repeat load and fault tests under agreed limits. |
 | 5 | Platform and service owner, staging | Test KEDA against the fixed baseline only where lag scaling is useful. Complete the soak, agree on-call responsibilities and record the M8 decision for each workload. |
 
-**Next local task** — Finish the open items in the [first release review](../evidence/release-review.md#before-publishing). The consumer now [survives a broker failure](../evidence/coordinator-loss.md). Keep [M5 wiring](../../deployment/confluent/README.md), live authorization and Argo CD in the work environment. Defer the shared application template. No changes to topic or ACL ownership.
+**Next local task** — Work through the list [before the pilot](#before-the-pilot). The consumer now [survives a broker failure](../evidence/coordinator-loss.md). Keep [M5 wiring](../../deployment/confluent/README.md), live authorization and Argo CD in the work environment. Defer the shared application template. No changes to topic or ACL ownership.
+
+## Decisions on 31 December 2026
+
+- **A failing handler stops the subscription.** This happens after three attempts, for any exception, and also when many events fail at once. Crashing early gives direct feedback. A subscription can instead be set to wait and try again. Every attempt shows in logs and metrics.
+- **Pillion reads topics that other applications write.** An event without the `sidecar.` headers gets an ID from its position in Kafka. This covers Avro with Schema Registry.
+- **Pillion never creates topics.** Whoever runs Kafka creates them. A missing topic gives a clear error.
+- **Adding partitions works as in Kafka.** `stop` ends the consumer, like Kafka's `none`. `earliest` reads a new partition from the start. There is no special rule on top.
+- **Metrics and traces can leave the pod.** Dashboards and alerts belong in the organization's own systems. Messaging stays inside the pod.
+- **An easy start comes before more speed.** A team should be able to begin without asking the authors.
+
+### Before the pilot
+
+In this order:
+
+- [ ] Use one rule for handler failures, with the option to wait and visible attempts.
+- [ ] Give clear errors for missing topics and wrong settings, and log why a subscription ended.
+- [ ] Let an application call `publish` from more than four places at once.
+- [ ] Correct the two log alerts, and keep an alert active until its cause is gone. Test that each one fires.
+- [ ] Read Avro topics that other applications write.
+- [ ] Allow metrics and traces to be collected from outside the pod.
+- [ ] Explain in the guide what happens when partitions are added.
+- [ ] Run two sidecars overnight with order per key, while brokers, sidecars and applications are stopped now and then.
+- [ ] Test handlers on several threads, and measure the delay with evenly spread events.
+- [ ] Remove the finished fetch experiments from the engine.
 
 ## Planned work environment checks, from January 2027
 
