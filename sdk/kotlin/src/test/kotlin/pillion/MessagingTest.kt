@@ -1,6 +1,7 @@
 package pillion
 
 import com.google.protobuf.ByteString
+import io.grpc.Metadata
 import io.grpc.Status
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -183,6 +184,57 @@ private class PrefetchPeer(
     }
 }
 
+/** Follows the sidecar's rule: an event that fails three times or is rejected ends the stream. "skipped" goes to quarantine. */
+private class FailurePeer(private vararg val ids: String) : EventServiceGrpcKt.EventServiceCoroutineImplBase() {
+    val reasons = CopyOnWriteArrayList<String>()
+
+    private fun delivery(id: String, attempt: Int) = Delivery.newBuilder().setAttempt(attempt)
+        .setToken(ByteString.copyFromUtf8("$id/$attempt"))
+        .setEvent(Event.newBuilder().setId(id).setSource("test").setWriter("text").setPayload(ByteString.EMPTY)).build()
+
+    private fun ended(result: ProcessingResult, what: String) = Status.ABORTED
+        .withDescription("the event at partition 3 offset 17 $what")
+        .asException(Metadata().apply {
+            put(Metadata.Key.of("sidecar-token-bin", Metadata.BINARY_BYTE_MARSHALLER), result.token.toByteArray())
+        })
+
+    override fun subscribe(requests: Flow<SubscribeRequest>): Flow<SubscribeResponse> = flow {
+        val open = mutableMapOf<ByteString, Delivery>()
+        var draining = false
+        suspend fun deliver(records: List<Delivery>) {
+            if (records.isEmpty()) return
+            records.associateByTo(open) { it.token }
+            emit(SubscribeResponse.newBuilder().setBatch(Deliveries.newBuilder().addAllRecords(records)).build())
+        }
+        requests.takeWhile { frame ->
+            if (frame.hasOpen()) {
+                val opened = Subscribed.newBuilder().setStream(session).setOrdering(Ordering.ORDERING_NONE)
+                    .setReturnsUnstarted(true).setMaxAttempts(3)
+                emit(SubscribeResponse.newBuilder().setOpened(opened).build())
+                deliver(ids.map { delivery(it, 1) })
+            }
+            if (frame.hasResults()) {
+                deliver(frame.results.recordsList.mapNotNull { result ->
+                    val sent = checkNotNull(open.remove(result.token))
+                    if (result.outcome == Processing.PROCESSING_SUCCESS) return@mapNotNull null
+                    reasons += result.reason
+                    if (result.outcome == Processing.PROCESSING_REJECT) {
+                        if (sent.event.id == "skipped") return@mapNotNull null
+                        throw ended(result, "was rejected")
+                    }
+                    if (sent.attempt == 3) throw ended(result, "failed 3 times")
+                    delivery(sent.event.id, sent.attempt + 1)
+                })
+            }
+            if (frame.hasDrain()) draining = true
+            if (draining && open.isEmpty()) {
+                emit(SubscribeResponse.newBuilder().setDrained(Drained.getDefaultInstance()).build())
+                false
+            } else true
+        }.collect()
+    }
+}
+
 private suspend fun withClient(
     peer: EventServiceGrpcKt.EventServiceCoroutineImplBase,
     test: suspend CoroutineScope.(Messaging) -> Unit
@@ -299,14 +351,104 @@ class MessagingTest {
         }
     }
 
-    @Test fun handlerUnavailableIsNotATransportRetry() = runBlocking {
-        val peer = Faults()
+    @Test fun olderSidecarEndsOnTheFirstException() = runBlocking {
+        val peer = Faults() // announces no attempts
         withClient(peer) { sdk ->
             val err = assertFails { sdk.subscribe("in", Text) { throw Status.UNAVAILABLE.asRuntimeException() } }
             assertEquals(Status.Code.UNAVAILABLE, Status.fromThrowable(err).code)
             assertEquals(SubscriptionState.FAILED, sdk.subscriptionStates.value["in"])
             assertEquals(2, peer.subscriptions.get()) // First RPC failed, second reached the handler.
             assertEquals(0, peer.successes.get())
+        }
+    }
+
+    @Test fun exceptionIsRetriedAndThenReported() = runBlocking {
+        val peer = FailurePeer("good", "skipped", "bad", "worse")
+        withClient(peer) { sdk ->
+            val attempts = CopyOnWriteArrayList<Pair<String, Int>>()
+            // Several events fail. The error belongs to the one that the sidecar names. A status
+            // from the handler's own call must not look like a lost sidecar.
+            val failure = assertFailsWith<HandlerFailed> {
+                sdk.subscribe("orders", Text) {
+                    attempts += it.id to it.attempt
+                    if (it.id == "skipped") throw RejectEvent()
+                    if (it.id != "good") throw Status.UNAVAILABLE.withDescription("${it.id} ${it.attempt}").asRuntimeException()
+                }
+            }
+            assertEquals("Subscription orders stopped: the event at partition 3 offset 17 failed 3 times", failure.message)
+            assertEquals("UNAVAILABLE: ${failure.eventId} 3", failure.cause?.message)
+            assertEquals(listOf(1, 2, 3), attempts.filter { it.first == failure.eventId }.map { it.second })
+            assertEquals(1, attempts.count { it.first == "good" })
+            assertEquals(Status.Code.ABORTED, Status.fromThrowable(failure.suppressed.single()).code)
+            assertEquals(setOf("RejectEvent", "StatusRuntimeException"), peer.reasons.toSet())
+            assertEquals(SubscriptionState.FAILED, sdk.subscriptionStates.value["orders"])
+        }
+    }
+
+    @Test fun rejectionKeepsItsReason() = runBlocking {
+        val peer = FailurePeer("bad")
+        withClient(peer) { sdk ->
+            val failure = assertFailsWith<HandlerFailed> {
+                sdk.subscribe("orders", Text) { throw RejectEvent("no such order", NoSuchElementException("17")) }
+            }
+            assertEquals("Subscription orders stopped: the event at partition 3 offset 17 was rejected", failure.message)
+            assertTrue(failure.cause is RejectEvent && failure.cause?.message == "no such order")
+            assertEquals(listOf("NoSuchElementException"), peer.reasons.toList())
+        }
+    }
+
+    @Test fun timeoutInsideTheHandlerIsAFailedAttempt() = runBlocking {
+        val peer = FailurePeer("slow")
+        withClient(peer) { sdk ->
+            val stop = CompletableDeferred<Unit>()
+            sdk.subscribe("orders", Text, drain = stop) {
+                if (it.attempt < 3) withTimeout(1) { awaitCancellation() }
+                stop.complete(Unit)
+            }
+            assertEquals(List(2) { "TimeoutCancellationException" }, peer.reasons.toList())
+            assertEquals(SubscriptionState.STOPPED, sdk.subscriptionStates.value["orders"])
+        }
+    }
+
+    @Test fun nothingButTheHandlersExceptionsCountsAsAnAttempt() = runBlocking {
+        val peer = FailurePeer("one")
+        withClient(peer) { sdk ->
+            assertFailsWith<NotImplementedError> { sdk.subscribe("orders", Text) { TODO("later") } }
+            assertEquals(SubscriptionState.FAILED, sdk.subscriptionStates.value["orders"])
+            val unreadable = object : Codec<String> by Text {
+                override fun decode(writer: String, bytes: ByteArray) = throw IllegalArgumentException("unreadable")
+            }
+            val failure = assertFailsWith<IllegalArgumentException> { sdk.subscribe("orders", unreadable) { fail("unexpected event") } }
+            assertEquals("unreadable", failure.message)
+            assertFailsWith<IllegalArgumentException> { sdk.subscribeBatch("orders", unreadable) { fail("unexpected event") } }
+            val canceled = assertFailsWith<CancellationException> { sdk.subscribe("orders", Text) { throw CancellationException("stop") } }
+            assertEquals("stop", canceled.message)
+            assertEquals(SubscriptionState.STOPPED, sdk.subscriptionStates.value["orders"])
+            assertTrue(peer.reasons.isEmpty())
+        }
+    }
+
+    @Test fun failedBatchIsRetriedAndThenReported() = runBlocking {
+        val peer = FailurePeer("a", "b")
+        withClient(peer) { sdk ->
+            val attempts = CopyOnWriteArrayList<Pair<String, Int>>()
+            val failure = assertFailsWith<HandlerFailed> {
+                sdk.subscribeBatch("orders", Text) { batch ->
+                    attempts += batch.map { it.id to it.attempt }
+                    error("database down")
+                }
+            }
+            assertEquals("database down", failure.cause?.message)
+            for (id in listOf("a", "b")) assertEquals(listOf(1, 2, 3), attempts.filter { it.first == id }.map { it.second })
+            assertEquals(setOf("IllegalStateException"), peer.reasons.toSet())
+            // A returned decision has no exception.
+            val decided = assertFailsWith<HandlerFailed> {
+                sdk.subscribeBatch("orders", Text) { batch -> batch.map { if (it.id == "b") Decision.REJECT else Decision.SUCCESS } }
+            }
+            assertEquals("b", decided.eventId)
+            assertNull(decided.cause)
+            val short = assertFailsWith<IllegalStateException> { sdk.subscribeBatch("orders", Text) { emptyList() } }
+            assertEquals("One decision required per event", short.message)
         }
     }
 

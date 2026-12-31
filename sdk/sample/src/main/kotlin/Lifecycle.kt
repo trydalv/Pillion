@@ -136,6 +136,28 @@ suspend fun runLifecycle(codec: Codec<Transfer>, broken: Codec<Transfer>) = with
             }
             checkpoint(136, 135)
             println("READER_RECOVERY_OK")
+
+            // A handler that throws gets the event three times. Then the application gets its exception.
+            publish("failing")
+            val tried = mutableListOf<Int>()
+            val stopped = withTimeout(20000) {
+                runCatching {
+                    sdk.subscribe("ledger", codec) {
+                        tried += it.attempt
+                        error("attempt ${it.attempt} of ${it.id}")
+                    }
+                }.exceptionOrNull()
+            }
+            check(stopped is HandlerFailed && stopped.eventId == "failing" && stopped.cause?.message == "attempt 3 of failing")
+            check(tried == listOf(1, 2, 3) && sdk.subscriptionStates.value["ledger"] == SubscriptionState.FAILED)
+            checkpoint(136, 135)
+            val fixed = CompletableDeferred<Unit>()
+            sdk.subscribe("ledger", codec, drain = fixed) {
+                check(it.id == "failing" && it.attempt == 1)
+                fixed.complete(Unit)
+            }
+            checkpoint(137, 135)
+            println("HANDLER_FAILURE_OK attempts=${tried.size} message=${stopped.message}")
             println("LIFECYCLE_OK subscriptions=2 effects=6 replay_attempts=2 forced_ms=$forcedMillis")
         }
     } finally {

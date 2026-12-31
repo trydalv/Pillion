@@ -48,10 +48,7 @@ func TestBreaker(t *testing.T) {
 			t.Fatal("failure threshold")
 		}
 	}
-	if !b.Open(now.Add(40*time.Second)) || b.Open(now.Add(41*time.Second)) {
-		t.Fatal("cooldown")
-	}
-	if b.Fail(Position{2, 1}, now.Add(41*time.Second)) {
+	if b.Fail(Position{2, 1}, now.Add(12*time.Second)) {
 		t.Fatal("never recovered")
 	}
 }

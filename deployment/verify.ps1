@@ -19,5 +19,5 @@ foreach ($value in @($config.Broker,$config.Subscriptions.incoming.Group,$config
     if (!$scaler[0].Contains($value)) { throw "Scaler mismatch for $value" }
 }
 $dashboard=Get-Content -Raw -Encoding utf8 (Join-Path $PSScriptRoot 'observability/dashboard.json') | ConvertFrom-Json
-if ($dashboard.panels.Count -ne 8) { throw 'Dashboard panels missing' }
+if ($dashboard.panels.Count -ne 9) { throw "Expected 9 dashboard panels but found $($dashboard.panels.Count)" }
 Write-Output 'M7_RENDER_OK'

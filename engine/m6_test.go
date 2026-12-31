@@ -41,7 +41,7 @@ func m6Config(t *testing.T) Config {
 	}
 	c.Destinations = map[string]string{"transfers": m6Source}
 	c.Subscriptions = map[string]Subscription{
-		"recovery": {Topic: m6Source, Group: "m6-worker", Ordering: "none", QuarantineTopic: m6DLQ, MissingOffset: "earliest"},
+		"recovery": {Topic: m6Source, Group: "m6-worker", Ordering: "none", QuarantineTopic: m6DLQ, MissingOffset: "earliest", OnFailure: "wait"},
 		"ordered":  {Topic: m6Source, Group: "m6-ordered", Ordering: "partition", MissingOffset: "earliest"},
 		"new":      {Topic: m6Source, Group: "m6-uninitialized", Ordering: "partition", MissingOffset: "stop"},
 	}
@@ -302,7 +302,7 @@ func m6Poison(t *testing.T, ctx context.Context, cl pb.EventServiceClient, s *se
 		d := m6Receive(t, ordered, "0")
 		ack(t, ordered, d.Token, pb.Processing_PROCESSING_RETRY)
 	}
-	if _, err = ordered.Recv(); status.Code(err) != codes.FailedPrecondition {
+	if _, err = ordered.Recv(); status.Code(err) != codes.Aborted {
 		t.Fatal("poison bypass", err)
 	}
 	m6Position(t, ctx, s.producer, "m6-ordered", -1)
@@ -322,7 +322,7 @@ func m6Poison(t *testing.T, ctx context.Context, cl pb.EventServiceClient, s *se
 	}
 	retry := subscribe(t, ctx, cl, "recovery", 1)
 	if _, err = retry.Recv(); status.Code(err) != codes.Unavailable {
-		t.Fatal("cooldown not enforced", err)
+		t.Fatal("opened again without a pause", err)
 	}
 	m6Position(t, ctx, s.producer, "m6-worker", -1)
 	t.Log("M6_BLOCK_OK ordered_attempts=3 outage_rejections=5 commits=0")
@@ -391,7 +391,7 @@ func TestM6Recovery(t *testing.T) {
 		}
 	})
 	// Use a separate group member for the failure wave. A fresh process has
-	// no local cooldown state, but must still resume at the broker checkpoint.
+	// no memory of the failures, but must still resume at the broker checkpoint.
 	peer, err := start(cfg, ctx.Done())
 	check(t, err)
 	listener, err := net.Listen("tcp", "127.0.0.1:0")

@@ -8,6 +8,13 @@ groups:
           severity: warning
         annotations:
           summary: "Check {{ $labels.binding }} for {{ $labels.result }} and follow the recovery runbook"
+      # Stays active until the subscription works again, unlike the counters above.
+      - alert: SidecarSubscriptionBlocked
+        expr: max by (namespace, workload, binding) (sidecar_subscription_blocked) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.binding }} is held up by an event that failed for the last time. Look for record_blocked in the log"
       - alert: SidecarDeliveryStalled
         expr: |
           (min_over_time(sidecar_inflight_records[2m]) > 0)

@@ -11,7 +11,27 @@ tests:
         values: '0 1 1 1 1 1'
       - series: 'sidecar_events_total{namespace="dev",workload="worker",pod="b",binding="orders",operation="handler",result="success"}'
         values: '0+1x5'
+      # Pod a fails at 2m and the repair works from 5m on. Pod b takes over meanwhile.
+      - series: 'sidecar_subscription_blocked{namespace="dev",workload="worker",pod="a",binding="orders"}'
+        values: '0 0 1 1 1 0 0'
+      - series: 'sidecar_subscription_blocked{namespace="dev",workload="worker",pod="b",binding="orders"}'
+        values: '0 0 0 1 1 1 0'
     alert_rule_test:
+      - eval_time: 1m
+        alertname: SidecarSubscriptionBlocked
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: SidecarSubscriptionBlocked
+        exp_alerts: &blocked
+          - exp_labels: {namespace: dev, workload: worker, binding: orders, severity: critical}
+            exp_annotations:
+              summary: orders is held up by an event that failed for the last time. Look for record_blocked in the log
+      - eval_time: 5m
+        alertname: SidecarSubscriptionBlocked
+        exp_alerts: *blocked
+      - eval_time: 6m
+        alertname: SidecarSubscriptionBlocked
+        exp_alerts: []
       - eval_time: 3m
         alertname: SidecarRecoveryRequired
         exp_alerts:

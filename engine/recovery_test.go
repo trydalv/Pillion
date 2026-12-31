@@ -84,20 +84,49 @@ func failingWindow(t *testing.T, n int) (*poll, *pb.Results, *session.Window) {
 	return p, results, w
 }
 func TestNoMassQuarantine(t *testing.T) {
-	state := &recoveryState{}
-	cfg := Subscription{Ordering: "none", QuarantineTopic: "quarantine", WarnAgeSeconds: 60}
+	for setting, code := range map[string]codes.Code{"": codes.Aborted, "stop": codes.Aborted, "wait": codes.Unavailable} {
+		state := &recoveryState{}
+		cfg := Subscription{Ordering: "none", QuarantineTopic: "quarantine", WarnAgeSeconds: 60, OnFailure: setting}
+		p, b := failingPage(t, 5)
+		state.watch("example", cfg, p, time.Now())
+		if state.lastWarning.IsZero() {
+			t.Fatal("no retention signal")
+		}
+		s := &server{}
+		// There is deliberately no producer. Any write is a failure.
+		err := s.resolve(context.Background(), "example", cfg, state, p, b)
+		if status.Code(err) != code || time.Now().Before(state.waitUntil) != (setting == "wait") || p.Pending() != 5 {
+			t.Fatal("outage mishandled", err)
+		}
+		p.Commit(func([]int) error { t.Fatal("committed outage"); return nil })
+	}
+}
+
+// Only rejections count towards that limit. A failed attempt gets its next one,
+// also where quarantine is configured.
+func TestRetriesAreNoOutage(t *testing.T) {
 	p, b := failingPage(t, 5)
-	state.watch("example", cfg, p, time.Now())
-	if state.lastWarning.IsZero() {
-		t.Fatal("no retention signal")
+	for _, r := range b.Records {
+		r.Outcome = pb.Processing_PROCESSING_RETRY
 	}
-	s := &server{}
-	// There is deliberately no producer. Any write is a failure.
-	err := s.resolve(context.Background(), "example", cfg, state, p, b)
-	if status.Code(err) != codes.Unavailable || !state.breaker.Open(time.Now()) || p.Pending() != 5 {
-		t.Fatal("outage mishandled", err)
+	cfg := Subscription{Ordering: "none", QuarantineTopic: "quarantine"}
+	if err := (&server{}).resolve(context.Background(), "example", cfg, &recoveryState{}, p, b); err != nil {
+		t.Fatal("five failed attempts ended the stream", err)
 	}
-	p.Commit(func([]int) error { t.Fatal("committed outage"); return nil })
+	if again, err := p.Page.Next(time.Now().Add(time.Second), 5); err != nil || len(again) != 5 {
+		t.Fatalf("%d of 5 failed events came again: %v", len(again), err)
+	}
+}
+func TestFailureConfig(t *testing.T) {
+	raw, err := os.ReadFile("local.json")
+	check(t, err)
+	for value, valid := range map[string]bool{"stop": true, "wait": true, "skip": false, "Wait": false} {
+		text := strings.Replace(string(raw), `"Ordering":"partition"`, `"Ordering":"partition","OnFailure":"`+value+`"`, 1)
+		c, err := load(strings.NewReader(text))
+		if (err == nil) != valid || valid && c.Subscriptions["ledger"].OnFailure != value {
+			t.Fatal(value, err)
+		}
+	}
 }
 func TestFailedQuarantine(t *testing.T) {
 	p, b := failingPage(t, 1)

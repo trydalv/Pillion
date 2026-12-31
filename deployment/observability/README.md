@@ -6,7 +6,7 @@ Both example configurations enable `GET http://127.0.0.1:9464/metrics`. Omit `Me
 
 1. Merge the scrape job below into the Pod-local collector's Prometheus receiver. Supply namespace, workload and pod labels at collection time, using the downward API or your platform's resource mapping. Keep `job=pillion` and a distinct series per pod. Verify labels in the destination before importing the [Grafana dashboard](dashboard.json).
 2. For traces, add `"OTLP":"127.0.0.1:4317","TraceSample":0.01` to the sidecar JSON and enable an OTLP gRPC receiver there. Omit both to disable. The local hop is plaintext. Configure authenticated export to your backend in the collector. No exporter or collector is needed for normal delivery.
-3. Test [Prometheus rules](rules.yaml) from this directory with `promtool test rules test.yaml`. Set contact points and tune windows before enabling notifications. The [Loki rules](recovery.loki.yaml) cover log events even when no metric baseline exists. Deduplicate overlapping notifications.
+3. Test [Prometheus rules](rules.yaml) from this directory with `promtool test rules test.yaml`. Set contact points and tune windows before enabling notifications. `SidecarSubscriptionBlocked` is the one to page on: a subscription has stopped or waits because an event failed for the last time. The [Loki rules](recovery.loki.yaml) cover log events even when no metric baseline exists. Deduplicate overlapping notifications.
 4. Exercise a failing handler, a missing offset and collector loss using synthetic traffic. Verify incident routing, recovery and the [operator procedure](../../docs/operations/RECOVERY.md). Check deployment availability independently. A missing collector cannot report its own scrape failures.
 
 ```yaml
@@ -28,8 +28,10 @@ scrape_configs:
 | --- | --- |
 | `sidecar_events_total` | Publish, delivery and handler counts are records or attempts. Commit counts are calls. The handler result `returned` counts events given back during shutdown before any handler saw them. It is not an error. A confirmed publish may still lose its gRPC receipt. Reconcile unknown outcomes by stable identity. |
 | `sidecar_streams`, `sidecar_inflight_records` | Open streams and records awaiting handler replies. This includes up to 64 records per stream that wait in the application for a free handler. A zero-credit stream can be open without joining Kafka. Check application capacity, restarts and group lag when progress stops. |
+| `sidecar_subscription_blocked` | 1 once an event has failed for the last time. It returns to 0 after the subscription has been open for a minute without another such failure, or when the sidecar restarts. Follow the [blocked event steps](../../docs/operations/OPERATIONS.md#diagnostics-and-response). |
 | `sidecar_operation_seconds` | Publish batch through Kafka callback, gRPC delivery send or Kafka commit. Measure business processing separately. |
 | `sidecar_oldest_fetch_age_seconds` | Oldest timestamp in each decoded page. Clock skew, idle periods and stalled fetching affect it. Use broker group lag and retention monitoring independently. |
+| Failed attempts | Each one is a log line, `event=handler_failed`, with partition, offset, attempt and type of the exception. `sidecar_events_total` counts all of them under operation `handler`. |
 | Recovery and quarantine | Check JSON log messages for partition, offset and failure class. Stop replay on ambiguous writes. Deduplicate copies by subscription, group, topic, partition and offset before authorization. |
 
 Spans use batch-level sampling and link valid `traceparent` headers already present on records. They do not synthesize or propagate missing headers. The bounded exporter drops spans on overload. Do not infer event counts from traces. Test telemetry overhead at pilot load. Application logs and deployment labels must separately follow the organization's privacy rules.

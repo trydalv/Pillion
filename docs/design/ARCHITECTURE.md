@@ -116,8 +116,9 @@ With `key`, a missing key is different from an empty key. Records without a key 
 
 ## Recovery policy
 
-- Retry transient failures with bounded exponential backoff and jitter. Count attempts per delivery chain. In-memory budgets reset on restart. Durable cross-restart budgets require an additional design decision.
-- For repeated failures across many records or a disconnected application, suspend affected delivery, probe for recovery and alert. Avoid mass quarantine during an outage.
+- Retry failures with bounded exponential backoff and jitter. Count attempts per delivery chain. In-memory budgets reset on restart. Durable cross-restart budgets require an additional design decision.
+- After the last attempt, stop the subscription and give the application its own exception. One rule covers a single bad record and a full outage, so that a failure is seen at once. A service can choose to wait and try again instead. Log every attempt, and show a blocked subscription in the metrics until it works again.
+- Never let a handler that rejects everything move a whole topic into quarantine.
 - For a permanently invalid record where policy allows skipping, preserve original key, value, headers, source location, subscription, event identity, schema metadata, timestamps and sanitized reason. Confirm the dead-letter topic write before resolving the source. If that write fails or is uncertain, keep the source unresolved. A crash between publish and commit can duplicate the dead letter.
 - Detect missing, expired or out-of-range offsets. Set an explicit start policy for approved new subscriptions. Stop and escalate unexpected loss of progress. Do not silently reset to latest. Alert before lag exceeds retention.
 

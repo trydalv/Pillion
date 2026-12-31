@@ -29,6 +29,7 @@ type telemetry struct {
 	registry         *prometheus.Registry
 	counts           *prometheus.CounterVec
 	active, inflight *prometheus.GaugeVec
+	blocked          *prometheus.GaugeVec
 	seconds          *prometheus.HistogramVec
 	age              *prometheus.HistogramVec
 	http             *http.Server
@@ -43,15 +44,21 @@ func newTelemetry() *telemetry {
 		counts:   prometheus.NewCounterVec(prometheus.CounterOpts{Name: "sidecar_events_total", Help: "Sidecar operations by binding and result. Delivery counts include retries."}, []string{"binding", "operation", "result"}),
 		active:   prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "sidecar_streams", Help: "Currently open messaging streams."}, []string{"binding", "direction"}),
 		inflight: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "sidecar_inflight_records", Help: "Dispatched records awaiting a handler result."}, []string{"binding"}),
+		blocked:  prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "sidecar_subscription_blocked", Help: "1 after an event failed for the last time, until a minute passes without another failure."}, []string{"binding"}),
 		seconds:  prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "sidecar_operation_seconds", Help: "Elapsed time per batch or commit.", Buckets: []float64{.001, .005, .01, .025, .05, .1, .25, .5, 1, 3, 10, 30}}, []string{"binding", "operation"}),
 		age:      prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "sidecar_oldest_fetch_age_seconds", Help: "Age of the oldest timestamp in each nonempty fetch.", Buckets: []float64{1, 10, 60, 300, 1800, 3600, 21600, 86400, 604800}}, []string{"binding"}),
 	}
-	m.registry.MustRegister(m.counts, m.active, m.inflight, m.seconds, m.age, collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
+	m.registry.MustRegister(m.counts, m.active, m.inflight, m.blocked, m.seconds, m.age, collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	return m
 }
 func (m *telemetry) count(binding, operation, result string, n int) {
 	if m != nil && n > 0 {
 		m.counts.WithLabelValues(binding, operation, result).Add(float64(n))
+	}
+}
+func (m *telemetry) block(binding string, value float64) {
+	if m != nil {
+		m.blocked.WithLabelValues(binding).Set(value)
 	}
 }
 func (m *telemetry) handler() http.Handler {
@@ -74,6 +81,7 @@ func (m *telemetry) start(ctx context.Context, c Config) error {
 		}
 		m.active.WithLabelValues(binding, "subscribe")
 		m.inflight.WithLabelValues(binding)
+		m.blocked.WithLabelValues(binding)
 	}
 	for binding := range c.Destinations {
 		for _, result := range []string{"published", "unknown", "rejected"} {
