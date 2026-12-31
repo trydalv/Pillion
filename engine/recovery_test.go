@@ -101,6 +101,22 @@ func TestNoMassQuarantine(t *testing.T) {
 		p.Commit(func([]int) error { t.Fatal("committed outage"); return nil })
 	}
 }
+
+// Only rejections count towards that limit. A failed attempt gets its next one,
+// also where quarantine is configured.
+func TestRetriesAreNoOutage(t *testing.T) {
+	p, b := failingPage(t, 5)
+	for _, r := range b.Records {
+		r.Outcome = pb.Processing_PROCESSING_RETRY
+	}
+	cfg := Subscription{Ordering: "none", QuarantineTopic: "quarantine"}
+	if err := (&server{}).resolve(context.Background(), "example", cfg, &recoveryState{}, p, b); err != nil {
+		t.Fatal("five failed attempts ended the stream", err)
+	}
+	if again, err := p.Page.Next(time.Now().Add(time.Second), 5); err != nil || len(again) != 5 {
+		t.Fatalf("%d of 5 failed events came again: %v", len(again), err)
+	}
+}
 func TestFailureConfig(t *testing.T) {
 	raw, err := os.ReadFile("local.json")
 	check(t, err)

@@ -437,18 +437,24 @@ func TestFailureWaits(t *testing.T) {
 	if !slices.ContainsFunc(again, func(a attempt) bool { return a.id == "2-4" }) {
 		t.Fatalf("the failed event is missing in %v", again)
 	}
-	// The signal clears once a stream has worked for a while.
+	// The signal clears once a stream has worked for a while. The time since the
+	// failure proves nothing.
 	defer func(d time.Duration) { steadyAfter = d }(steadyAfter)
 	steadyAfter = time.Second
+	time.Sleep(steadyAfter)
 	if !blocked(s.metrics, "ledger") {
 		t.Fatal("no signal")
 	}
+	began := time.Now()
 	sub, _, err := reopen(t, ctx, cl, 1)
 	check(t, err)
-	for began := time.Now(); blocked(s.metrics, "ledger"); time.Sleep(50 * time.Millisecond) {
+	for ; blocked(s.metrics, "ledger"); time.Sleep(50 * time.Millisecond) {
 		if time.Since(began) > 5*time.Second {
 			t.Fatal("the signal never clears")
 		}
+	}
+	if worked := time.Since(began); worked < steadyAfter {
+		t.Fatalf("the signal cleared after %v", worked)
 	}
 	drain(t, sub)
 	finish(t, sub)
