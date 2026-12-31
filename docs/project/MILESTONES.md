@@ -38,7 +38,7 @@ In this order:
 - [x] Explain in the guide what [happens when partitions are added](../operations/OPERATIONS.md#adding-partitions).
 - [ ] Run two sidecars overnight with order per key, while brokers, sidecars and applications are stopped now and then.
 - [ ] Test handlers on several threads, and measure the delay with evenly spread events.
-- [ ] Remove the finished fetch experiments from the engine.
+- [x] Remove the finished fetch experiments from the engine.
 
 ## Planned work environment checks, from January 2027
 

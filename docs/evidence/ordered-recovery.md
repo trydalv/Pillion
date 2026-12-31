@@ -42,7 +42,7 @@ The [page tests](../../engine/internal/delivery/partition_mix_test.go) confirm t
 
 ## Loopback evidence
 
-The [simulator harness](../../engine/simulator/poll_mix_test.go) runs isolated one- and three-broker kfake clusters. It launches a separate [engine test](../../engine/poll_mix_test.go) so the consumer uses the engine's pinned client. No additional dependencies. The [30 observations](data/poll-mix.csv) came from a single run of `go -C engine/simulator test -count=1 -v -run '^TestPollMix$' .`.
+The [simulator harness](https://github.com/trydalv/Pillion/blob/98beb20/engine/simulator/poll_mix_test.go) runs isolated one- and three-broker kfake clusters. It launches a separate [engine test](https://github.com/trydalv/Pillion/blob/98beb20/engine/poll_mix_test.go) so the consumer uses the engine's pinned client. No additional dependencies. The [30 observations](data/poll-mix.csv) came from a single run of `go -C engine/simulator test -count=1 -v -run '^TestPollMix$' .`.
 
 - `MIX` uses actual Kafka group polls, decoding, the ordered scheduler, immediate in-process successes and one explicit commit per completed page. The test independently checks IDs, offset order, per-frame exclusion, total deliveries, predicted frames, metrics and final committed group offsets. It isolates poll composition from handler and transport time.
 - `RPC` drives the actual Subscribe loop over loopback gRPC with a Go peer that acknowledges each full frame immediately. It checks producer-recorded partition and offset positions, drain, group offsets and frame counts. Timing starts at the first received frame and ends at stream completion. This peer does no business work or Avro decoding. The run overlapped a Docker build, so treat timings as illustrative.
@@ -83,7 +83,7 @@ The smaller target and extra slots can improve partition coverage together. More
 
 **Result.** With one fetch slot and the client's default five-second broker wait, idle brokers stop an ordered consumer from keeping up. This includes the current 2 MiB release setting. Three slots kept up in all nine cases. Smaller fetches with one slot made the stall much worse. Treat the slot count as the first change to qualify, ahead of the per-partition target.
 
-The [broker test](../../engine/catch_up_test.go) drives the actual Subscribe loop over loopback gRPC against three simulated brokers. It preloads 16,384 records, then offers 40,960 more at 5,000 records/s from the first delivery. Partition `p` of 12 is led by broker `p % 3`, checked through metadata. `balanced` rotates 256 keys. `idle` uses only keys landing on the four partitions of broker 0. `hot` uses one key. Each case has a 30-second limit. The peer acknowledges immediately and does no Avro or business work.
+The [broker test](https://github.com/trydalv/Pillion/blob/98beb20/engine/catch_up_test.go) drives the actual Subscribe loop over loopback gRPC against three simulated brokers. It preloads 16,384 records, then offers 40,960 more at 5,000 records/s from the first delivery. Partition `p` of 12 is led by broker `p % 3`, checked through metadata. `balanced` rotates 256 keys. `idle` uses only keys landing on the four partitions of broker 0. `hot` uses one key. Each case has a 30-second limit. The peer acknowledges immediately and does no Avro or business work.
 
 | Profile | Target | One slot: caught up | One slot: live p99 | Three slots: caught up | Three slots: live p99 |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -110,7 +110,7 @@ These are simulator results. They establish the interaction. They do not predict
 
 **Result.** The stall reproduces on real Kafka with the release setting. One fetch slot per broker removes it in both rounds of the balanced, idle and hot profiles. Two slots over three brokers still fall behind, so a fixed count is unsafe on a larger cluster. A 250 ms broker wait with one slot shortens the delay but does not keep up.
 
-[The runner](../../engine/fetch-policy.ps1) started three disposable cp-kafka 7.8.0 brokers with replication factor three on a 4-CPU Linux host, 30 December 2026. It used the same profiles, load and gRPC peer as the simulator sweep. Two rounds ran in opposite policy order. All 57 cases passed their order, duplicate and offset checks. See the [raw observations](data/fetch-policy.csv). An earlier attempt was discarded after the test misreported an unfinished case as a transport error. Its completed cases showed the same pattern.
+[The runner](https://github.com/trydalv/Pillion/blob/98beb20/engine/fetch-policy.ps1) started three disposable cp-kafka 7.8.0 brokers with replication factor three on a 4-CPU Linux host, 30 December 2026. It used the same profiles, load and gRPC peer as the simulator sweep. Two rounds ran in opposite policy order. All 57 cases passed their order, duplicate and offset checks. See the [raw observations](data/fetch-policy.csv). An earlier attempt was discarded after the test misreported an unfinished case as a transport error. Its completed cases showed the same pattern.
 
 Each traffic cell gives time to catch up with live input / live p99, in seconds, for rounds 1 and 2. `behind` means the consumer had not caught up when input stopped. `unfinished` means records were still undelivered after 30 seconds.
 
