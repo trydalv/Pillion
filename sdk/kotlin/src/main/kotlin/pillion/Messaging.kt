@@ -352,14 +352,16 @@ class Messaging(
                         // Without a way to return them, shutdown would have to handle all.
                         val prefetch = work is Single && reply.opened.returnsUnstarted
                         if (prefetch) credit += PREFETCH
-                        when (required) {
-                            EventOrder.PARTITION -> check(ordering == Ordering.ORDERING_PARTITION) {
-                                "Subscription requires partition ordering"
-                            }
-                            EventOrder.KEY -> check(ordering != Ordering.ORDERING_NONE) {
-                                "Subscription requires key or partition ordering"
-                            }
-                            null -> Unit
+                        val accepted = when (required) {
+                            EventOrder.PARTITION -> ordering == Ordering.ORDERING_PARTITION
+                            EventOrder.KEY -> ordering != Ordering.ORDERING_NONE
+                            null -> true
+                        }
+                        check(accepted) {
+                            val needed = if (required == EventOrder.KEY) "key or partition" else "partition"
+                            val offered = ordering.name.removePrefix("ORDERING_").lowercase()
+                            "Subscription $name requires $needed ordering, but the sidecar uses $offered. " +
+                                "Change Ordering in the sidecar configuration or the required order."
                         }
                         if (required != null || prefetch) {
                             if (drain?.isCompleted != true) {

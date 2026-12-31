@@ -162,6 +162,20 @@ func TestTwoBlockedKeys(t *testing.T) {
 	}
 }
 
+// Handlers behind a failure may still run. The stream has to wait for them, or
+// another pod could start the same key at the same time.
+func TestRunningBehindFailure(t *testing.T) {
+	p := keyed(t, 64, "0a", "0b")
+	batch, _ := p.Next(time.Time{}, 64)
+	p.Block(batch[0].Token)
+	if p.Stalled() {
+		t.Fatal("stopped while a later key still runs")
+	}
+	p.Resolve(batch[1].Token, Success, time.Time{})
+	if !p.Stalled() {
+		t.Fatal("did not stop")
+	}
+}
 func TestStalledKeys(t *testing.T) {
 	records := make([]string, MaxPoll)
 	for i := range records {

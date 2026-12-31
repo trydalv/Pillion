@@ -15,9 +15,9 @@ func (p *Page) Active(token string) (int, int, bool) {
 // Otherwise the record would be dispatched again at once.
 func (p *Page) Draining() bool { return p.window.Draining() }
 
-// Block releases the attempt, but leaves the record unresolved. Nothing starts
-// behind it in its partition any more. Finish the rest of this poll before
-// closing the stream and discarding the tail.
+// Block releases the attempt, but leaves the record unresolved. Nothing more is
+// sent behind it in its partition. Finish the rest of this poll before closing
+// the stream and discarding the tail.
 func (p *Page) Block(token string) {
 	i, _, ok := p.Active(token)
 	if !ok {

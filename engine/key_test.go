@@ -62,6 +62,7 @@ func TestFailedKey(t *testing.T) {
 				return seen, nil
 			}
 			var results []*pb.ProcessingResult
+			var answered []string // still unfinished until this whole delivery is read
 			for _, d := range m.GetBatch().GetRecords() {
 				id := d.Event.Id
 				if unfinished[id[:1]] {
@@ -78,8 +79,11 @@ func TestFailedKey(t *testing.T) {
 					result.Outcome = pb.Processing_PROCESSING_RETRY
 					tries++
 				}
-				delete(unfinished, id[:1])
+				answered = append(answered, id[:1])
 				results = append(results, result)
+			}
+			for _, key := range answered {
+				delete(unfinished, key)
 			}
 			if len(results) > 0 {
 				answer(results...)
@@ -114,4 +118,64 @@ func TestFailedKey(t *testing.T) {
 	check(t, end)
 	expect(again, map[string]string{"z": "", "a": "a1 a2 a3", "b": "b1 b2", "-": "-1 -2", "c": "c1"})
 	t.Logf("FAILED_KEY_OK first=%v again=%v", first, again)
+}
+
+// A normal stop while one key has more waiting. Events of other keys behind it are
+// finished but cannot be committed, so they come again. None is lost.
+func TestStoppedKey(t *testing.T) {
+	const topic = "leaders-stopped-key"
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	s, cl := leaderServerWith(t, ctx, topic, "key")
+	c, err := kgo.NewClient(kgo.SeedBrokers(s.cfg.Broker), kgo.RecordPartitioner(kgo.ManualPartitioner()))
+	check(t, err)
+	defer c.Close()
+	for _, id := range []string{"a1", "a2", "x1", "y1"} {
+		r, reason := s.encode(topic, &pb.Event{Id: id, Writer: "transfer/2", Payload: []byte{1}})
+		if reason != "" {
+			t.Fatal(reason)
+		}
+		r.Key = []byte(id[:1])
+		check(t, c.ProduceSync(ctx, r).FirstErr())
+	}
+	// Read events until all of the wanted ones have arrived.
+	read := func(sub pb.EventService_SubscribeClient, want ...string) map[string][]byte {
+		t.Helper()
+		tokens := map[string][]byte{}
+		var ids []string
+		for len(ids) < len(want) {
+			m, err := sub.Recv()
+			check(t, err)
+			for _, d := range m.GetBatch().GetRecords() {
+				ids = append(ids, d.Event.Id)
+				tokens[d.Event.Id] = d.Token
+			}
+		}
+		if !slices.Equal(ids, want) {
+			t.Fatal(ids, want)
+		}
+		return tokens
+	}
+	sub := subscribe(t, ctx, cl, "ledger", 64)
+	_, err = sub.Recv()
+	check(t, err)
+	tokens := read(sub, "a1", "x1", "y1")
+	ack(t, sub, tokens["x1"], pb.Processing_PROCESSING_SUCCESS)
+	ack(t, sub, tokens["y1"], pb.Processing_PROCESSING_SUCCESS)
+	drain(t, sub)
+	ack(t, sub, tokens["a1"], pb.Processing_PROCESSING_SUCCESS)
+	finish(t, sub) // nothing more is sent after a drain
+	next := subscribe(t, ctx, cl, "ledger", 64)
+	_, err = next.Recv()
+	for status.Code(err) == codes.Unavailable {
+		next = subscribe(t, ctx, cl, "ledger", 64) // the last consumer is still closing
+		_, err = next.Recv()
+	}
+	check(t, err)
+	for _, token := range read(next, "a2", "x1", "y1") {
+		ack(t, next, token, pb.Processing_PROCESSING_SUCCESS)
+	}
+	drain(t, next)
+	finish(t, next)
+	t.Log("STOPPED_KEY_OK repeated=2")
 }

@@ -201,7 +201,8 @@ class MessagingTest {
             val failure = assertFailsWith<IllegalStateException> {
                 sdk.subscribe("changed", Text, requirePartitionOrder = true) { fail("unexpected delivery") }
             }
-            assertEquals("Subscription requires partition ordering", failure.message)
+            assertEquals("Subscription changed requires partition ordering, but the sidecar uses none. " +
+                "Change Ordering in the sidecar configuration or the required order.", failure.message)
             assertEquals(2, peer.opens.get())
             assertEquals(2, peer.pausedOpens.get())
             assertEquals(1, peer.grants.get())
