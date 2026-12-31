@@ -53,22 +53,19 @@ func (p *Page) Stalled() bool {
 	return true
 }
 
-// Breaker is owned by the single active stream for a logical subscription.
-// Keep at most five distinct failed source positions, even across reconnects.
+// Breaker keeps a handler that rejects everything from moving a whole topic into
+// quarantine. It is owned by the single active stream for a logical subscription.
+// Keep at most five distinct rejected source positions, even across reconnects.
 type Position struct {
 	Partition int32
 	Offset    int64
 }
 type Breaker struct {
 	recent map[Position]time.Time
-	until  time.Time
 }
 
-func (b *Breaker) Open(now time.Time) bool { return now.Before(b.until) }
+// Fail reports whether this is the fifth position within ten seconds.
 func (b *Breaker) Fail(pos Position, now time.Time) bool {
-	if b.Open(now) {
-		return true
-	}
 	if b.recent == nil {
 		b.recent = map[Position]time.Time{}
 	}
@@ -81,7 +78,6 @@ func (b *Breaker) Fail(pos Position, now time.Time) bool {
 	if len(b.recent) < 5 {
 		return false
 	}
-	b.until = now.Add(30 * time.Second)
 	clear(b.recent)
 	return true
 }

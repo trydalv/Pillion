@@ -1,6 +1,8 @@
 package pillion
 
+import com.google.protobuf.ByteString
 import io.grpc.ManagedChannelBuilder
+import io.grpc.Metadata
 import io.grpc.Status
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
@@ -169,22 +171,17 @@ class Messaging(
     suspend fun <T : Any> subscribe(
         name: String, codec: Codec<T>, requirePartitionOrder: Boolean, concurrency: Int = 8,
         drain: Deferred<Unit>? = null, handler: suspend (Incoming<T>) -> Unit
-    ) = run(name, codec, partitionOrder(requirePartitionOrder), concurrency, drain, single(handler))
+    ) = run(name, codec, partitionOrder(requirePartitionOrder), concurrency, drain, Single(handler))
 
     suspend fun <T : Any> subscribe(
         name: String, codec: Codec<T>, requireOrder: EventOrder, concurrency: Int = 8,
         drain: Deferred<Unit>? = null, handler: suspend (Incoming<T>) -> Unit
-    ) = run(name, codec, requireOrder, concurrency, drain, single(handler))
+    ) = run(name, codec, requireOrder, concurrency, drain, Single(handler))
 
     private fun partitionOrder(required: Boolean) = if (required) EventOrder.PARTITION else null
-    private fun <T : Any> single(handler: suspend (Incoming<T>) -> Unit) = Single<T> { event ->
-        try { handler(event); Decision.SUCCESS }
-        catch (_: RetryEvent) { Decision.RETRY }
-        catch (_: RejectEvent) { Decision.REJECT }
-    }
 
     private sealed interface Work<T : Any>
-    private class Single<T : Any>(val handle: suspend (Incoming<T>) -> Decision) : Work<T>
+    private class Single<T : Any>(val handle: suspend (Incoming<T>) -> Unit) : Work<T>
     private class Batch<T : Any>(val handle: suspend (List<Incoming<T>>) -> List<Decision>) : Work<T>
 
     private fun transition(name: String, state: SubscriptionState) {
@@ -195,7 +192,7 @@ class Messaging(
     // A handler can itself call gRPC and throw the same status.
     private class TransportLost(val failure: Throwable) : Exception(failure)
 
-    /** Results correspond to input order. A missing result or an exception aborts the stream. */
+    /** Results correspond to input order. A missing result ends the subscription. An exception fails every event. */
     suspend fun <T : Any> subscribeBatch(
         name: String, codec: Codec<T>, concurrency: Int = 8,
         drain: Deferred<Unit>? = null,
@@ -287,8 +284,14 @@ class Messaging(
                 draining.set(true)
             }
         }
-        fun result(delivery: Delivery, outcome: Processing) =
-            ProcessingResult.newBuilder().setToken(delivery.token).setOutcome(outcome).build()
+        val failures = Failures()
+        fun result(delivery: Delivery, outcome: Processing, failure: Exception? = null): ProcessingResult {
+            if (outcome == Processing.PROCESSING_RETRY || outcome == Processing.PROCESSING_REJECT) {
+                failures.add(delivery, outcome, failure)
+            }
+            return ProcessingResult.newBuilder().setToken(delivery.token).setOutcome(outcome)
+                .setReason(failure?.code().orEmpty()).build()
+        }
         suspend fun report(results: List<ProcessingResult>) {
             currentCoroutineContext().ensureActive()
             if (drain?.isCompleted == true) beginDrain()
@@ -302,6 +305,22 @@ class Messaging(
             if (this@coroutineScope.isActive) this@coroutineScope.cancel(e)
             throw e
         }
+        // An exception from the handler is a failed attempt. The sidecar decides whether
+        // there is another one. A timeout inside the handler counts too, although it is a
+        // cancellation. An Error is not a failed attempt and ends the subscription at once.
+        suspend fun failure(block: suspend () -> Unit): Exception? = try {
+            block()
+            null
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            val counts = when {
+                e is RetryEvent || e is RejectEvent -> true
+                failures.limit == 0 -> false // an older sidecar cannot tell which event ended the stream
+                else -> e !is CancellationException || e is TimeoutCancellationException
+            }
+            if (!counts) throw e
+            e
+        }
         val permits = Semaphore(concurrency)
         // Credit bounds both queues. Events wait here until one of the handlers is free.
         val ready = Channel<Delivery>(Channel.UNLIMITED)
@@ -311,9 +330,17 @@ class Messaging(
                 launch {
                     for (delivery in ready) {
                         if (returnsUnstarted && drain?.isCompleted == true) beginDrain()
-                        settled.send(result(delivery, if (returnsUnstarted && draining.get()) {
-                            Processing.PROCESSING_NOT_STARTED
-                        } else handling { work.handle(delivery.event.read(codec)).wire() }))
+                        settled.send(if (returnsUnstarted && draining.get()) {
+                            result(delivery, Processing.PROCESSING_NOT_STARTED)
+                        } else handling {
+                            val event = delivery.event.read(codec, delivery.attempt)
+                            val failure = failure { work.handle(event) }
+                            result(delivery, when (failure) {
+                                null -> Processing.PROCESSING_SUCCESS
+                                is RejectEvent -> Processing.PROCESSING_REJECT
+                                else -> Processing.PROCESSING_RETRY
+                            }, failure)
+                        })
                         // Give other coroutines a turn. A handler that never suspends
                         // would otherwise keep its thread until the queue is empty.
                         yield()
@@ -333,6 +360,7 @@ class Messaging(
                 if (e is io.grpc.StatusException || e is io.grpc.StatusRuntimeException) {
                     when (Status.fromThrowable(e).code) {
                         Status.Code.UNAVAILABLE, Status.Code.DEADLINE_EXCEEDED -> throw TransportLost(e)
+                        Status.Code.ABORTED -> throw failures.explain(name, e)
                         else -> throw e
                     }
                 }
@@ -357,6 +385,7 @@ class Messaging(
                             EventOrder.KEY -> ordering != Ordering.ORDERING_NONE
                             null -> true
                         }
+                        failures.limit = reply.opened.maxAttempts
                         check(accepted) {
                             val needed = if (required == EventOrder.KEY) "key or partition" else "partition"
                             val offered = ordering.name.removePrefix("ORDERING_").lowercase()
@@ -387,9 +416,11 @@ class Messaging(
                                 launch {
                                     try {
                                         handling {
-                                            val decisions = work.handle(deliveries.map { it.event.read(codec) })
+                                            val events = deliveries.map { it.event.read(codec, it.attempt) }
+                                            var decisions = events.map { Decision.RETRY }
+                                            val failure = failure { decisions = work.handle(events) }
                                             check(decisions.size == deliveries.size) { "One decision required per event" }
-                                            report(deliveries.zip(decisions).map { (d, action) -> result(d, action.wire()) })
+                                            report(deliveries.zip(decisions).map { (d, action) -> result(d, action.wire(), failure) })
                                         }
                                     } finally { permits.release() }
                                 }
@@ -418,6 +449,38 @@ class Messaging(
             tx.cancel()
         }
     }
+}
+
+/** Remembers why events failed, so that the application gets its own exception when the sidecar stops. */
+private class Failures {
+    private class Failure(val id: String, val cause: Throwable?)
+    @Volatile var limit = 0
+
+    // Rejected events can go to quarantine without ending the subscription. The one
+    // that ends it is among the last 500, because the sidecar takes no more at a time.
+    private val last = object : LinkedHashMap<ByteString, Failure>() {
+        override fun removeEldestEntry(eldest: Map.Entry<ByteString, Failure>) = size > 500
+    }
+
+    @Synchronized fun add(delivery: Delivery, outcome: Processing, cause: Throwable?) {
+        if (outcome == Processing.PROCESSING_REJECT || delivery.attempt >= limit) {
+            last[delivery.token] = Failure(delivery.event.id, cause)
+        }
+    }
+
+    @Synchronized fun explain(name: String, status: Throwable): Throwable {
+        val token = Status.trailersFromThrowable(status)?.get(failedToken) ?: return status
+        val failure = last[ByteString.copyFrom(token)] ?: return status
+        val reason = Status.fromThrowable(status).description
+        return HandlerFailed("Subscription $name stopped: $reason", failure.id, failure.cause).apply { addSuppressed(status) }
+    }
+}
+private val failedToken = Metadata.Key.of("sidecar-token-bin", Metadata.BINARY_BYTE_MARSHALLER)
+
+// The sidecar logs this. Only the type, because a message can contain customer data.
+private fun Exception.code(): String {
+    val failure = if (this is RetryEvent || this is RejectEvent) cause ?: this else this
+    return failure.javaClass.name.substringAfterLast('.').filter { it.code < 128 }.take(64)
 }
 
 // Matches the largest delivery frame of the sidecar.

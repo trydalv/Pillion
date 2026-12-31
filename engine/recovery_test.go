@@ -84,20 +84,33 @@ func failingWindow(t *testing.T, n int) (*poll, *pb.Results, *session.Window) {
 	return p, results, w
 }
 func TestNoMassQuarantine(t *testing.T) {
-	state := &recoveryState{}
-	cfg := Subscription{Ordering: "none", QuarantineTopic: "quarantine", WarnAgeSeconds: 60}
-	p, b := failingPage(t, 5)
-	state.watch("example", cfg, p, time.Now())
-	if state.lastWarning.IsZero() {
-		t.Fatal("no retention signal")
+	for setting, code := range map[string]codes.Code{"": codes.Aborted, "stop": codes.Aborted, "wait": codes.Unavailable} {
+		state := &recoveryState{}
+		cfg := Subscription{Ordering: "none", QuarantineTopic: "quarantine", WarnAgeSeconds: 60, OnFailure: setting}
+		p, b := failingPage(t, 5)
+		state.watch("example", cfg, p, time.Now())
+		if state.lastWarning.IsZero() {
+			t.Fatal("no retention signal")
+		}
+		s := &server{}
+		// There is deliberately no producer. Any write is a failure.
+		err := s.resolve(context.Background(), "example", cfg, state, p, b)
+		if status.Code(err) != code || time.Now().Before(state.waitUntil) != (setting == "wait") || p.Pending() != 5 {
+			t.Fatal("outage mishandled", err)
+		}
+		p.Commit(func([]int) error { t.Fatal("committed outage"); return nil })
 	}
-	s := &server{}
-	// There is deliberately no producer. Any write is a failure.
-	err := s.resolve(context.Background(), "example", cfg, state, p, b)
-	if status.Code(err) != codes.Unavailable || !state.breaker.Open(time.Now()) || p.Pending() != 5 {
-		t.Fatal("outage mishandled", err)
+}
+func TestFailureConfig(t *testing.T) {
+	raw, err := os.ReadFile("local.json")
+	check(t, err)
+	for value, valid := range map[string]bool{"stop": true, "wait": true, "skip": false, "Wait": false} {
+		text := strings.Replace(string(raw), `"Ordering":"partition"`, `"Ordering":"partition","OnFailure":"`+value+`"`, 1)
+		c, err := load(strings.NewReader(text))
+		if (err == nil) != valid || valid && c.Subscriptions["ledger"].OnFailure != value {
+			t.Fatal(value, err)
+		}
 	}
-	p.Commit(func([]int) error { t.Fatal("committed outage"); return nil })
 }
 func TestFailedQuarantine(t *testing.T) {
 	p, b := failingPage(t, 1)

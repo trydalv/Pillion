@@ -1257,6 +1257,7 @@ type Subscribed struct {
 	Stream           *Opened                `protobuf:"bytes,1,opt,name=stream,proto3" json:"stream,omitempty"`
 	Ordering         Ordering               `protobuf:"varint,2,opt,name=ordering,proto3,enum=sidecar.v1.Ordering" json:"ordering,omitempty"`
 	ReturnsUnstarted bool                   `protobuf:"varint,3,opt,name=returns_unstarted,json=returnsUnstarted,proto3" json:"returns_unstarted,omitempty"` // During a drain, accepts PROCESSING_NOT_STARTED.
+	MaxAttempts      uint32                 `protobuf:"varint,4,opt,name=max_attempts,json=maxAttempts,proto3" json:"max_attempts,omitempty"`                // An event that fails this often ends the stream.
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -1310,6 +1311,13 @@ func (x *Subscribed) GetReturnsUnstarted() bool {
 		return x.ReturnsUnstarted
 	}
 	return false
+}
+
+func (x *Subscribed) GetMaxAttempts() uint32 {
+	if x != nil {
+		return x.MaxAttempts
+	}
+	return 0
 }
 
 type SubscribeResponse struct {
@@ -1490,6 +1498,7 @@ type Delivery struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Token         []byte                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"` // Opaque, single-use, session and assignment scoped.
 	Event         *Event                 `protobuf:"bytes,2,opt,name=event,proto3" json:"event,omitempty"`
+	Attempt       uint32                 `protobuf:"varint,3,opt,name=attempt,proto3" json:"attempt,omitempty"` // Starts at 1 for each stream. Returned events do not count.
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1536,6 +1545,13 @@ func (x *Delivery) GetEvent() *Event {
 		return x.Event
 	}
 	return nil
+}
+
+func (x *Delivery) GetAttempt() uint32 {
+	if x != nil {
+		return x.Attempt
+	}
+	return 0
 }
 
 type Results struct {
@@ -1764,12 +1780,13 @@ const file_sidecar_v1_events_proto_rawDesc = "" +
 	"\x05frame\"j\n" +
 	"\fSubscription\x12*\n" +
 	"\abinding\x18\x01 \x01(\v2\x10.sidecar.v1.OpenR\abinding\x12.\n" +
-	"\bcapacity\x18\x02 \x01(\v2\x12.sidecar.v1.WindowR\bcapacity\"\x97\x01\n" +
+	"\bcapacity\x18\x02 \x01(\v2\x12.sidecar.v1.WindowR\bcapacity\"\xba\x01\n" +
 	"\n" +
 	"Subscribed\x12*\n" +
 	"\x06stream\x18\x01 \x01(\v2\x12.sidecar.v1.OpenedR\x06stream\x120\n" +
 	"\bordering\x18\x02 \x01(\x0e2\x14.sidecar.v1.OrderingR\bordering\x12+\n" +
-	"\x11returns_unstarted\x18\x03 \x01(\bR\x10returnsUnstarted\"\x8e\x02\n" +
+	"\x11returns_unstarted\x18\x03 \x01(\bR\x10returnsUnstarted\x12!\n" +
+	"\fmax_attempts\x18\x04 \x01(\rR\vmaxAttempts\"\x8e\x02\n" +
 	"\x11SubscribeResponse\x120\n" +
 	"\x06opened\x18\x01 \x01(\v2\x16.sidecar.v1.SubscribedH\x00R\x06opened\x12.\n" +
 	"\x05batch\x18\x02 \x01(\v2\x16.sidecar.v1.DeliveriesH\x00R\x05batch\x122\n" +
@@ -1779,10 +1796,11 @@ const file_sidecar_v1_events_proto_rawDesc = "" +
 	"\x05frame\"<\n" +
 	"\n" +
 	"Deliveries\x12.\n" +
-	"\arecords\x18\x01 \x03(\v2\x14.sidecar.v1.DeliveryR\arecords\"I\n" +
+	"\arecords\x18\x01 \x03(\v2\x14.sidecar.v1.DeliveryR\arecords\"c\n" +
 	"\bDelivery\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\fR\x05token\x12'\n" +
-	"\x05event\x18\x02 \x01(\v2\x11.sidecar.v1.EventR\x05event\"A\n" +
+	"\x05event\x18\x02 \x01(\v2\x11.sidecar.v1.EventR\x05event\x12\x18\n" +
+	"\aattempt\x18\x03 \x01(\rR\aattempt\"A\n" +
 	"\aResults\x126\n" +
 	"\arecords\x18\x01 \x03(\v2\x1c.sidecar.v1.ProcessingResultR\arecords\"r\n" +
 	"\x10ProcessingResult\x12\x14\n" +

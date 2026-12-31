@@ -122,6 +122,7 @@ message Subscribed {
   Opened stream = 1;
   Ordering ordering = 2;
   bool returns_unstarted = 3; // During a drain, accepts PROCESSING_NOT_STARTED.
+  uint32 max_attempts = 4; // An event that fails this often ends the stream.
 }
 
 message SubscribeResponse {
@@ -141,6 +142,7 @@ message Deliveries {
 message Delivery {
   bytes token = 1; // Opaque, single-use, session and assignment scoped.
   Event event = 2;
+  uint32 attempt = 3; // Starts at 1 for each stream. Returned events do not count.
 }
 
 message Results {

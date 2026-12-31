@@ -16,7 +16,9 @@ import (
 	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/pkg/kmsg"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
 
@@ -26,6 +28,82 @@ type recoveryState struct {
 	lastWarning time.Time
 	lostAt      time.Time
 	lastFailure string
+	// Set while an event that failed for the last time holds the subscription.
+	blockedAt time.Time
+	// No new consumer before this time, with OnFailure "wait".
+	waitUntil time.Time
+	logged    int
+	logStart  time.Time
+}
+
+var (
+	// How long a waiting subscription pauses before it tries the event again.
+	failureWait = 30 * time.Second
+	// How long a stream has to work before the blocked signal clears.
+	steadyAfter = time.Minute
+)
+
+var waiting = status.Error(codes.Unavailable, "waiting after failed attempts")
+
+// block records that an event failed for the last time.
+func (r *recoveryState) block(m *telemetry, name string, now time.Time) {
+	r.blockedAt = now
+	m.block(name, 1)
+}
+
+// recovered clears the signal once the stream has worked for a while. The event may
+// also have moved to another pod, which this one cannot see.
+func (r *recoveryState) recovered(m *telemetry, name string, now time.Time) {
+	if !r.blockedAt.IsZero() && now.Sub(r.blockedAt) >= steadyAfter {
+		r.blockedAt = time.Time{}
+		m.block(name, 0)
+	}
+}
+
+// failed logs an attempt. In an outage every event fails, so there is a limit.
+// The metric counts them all.
+func (r *recoveryState) failed(name string, record *kgo.Record, d decision, now time.Time) {
+	const lines = 30
+	if now.Sub(r.logStart) >= 10*time.Second {
+		r.logStart, r.logged = now, 0
+	}
+	if r.logged++; r.logged <= lines {
+		log.Printf("event=handler_failed subscription=%q partition=%d offset=%d attempt=%d reason=%s", name, record.Partition, record.Offset, d.tries, reasonCode(d.reason))
+	} else if r.logged == lines+1 {
+		log.Printf("event=handler_failed_more subscription=%q", name)
+	}
+}
+
+// Applications send the type of an exception. Anything that looks like free text
+// could contain customer data and stays out of the log.
+func reasonCode(reason string) string {
+	if reason == "" {
+		return "NONE"
+	}
+	for _, c := range reason {
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '_' && c != '$' && c != '.' {
+			return "OTHER"
+		}
+	}
+	return reason
+}
+
+// A failure is why the stream has to end. The token tells the SDK which of its
+// events caused it.
+type failure struct{ reason, token string }
+
+// giveUp ends the stream. By default the application gets the reason, and the
+// subscription ends there too. With "wait" the SDK reconnects instead, and gets
+// the event again after the pause.
+func (s *server) giveUp(ctx context.Context, name string, cfg Subscription, state *recoveryState, f *failure) error {
+	if cfg.OnFailure == "wait" {
+		state.waitUntil = time.Now().Add(failureWait)
+		log.Printf("event=subscription_waiting subscription=%q seconds=%d", name, int(failureWait/time.Second))
+		return waiting
+	}
+	log.Printf("event=subscription_stopped subscription=%q", name)
+	_ = grpc.SetTrailer(ctx, metadata.Pairs("sidecar-token-bin", f.token)) // the reason alone is enough
+	return status.Error(codes.Aborted, f.reason)
 }
 
 // Losing Kafka closes the consumer, and the application reconnects. Several
@@ -177,9 +255,8 @@ type decision struct {
 	token        string
 	index, tries int
 	result       delivery.Outcome
+	reason       string
 }
-
-var unavailable = status.Error(codes.Unavailable, "handler outage cooldown")
 
 func (s *server) resolve(ctx context.Context, name string, cfg Subscription, state *recoveryState, p *poll, b *pb.Results) error {
 	if len(b.Records) == 0 || len(b.Records) > session.MaxBatch {
@@ -217,7 +294,7 @@ func (s *server) resolve(ctx context.Context, name string, cfg Subscription, sta
 			continue
 		}
 		seen[token] = true
-		work = append(work, decision{token, i, n, outcome})
+		work = append(work, decision{token, i, n, outcome, r.Reason})
 	}
 	var success, retry, reject, returned int
 	for _, d := range work {
@@ -236,21 +313,28 @@ func (s *server) resolve(ctx context.Context, name string, cfg Subscription, sta
 	s.metrics.count(name, "handler", "retry", retry)
 	s.metrics.count(name, "handler", "reject", reject)
 	s.metrics.count(name, "handler", "returned", returned)
+	quarantines := cfg.Ordering == "none" && cfg.QuarantineTopic != ""
 	// Assess the entire frame before any quarantine write. Expired tokens and
-	// repeated replies never count toward the failure threshold.
+	// repeated replies never count toward the threshold.
+	var outage *failure
 	for _, d := range work {
 		if d.result == delivery.Success || d.result == delivery.Unstarted {
 			continue
 		}
 		r := p.records[d.index]
-		if state.breaker.Fail(delivery.Position{Partition: r.Partition, Offset: r.Offset}, now) {
-			s.metrics.count(name, "recovery", "outage", 1)
-			log.Printf("event=handler_outage subscription=%q cooldown_seconds=30", name)
-			return unavailable
+		state.failed(name, r, d, now)
+		if d.result == delivery.Reject && quarantines && state.breaker.Fail(delivery.Position{Partition: r.Partition, Offset: r.Offset}, now) {
+			outage = &failure{"five events were rejected within ten seconds", d.token}
 		}
 	}
+	if outage != nil {
+		s.metrics.count(name, "recovery", "outage", 1)
+		log.Printf("event=handler_outage subscription=%q", name)
+		state.block(s.metrics, name, now)
+		return s.giveUp(ctx, name, cfg, state, outage)
+	}
 	for _, d := range work {
-		if d.result == delivery.Reject && cfg.Ordering == "none" && cfg.QuarantineTopic != "" {
+		if d.result == delivery.Reject && quarantines {
 			if err := s.quarantine(ctx, name, cfg, p, d.index, d.tries); err != nil {
 				return err
 			}
@@ -260,8 +344,13 @@ func (s *server) resolve(ctx context.Context, name string, cfg Subscription, sta
 			r := p.records[d.index]
 			s.metrics.count(name, "recovery", "blocked", 1)
 			log.Printf("event=record_blocked subscription=%q partition=%d offset=%d attempts=%d", name, r.Partition, r.Offset, d.tries)
-			if cfg.Ordering == "none" {
-				return status.Error(codes.FailedPrecondition, "record unresolved")
+			state.block(s.metrics, name, now)
+			if p.failure == nil {
+				reason := fmt.Sprintf("the event at partition %d offset %d failed %d times", r.Partition, r.Offset, d.tries)
+				if d.result == delivery.Reject {
+					reason = fmt.Sprintf("the event at partition %d offset %d was rejected", r.Partition, r.Offset)
+				}
+				p.failure = &failure{reason, d.token}
 			}
 			p.Block(d.token)
 		} else if err != nil {

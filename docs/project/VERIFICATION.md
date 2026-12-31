@@ -76,7 +76,7 @@ Use a deterministic source ledger and an independent sink recording stable IDs, 
 | Duplicate ACK, stale token, timeout, reconnect or revoked partition | No double credit, stale commit or accidental success. |
 | Kill application after effect and before ACK, then kill sidecar after ACK and before commit | Redelivery possible. Demonstration idempotent sink applies one business change. |
 | Broker failure or lost publish result mid-batch | Confirmed records remain visible. Distinguish rejection from uncertainty per item. |
-| Ordered poison record versus total handler outage | The ordered partition or key blocks. Other partitions progress where possible, and with key ordering also other keys while the record is retried. Widespread failures do not flood quarantine. |
+| Poison record versus total handler outage | No event gets more than three attempts, and each one is visible. The rest of the page progresses where the ordering allows it. The application then gets its own exception, or the subscription waits if that is configured. Widespread rejections do not flood quarantine. |
 | Dead-letter publication fails or process dies after that publication | No premature source commit. Duplicate quarantine is detectable and replayable. |
 | Registry or credentials unavailable, then restored | Known mappings follow cache policy, unknown mappings fail visibly and recovery does not require data loss. |
 | JVM ↔ sidecar Avro fixtures | Both directions preserve writer/reader evolution, defaults, logical types, references, optional keys, empty values, tombstones and repeated binary headers. |

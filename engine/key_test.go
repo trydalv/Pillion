@@ -109,7 +109,7 @@ func TestFailedKey(t *testing.T) {
 		}
 	}
 	first, end := run("a1", "b1")
-	if status.Code(end) != codes.FailedPrecondition || status.Convert(end).Message() != "ordered key blocked" {
+	if status.Code(end) != codes.Aborted || !strings.HasSuffix(status.Convert(end).Message(), "failed 3 times") {
 		t.Fatal(first, end)
 	}
 	expect(first, map[string]string{"z": "z1", "a": "a1 a1 a1", "b": "b1", "-": "-1 -2", "c": "c1"})

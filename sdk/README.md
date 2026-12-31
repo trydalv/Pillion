@@ -110,11 +110,29 @@ suspend fun <T : Any> handle(
 }
 ```
 
-A normal return signals success. Throw `RetryEvent()` for a transient handler failure or `RejectEvent()` for permanent rejection. By default the engine stops on rejection. Only an approved unordered binding can quarantine an explicit rejection after durable confirmation. See the [recovery policy](../docs/operations/RECOVERY.md). Other exceptions terminate processing. For partial success use `subscribeBatch` and return one `Decision` per input in order. Concurrent handlers may run on different partitions and, with order per key, on different keys of one partition. The sidecar controls ordering. Move blocking work onto an appropriate dispatcher.
+A normal return signals success. An exception is a failed attempt. See [when a handler fails](#when-a-handler-fails). For partial success use `subscribeBatch` and return one `Decision` per input in order. Concurrent handlers may run on different partitions and, with order per key, on different keys of one partition. The sidecar controls ordering. Move blocking work onto an appropriate dispatcher.
 
 `concurrency` limits how many handlers run at once. `subscribe` also keeps up to 64 more events waiting in the application, so that a free handler can start the next one immediately. Running and waiting events together hold at most 16 MiB of event data. Allow for that in the application's memory if your events are large. The sidecar takes up to 500 events from Kafka at a time. A slow event does not hold up the rest of that group, except for events that must come after it. The next group waits until it is done. On shutdown the SDK returns events that have not started, and Kafka delivers them again later. An older sidecar cannot take them back, so the SDK then requests only as many events as it can handle at once. `subscribeBatch` always receives at most `concurrency` events per call. With strict order that is at most one per partition. With order per key it is at most one per key in each partition, so a batch can hold several events without a key.
 
 Use `(source, id)` as the deduplication key. The sample uses an in-memory set only to illustrate duplicates. If the handler writes a database, insert the identity under a unique constraint and apply the effect in the same transaction. Commit before returning. For an external service, use its idempotency mechanism where available.
+
+### When a handler fails
+
+A handler gets an event at most three times, with pauses of 50–99 ms and 100–199 ms in between. After the third failure the subscription stops, and `subscribe` throws `HandlerFailed`. Its cause is your own exception, its message gives the partition and offset, and `eventId` names the event. Nothing is skipped. The event comes again when the subscription is opened the next time.
+
+| The handler | What happens |
+| --- | --- |
+| Throws an exception, `RetryEvent`, or runs into its own `withTimeout` | One failed attempt |
+| Throws `RejectEvent` | No more attempts. The event goes to quarantine if [that is configured](../docs/operations/RECOVERY.md#operating-policy). Otherwise the subscription stops with `HandlerFailed`. |
+| Throws an `Error`, such as `OutOfMemoryError` or `NotImplementedError` | The subscription stops at once with that error. An event that the codec cannot read does the same. |
+
+`event.attempt` tells the handler which attempt this is. The sidecar logs each failed attempt as `handler_failed`, with the partition, the offset, the attempt and the type of the exception. It never logs the exception's message, because that can contain customer data. Log it in the handler if you need every attempt. The SDK does not log.
+
+With `subscribeBatch`, an exception is a failed attempt for every event in the batch. To fail only some of them, return `Decision.RETRY` or `Decision.REJECT` for those.
+
+**Waiting instead of stopping.** Some services prefer to wait until a database or another service is back. Set `OnFailure` to `wait` for the subscription in the [sidecar configuration](../docs/operations/RECOVERY.md#operating-policy). After three failed attempts the subscription then pauses for 30 seconds and tries again, for as long as it takes. The application gets no exception and sees RECONNECTING meanwhile.
+
+This needs a version after 0.1.0-alpha.1 of both the SDK and the sidecar. With an older sidecar, only `RetryEvent` gives another attempt, and any other exception ends the subscription at once.
 
 ### Choose an order
 
@@ -125,8 +143,8 @@ Use `(source, id)` as the deduplication key. The sample uses an in-memory set on
 | What a handler can rely on | Nothing about order. Two events with the same key can run at the same time. | Events with the same key run one at a time, as written. Different keys run at the same time. | Events of one partition run one at a time, as written, whatever their keys. |
 | Catching up with 5 ms of work per event | About 11,000 events per second | About 10,500 events per second | About 1,400 events per second |
 | What sets the pace | `concurrency` | `concurrency` and the busiest key | The number of partitions and the busiest one. A higher `concurrency` than partitions does not help. |
-| An event that keeps failing | Stops the subscription | Stops the subscription. Other keys go on while the event is tried again, so some of their events are delivered again after a restart. | Stops the subscription after the other partitions finish their part of the batch |
-| An event the handler rejects | Stops the subscription, or goes to quarantine if that is configured | Same as an event that keeps failing | Same as an event that keeps failing |
+| An event that keeps failing | [Stops the subscription](#when-a-handler-fails). Other events go on while the event is tried again, so some of them are delivered again after a restart. | Stops the subscription. Other keys go on while the event is tried again, so some of their events are delivered again after a restart. | Stops the subscription after the other partitions finish their part of the batch |
+| An event the handler rejects | Goes to quarantine if that is configured. Otherwise the same as an event that keeps failing. | Same as an event that keeps failing | Same as an event that keeps failing |
 | Fits | Events that stand alone, or handlers that ignore outdated updates | Updates to many separate things, such as accounts or orders | Changes that depend on each other across keys, if those keys share a partition. They usually do not, unless the topic has only one. |
 
 The [measurements](../docs/evidence/order-per-key.md) used 12 partitions, 256 keys, up to 64 events at once and one local broker. Your rates will differ, but the reason for the gaps stays: strict order runs at most one event per partition at a time, and order per key at most one per key. The gain needs more handlers than partitions, and evenly spread keys. With 5 ms of work, the default of 8 handlers limits every setting to 1,600 events per second. If one key has a fifth of the events, the limit is 1,000.
@@ -138,7 +156,7 @@ The [measurements](../docs/evidence/order-per-key.md) used 12 partitions, 256 ke
 - A key keeps its order only while it stays in one partition. Adding partitions to a topic can move it.
 - One busy key still runs one event at a time.
 - Events of other keys that finished behind an unfinished one are delivered again after a failure, and also after a normal shutdown or rollout. Handlers must recognize repeats.
-- A blocked event stops the whole subscription until it is repaired. See the [blocked key steps](../docs/operations/OPERATIONS.md#diagnostics-and-response).
+- A blocked event stops the whole subscription until it is repaired. See the [blocked event steps](../docs/operations/OPERATIONS.md#diagnostics-and-response).
 
 Set `requireOrder` on `subscribe` or `subscribeBatch` when a handler relies on order. `EventOrder.KEY` accepts order per key and strict order. `EventOrder.PARTITION` accepts only strict order, and `requirePartitionOrder = true` means the same. The SDK checks the sidecar's response on each open, including reconnects, and fails before any delivery if the order is weaker. Without this option it accepts every setting. `requireOrder` needs a version after 0.1.0-alpha.1. No setting keeps order across partitions.
 
@@ -178,6 +196,6 @@ suspend fun <T : Any> runLedger(
 
 Read `subscriptionStates.value` from your application readiness check or collect the state flow for changes. Check each required name explicitly. A name is absent until first used. OPEN means that the sidecar accepted this stream. Track Kafka progress separately. CONNECTING and RECONNECTING indicate startup and recovery. DRAINING covers either peer's drain. STOPPED covers deliberate completion or cancellation. FAILED retains a terminal failure until the application explicitly starts a new subscription. Capture the exception at the worker boundary for diagnosis.
 
-Completing the shutdown signal during backoff stops retries. An interrupted drain can still throw. Cancellation aborts unfinished work and can cause redelivery after a business effect. A competing live owner, bad catalog, decoder error or unexpected handler exception requires investigation. An exception from a handler's own gRPC client propagates even if its code is UNAVAILABLE.
+Completing the shutdown signal during backoff stops retries. An interrupted drain can still throw. Cancellation aborts unfinished work and can cause redelivery after a business effect. A competing live owner, bad catalog, decoder error or `HandlerFailed` requires investigation. If a handler's own gRPC call fails with UNAVAILABLE, that is a failed attempt and never a lost sidecar.
 
 The [protocol](../docs/design/PROTOCOL.md) and [engine guide](../engine/README.md) describe deadlines, replay, catalog restrictions and local security assumptions.

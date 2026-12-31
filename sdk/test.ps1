@@ -29,6 +29,7 @@ try {
     if (!(Select-String -Path build/test.log -Pattern '^PARTITION_OK pairs=129 keyed=127 .*partitions=7 verified=258$' -Quiet)) { throw 'Missing partition comparison' }
     if (!(Select-String -Path build/test.log -Pattern 'ADMISSION_OK schema_rejections=2 ordering_rejections=1' -Quiet)) { throw 'Missing catalog or ordering result' }
     if (!(Select-String -Path build/test.log -Pattern 'LIFECYCLE_OK' -Quiet)) { throw 'Missing sidecar restart result' }
+    if (!(Select-String -Path build/test.log -Pattern 'HANDLER_FAILURE_OK attempts=3 message=Subscription ledger stopped: the event at partition 0 offset 136 failed 3 times' -Quiet)) { throw 'Missing handler failure result' }
     if (!(Select-String -Path build/test.log -Pattern 'M4_SDK_OK' -Quiet)) { throw 'Missing SDK result' }
     & (Join-Path $PSScriptRoot 'verify.ps1')
 } finally {

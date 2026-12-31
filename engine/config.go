@@ -19,6 +19,7 @@ type Subscription struct {
 	Topic, Group, Ordering string
 	QuarantineTopic        string
 	MissingOffset          string
+	OnFailure              string // "stop", the default, or "wait"
 	WarnAgeSeconds         int
 }
 type Config struct {
@@ -95,6 +96,9 @@ func load(r io.Reader) (Config, error) {
 			return c, badConfig
 		}
 		if s.MissingOffset != "" && s.MissingOffset != "earliest" && s.MissingOffset != "stop" {
+			return c, badConfig
+		}
+		if s.OnFailure != "" && s.OnFailure != "stop" && s.OnFailure != "wait" {
 			return c, badConfig
 		}
 		if s.WarnAgeSeconds < 0 || s.WarnAgeSeconds > 315360000 {

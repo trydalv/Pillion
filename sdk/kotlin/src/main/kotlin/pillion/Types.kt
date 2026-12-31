@@ -18,15 +18,26 @@ data class Outgoing<T : Any>(
     val id: String, val value: T?, val key: ByteArray? = null,
     val headers: List<Attribute> = emptyList()
 )
+/** [attempt] starts at 1. An older sidecar does not report it, so it stays 1. */
 data class Incoming<T : Any>(
     val source: String, val id: String, val value: T?, val key: ByteArray?,
-    val headers: List<Attribute>, val writer: String?
+    val headers: List<Attribute>, val writer: String?, val attempt: Int = 1
 )
 enum class Outcome { PUBLISHED, REJECTED, UNKNOWN }
 data class Receipt(val id: String, val outcome: Outcome, val reason: String, val retryable: Boolean)
 enum class Decision { SUCCESS, RETRY, REJECT }
-class RetryEvent : Exception()
-class RejectEvent : Exception()
+
+/** Try this event again. Any other exception does the same. */
+class RetryEvent(message: String? = null, cause: Throwable? = null) : Exception(message, cause)
+
+/** Do not try this event again. It goes to quarantine if that is configured. Otherwise the subscription stops. */
+class RejectEvent(message: String? = null, cause: Throwable? = null) : Exception(message, cause)
+
+/**
+ * The subscription stopped because a handler failed on the last attempt or rejected an event.
+ * The cause is the handler's own exception, or null if a batch handler returned a [Decision].
+ */
+class HandlerFailed(message: String, val eventId: String, cause: Throwable?) : Exception(message, cause)
 
 interface Codec<T : Any> {
     val writer: String
@@ -102,10 +113,10 @@ internal fun <T : Any> Outgoing<T>.wire(codec: Codec<T>): Event {
     return b.build()
 }
 
-internal fun <T : Any> Event.read(codec: Codec<T>): Incoming<T> {
+internal fun <T : Any> Event.read(codec: Codec<T>, attempt: Int = 1): Incoming<T> {
     require(source.isNotEmpty() && id.isNotEmpty() && hasPayload() == writer.isNotEmpty())
     return Incoming(source, id, if (hasPayload()) codec.decode(writer, payload.toByteArray()) else null,
         if (hasKey()) key.toByteArray() else null,
         headersList.map { Attribute(it.name, if (it.hasValue()) it.value.toByteArray() else null) },
-        writer.ifEmpty { null })
+        writer.ifEmpty { null }, attempt.coerceAtLeast(1))
 }

@@ -73,7 +73,8 @@ It works only with Kafka. That keeps partitions, offsets, ordering and replay vi
 | Ordered delivery per key | Tested | At most one unfinished event per key in a partition. Different keys run at the same time. A failed event stops the subscription for every key and is never skipped. Needs a version after 0.1.0-alpha.1. [Rules and limits](docs/design/ARCHITECTURE.md#order-and-throughput) |
 | Unordered delivery | Tested | Events in one partition can be handled concurrently. |
 | At-least-once processing | Tested | Offsets advance only past completed work. [Recovery results](docs/evidence/M6-local.md) |
-| Retries | Tested | Up to three attempts, then delivery stops for investigation. |
+| Retries | Tested | A handler that throws gets the event again, up to three attempts. Each failure is logged. Then the subscription stops and the application gets its own exception. [What a handler can throw](sdk/README.md#when-a-handler-fails) |
+| Waiting for a repair | Tested | A subscription can pause for 30 seconds after three attempts and then try again, instead of stopping. Needs a version after 0.1.0-alpha.1. [Setting and limits](docs/operations/RECOVERY.md#operating-policy) |
 | Quarantine and replay | Tested, unordered only | Rejected events can go to an approved topic. Replay is a reviewed, one-event procedure. [Runbook](docs/operations/RECOVERY.md) |
 | **Both** | | |
 | Avro with pinned schemas | Tested | A schema mismatch stops the stream before a handler runs. [Compatibility](docs/evidence/compatibility.md) |
@@ -134,7 +135,6 @@ It is optional and off by default. The template has been checked offline, but no
 
 **Next, before a first pilot**
 
-- One rule for every handler failure: stop after three attempts and log each one. An option to wait and keep trying instead.
 - Reading Avro topics that other applications write
 - Clear errors for missing topics and configuration mistakes
 - Metrics and traces that can be collected from outside the pod

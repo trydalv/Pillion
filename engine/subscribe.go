@@ -71,6 +71,8 @@ type poll struct {
 	deadline, lastCommit time.Time
 	// Set while a failed commit waits for its next attempt.
 	retryAt time.Time
+	// Why the stream ends once the rest of the page is finished.
+	failure *failure
 }
 
 // A commit is retried by the same group member while this page blocks any
@@ -233,8 +235,10 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 	defer pending.Set(0)
 	value, _ := s.recovery.LoadOrStore(name, &recoveryState{})
 	state := value.(*recoveryState)
-	if state.breaker.Open(time.Now()) {
-		return unavailable
+	if now := time.Now(); now.Before(state.waitUntil) {
+		return waiting
+	} else if !state.blockedAt.IsZero() {
+		state.blockedAt = now // this stream has to prove that it recovered
 	}
 	var missing atomic.Bool
 	checkOffsets := func(_ context.Context, _ *kgo.Client, response *kmsg.OffsetFetchResponse) error {
@@ -271,7 +275,7 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 	case "key":
 		mode = pb.Ordering_ORDERING_KEY
 	}
-	opened := &pb.Subscribed{Stream: hello, Ordering: mode, ReturnsUnstarted: true}
+	opened := &pb.Subscribed{Stream: hello, Ordering: mode, ReturnsUnstarted: true, MaxAttempts: delivery.MaxAttempts}
 	if err := stream.Send(&pb.SubscribeResponse{Frame: &pb.SubscribeResponse_Opened{Opened: opened}}); err != nil {
 		return err
 	}
@@ -284,10 +288,15 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		state.recovered(s.metrics, name, time.Now())
 		if p != nil {
 			if time.Now().After(p.deadline) {
 				if p.retrying() {
 					return status.Error(codes.Unavailable, "commit uncertain")
+				}
+				if p.failure != nil {
+					// A slow handler must not turn a failure into a reconnect.
+					return s.giveUp(ctx, name, cfg, state, p.failure)
 				}
 				return status.Error(codes.DeadlineExceeded, "poll processing expired")
 			}
@@ -300,8 +309,9 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 					return err
 				}
 				p.lastCommit = time.Now()
-				if p.Stalled() {
-					return status.Error(codes.FailedPrecondition, "ordered "+cfg.Ordering+" blocked")
+				// A requested stop stays a normal stop. The event comes again later.
+				if p.Stalled() && !w.Drained() {
+					return s.giveUp(ctx, name, cfg, state, p.failure)
 				}
 				if p.Done() {
 					c.AllowRebalance()
@@ -386,7 +396,7 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 				if len(batch) > 0 {
 					b := &pb.Deliveries{}
 					for _, x := range batch {
-						b.Records = append(b.Records, &pb.Delivery{Token: []byte(x.Token), Event: p.events[x.Index]})
+						b.Records = append(b.Records, &pb.Delivery{Token: []byte(x.Token), Event: p.events[x.Index], Attempt: uint32(x.Attempt)})
 					}
 					response := &pb.SubscribeResponse{Frame: &pb.SubscribeResponse_Batch{Batch: b}}
 					pending.Set(float64(p.Pending()))

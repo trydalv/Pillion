@@ -11,6 +11,9 @@ import (
 
 const MaxPoll = 500
 
+// MaxAttempts is how often a handler gets an event before it blocks.
+const MaxAttempts = 3
+
 var ErrBlocked = errors.New("unresolved record requires intervention")
 
 type Item struct {
@@ -92,8 +95,9 @@ func newPage(items []Item, keys [][]byte, w *session.Window, ordered bool) (*Pag
 }
 
 type Dispatch struct {
-	Index int
-	Token string
+	Index   int
+	Token   string
+	Attempt int
 }
 
 func (p *Page) Next(now time.Time, limit int) ([]Dispatch, error) {
@@ -124,7 +128,7 @@ func (p *Page) Next(now time.Time, limit int) ([]Dispatch, error) {
 		e.tries++
 		e.token = token
 		p.active[token] = i
-		out = append(out, Dispatch{i, token})
+		out = append(out, Dispatch{i, token, e.tries})
 	}
 	return out, nil
 }
@@ -147,7 +151,7 @@ func (p *Page) Resolve(token string, result Outcome, now time.Time) error {
 		return ErrBlocked
 	}
 	e := &p.entries[i]
-	if result == Retry && e.tries >= 3 {
+	if result == Retry && e.tries >= MaxAttempts {
 		return ErrBlocked
 	}
 	delete(p.active, token)
