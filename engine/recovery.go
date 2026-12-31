@@ -30,6 +30,8 @@ type recoveryState struct {
 	lastFailure string
 	// Set while an event that failed for the last time holds the subscription.
 	blockedAt time.Time
+	// The topic that this stream reads, for events that other applications wrote.
+	topicID [16]byte
 	// No new consumer before this time, with OnFailure "wait".
 	waitUntil time.Time
 	logged    int
@@ -180,8 +182,32 @@ func awaitTopic(ctx context.Context, topic string, ask func() error) error {
 	}
 }
 
-// topicError asks Kafka about one topic. It never creates one.
+// identify names an event that another application wrote.
+func (r *recoveryState) identify(ctx context.Context, c *kgo.Client, e *pb.Event, record *kgo.Record) error {
+	if r.topicID == [16]byte{} {
+		wait, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		id, err := topicID(wait, c, record.Topic)
+		if err != nil {
+			return status.Error(codes.Unavailable, "Kafka did not answer with the ID of the topic")
+		}
+		if id == [16]byte{} {
+			return status.Error(codes.FailedPrecondition, "Kafka gives the topic no ID, so events without the headers "+idHeader+" and "+sourceHeader+" cannot be told apart")
+		}
+		r.topicID = id
+	}
+	foreign(e, r.topicID, record)
+	return nil
+}
+
 func topicError(ctx context.Context, c *kgo.Client, topic string) error {
+	_, err := topicID(ctx, c, topic)
+	return err
+}
+
+// topicID asks Kafka about one topic. It never creates one. Kafka before 2.8 has no
+// IDs and answers with zeros.
+func topicID(ctx context.Context, c *kgo.Client, topic string) (id [16]byte, err error) {
 	req := kmsg.NewPtrMetadataRequest()
 	req.AllowAutoTopicCreation = false
 	asked := kmsg.NewMetadataRequestTopic()
@@ -189,12 +215,12 @@ func topicError(ctx context.Context, c *kgo.Client, topic string) error {
 	req.Topics = append(req.Topics, asked)
 	resp, err := req.RequestWith(ctx, c)
 	if err != nil {
-		return err
+		return id, err
 	}
 	if len(resp.Topics) != 1 {
-		return errors.New("Kafka answered for another topic")
+		return id, errors.New("Kafka answered for another topic")
 	}
-	return kerr.ErrorForCode(resp.Topics[0].ErrorCode)
+	return resp.Topics[0].TopicID, kerr.ErrorForCode(resp.Topics[0].ErrorCode)
 }
 
 // Losing Kafka closes the consumer, and the application reconnects. Several

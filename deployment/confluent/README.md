@@ -52,7 +52,7 @@ finally { $sha.Dispose() }
 
 At startup the sidecar issues read-only requests to `/subjects/{subject}/versions/{version}`. It verifies the subject, version, type, positive ID and digest. The cache is limited to 128 pins and 1 MiB per response. Timeouts are five seconds per lookup and 30 seconds for the catalog. Registry redirects, external schema references, ambiguous IDs within one topic and unknown writer mappings fail closed. Warm processes use the resolved IDs without per-event registry requests. A cold process requires all lookups to succeed. Choose a new catalog name and coordinate both application and sidecar when changing the mapping.
 
-Confirm raw key bytes, Avro payload-prefix framing, tombstones and the `sidecar.source` and `sidecar.event-id` headers with a real JVM fixture. Missing identity headers stop consumption. A verified pin establishes the configured schema mapping. The sidecar does not decode every Avro datum or implement registry rules. Keep the M2 interoperability gate open until these conventions are verified.
+Confirm raw key bytes, Avro payload-prefix framing, and tombstones with a real JVM fixture. Events without the `sidecar.` headers get [an identity from their place in Kafka](../../docs/evidence/foreign-events.md). A verified pin establishes the configured schema mapping. The sidecar does not decode every Avro datum or implement registry rules. Keep the M2 interoperability gate open until these conventions are verified.
 
 ## Preflight, rollout and rollback
 

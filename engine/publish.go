@@ -52,6 +52,9 @@ func (s *server) encode(topic string, e *pb.Event) (*kgo.Record, string) {
 	}
 	return r, ""
 }
+
+// decode leaves the source and ID empty for an event that another application wrote.
+// foreign fills them in.
 func (s *server) decode(r *kgo.Record) (*pb.Event, error) {
 	id, data, err := session.Unframe(r.Value)
 	if err != nil {
@@ -88,6 +91,9 @@ func (s *server) decode(r *kgo.Record) (*pb.Event, error) {
 			e.Headers = append(e.Headers, &pb.Header{Name: h.Key, Value: h.Value})
 		}
 	}
+	if e.Id == "" && e.Source == "" {
+		return e, nil
+	}
 	if e.Id == "" {
 		return nil, errors.New("has no header " + idHeader)
 	}
@@ -95,6 +101,18 @@ func (s *server) decode(r *kgo.Record) (*pb.Event, error) {
 		return nil, errors.New("has no header " + sourceHeader)
 	}
 	return e, nil
+}
+
+// foreignSource is the source of every event that Pillion did not publish.
+const foreignSource = "kafka"
+
+// foreign names an event after its place in Kafka, which stays the same each time it
+// is delivered. The ID of the topic is part of it, because a topic that is deleted and
+// created again starts from offset 0. Applications store these IDs to recognize
+// repeats, so the format must not change.
+func foreign(e *pb.Event, topic [16]byte, r *kgo.Record) {
+	e.Source = foreignSource
+	e.Id = fmt.Sprintf("%x/%d/%d", topic, r.Partition, r.Offset)
 }
 
 func recvError(err error) error {

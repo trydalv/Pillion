@@ -127,6 +127,16 @@ A normal return signals success. An exception is a failed attempt. See [when a h
 
 Use `(source, id)` as the deduplication key. The sample uses an in-memory set only to illustrate duplicates. If the handler writes a database, insert the identity under a unique constraint and apply the effect in the same transaction. Commit before returning. For an external service, use its idempotency mechanism where available.
 
+### Read topics from other applications
+
+Events that Pillion did not publish work without extra settings, as long as they are Avro with the schema ID in front of the value. That is what Confluent's Avro serializer writes.
+
+- **Identity.** `source` is `kafka`, and `id` consists of the topic's ID, the partition and the offset. It stays the same when an event is delivered again. If the other application sends an event twice, the copies have different IDs, so use a business key from the event where that matters.
+- **Schemas.** Configure every schema version that the topic contains, in the application and in the sidecar. Before the other application starts to use a new version, add it on your side. An unknown one stops the subscription, and nothing is lost.
+- **Order.** The order per key applies to the key bytes that the other application wrote.
+
+The [test page](../docs/evidence/foreign-events.md) explains the choice.
+
 ### When a handler fails
 
 A handler gets an event at most three times, with pauses of 50–99 ms and 100–199 ms in between. After the third failure the subscription stops, and `subscribe` throws `HandlerFailed`. Its cause is your own exception, its message gives the partition and offset, and `eventId` names the event. Nothing is skipped. The event comes again when the subscription is opened the next time.
@@ -156,7 +166,7 @@ Trying again does not help against a wrong setting. In the cases below `subscrib
 | `Kafka does not accept the credentials of the sidecar` | The mounted key and secret. Restart the pod, because the sidecar reads them at startup. |
 | `the sidecar has no subscription named "ledger"` | The name in the application or in the sidecar configuration |
 | `catalog mismatch` | The schemas. The application and the sidecar need the same files and the same writer names. |
-| `the event at partition 0 offset 12 has schema ID 57, which is not configured` | Add that schema to the application and the sidecar. A missing header is reported in the same way. |
+| `the event at partition 0 offset 12 has schema ID 57, which is not configured` | Add that schema to the application and the sidecar. An event with only one of the headers `sidecar.source` and `sidecar.event-id` is reported in the same way. |
 | `the group has no saved position` | Nothing, if the group is new or somebody [added partitions](../docs/operations/OPERATIONS.md#adding-partitions). [`MissingOffset`](../docs/operations/RECOVERY.md#operating-policy) decides whether it may start with the oldest event. |
 
 If Kafka cannot be reached, the SDK keeps reconnecting instead.

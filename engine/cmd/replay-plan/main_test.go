@@ -16,6 +16,14 @@ func TestPreview(t *testing.T) {
 			t.Fatal("accepted invalid input")
 		}
 	}
+	// An event that another application wrote has an ID from its place instead of headers.
+	foreign := strings.NewReplacer(`"Source":"test"`, `"Source":"kafka"`, `"ID":"1"`, `"ID":"ab/0/7"`, `{"Key":"sidecar.event-id","Value":"MQ=="},{"Key":"sidecar.source","Value":"dGVzdA=="}`, "").Replace(data)
+	if n, err := preview(s, strings.NewReader(foreign)); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if _, err := preview(s, strings.NewReader(strings.Replace(foreign, "ab/0/7", "ab/0/8", 1))); err == nil {
+		t.Fatal("accepted the ID of another event")
+	}
 	s.target = s.topic
 	if _, err := preview(s, strings.NewReader(data)); err == nil {
 		t.Fatal("replay to source")
