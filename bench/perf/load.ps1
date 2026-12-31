@@ -2,6 +2,7 @@
 # three disposable Kafka brokers. Allow about twenty minutes per run plus image builds.
 param(
     [ValidateRange(1,5)][int]$Runs = 1,
+    [ValidateSet('none','partition')][string]$Ordering = 'partition',
     [string[]]$Cases = @()
 )
 $ErrorActionPreference = 'Stop'
@@ -51,7 +52,7 @@ $engine = Join-Path $root 'engine'
 $stack = @('compose','-p',$project,'-f',(Join-Path $engine 'recovery.yaml'),'-f',(Join-Path $PSScriptRoot 'load.yaml'))
 $dir = Join-Path $PSScriptRoot "build/$project"
 $log = Join-Path $dir 'compose.log'
-$variables = 'M6_RUN_ID','LOAD_TOPIC','LOAD_BINARY','LOAD_GOMEMLIMIT','LOAD_FETCH_KIB','LOAD_SESSION'
+$variables = 'M6_RUN_ID','LOAD_ORDERING','LOAD_TOPIC','LOAD_BINARY','LOAD_GOMEMLIMIT','LOAD_FETCH_KIB','LOAD_SESSION'
 $previous = @{}
 foreach ($name in $variables) { $previous[$name] = [Environment]::GetEnvironmentVariable($name) }
 function Invoke-LoadDocker {
@@ -69,6 +70,7 @@ $rows = @()
 try {
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
     $env:M6_RUN_ID = $project
+    $env:LOAD_ORDERING = $Ordering.ToLowerInvariant()
     $project | Tee-Object -FilePath $log | Out-Host
     Invoke-LoadDocker build sidecar
     Invoke-LoadDocker build worker
@@ -89,7 +91,7 @@ try {
             $sidecar = (& $docker @stack ps -a -q sidecar | Select-Object -First 1).Trim()
             $out = Join-Path $dir "$topic.log"
             $worker = "$project-$topic"
-            Invoke-LoadDocker run -d --no-deps --name $worker -e "TOPIC=$topic" -e "GROUP=$group" -e "RECORD_BYTES=$($case.Bytes)" `
+            Invoke-LoadDocker run -d --no-deps --name $worker -e "TOPIC=$topic" -e "GROUP=$group" -e "ORDERING=$env:LOAD_ORDERING" -e "RECORD_BYTES=$($case.Bytes)" `
                 -e "BACKLOG=$($case.Backlog)" -e "RATE=$($case.Rate)" -e 'SECONDS=60' -e "UNIQUE_PERCENT=$($case.Unique)" `
                 -e "FAULT=$([int][bool]$case.Fault)" -e "PUBLISH=$([int]$case.Publish)" -e "CONSUME=$([int]$case.Consume)" worker
             $lost = ''
@@ -117,7 +119,7 @@ try {
             }
             $ErrorActionPreference = 'Stop'
             $state = (& $docker inspect -f '{{.State.Running}} {{.State.OOMKilled}}' $sidecar).Trim()
-            $row = [ordered]@{ case=$case.Name; run=$run; outcome=''; fetch_kib=$(if ($case.FetchKiB) { $case.FetchKiB } else { 256 }); go_limit=$env:LOAD_GOMEMLIMIT
+            $row = [ordered]@{ case=$case.Name; ordering=$env:LOAD_ORDERING; run=$run; outcome=''; fetch_kib=$(if ($case.FetchKiB) { $case.FetchKiB } else { 256 }); go_limit=$env:LOAD_GOMEMLIMIT
                 session_s=$(if ($case.Session) { $case.Session } else { 12 })
                 rss_peak_mib=''; container_peak_mib=''; lost_broker=$lost }
             if ($state -eq 'true false') {

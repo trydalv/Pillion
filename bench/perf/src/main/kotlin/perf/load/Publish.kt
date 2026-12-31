@@ -52,7 +52,7 @@ internal suspend fun publishTrial() = coroutineScope {
     val seen = BitSet(total)
     val stop = CompletableDeferred<Unit>()
     val consumer = if (System.getenv("CONSUME") != "1") null else launch {
-        messaging.subscribe("ledger", codec, requirePartitionOrder = true, concurrency = 64, drain = stop) { e ->
+        messaging.subscribe("ledger", codec, requirePartitionOrder = ordered, concurrency = 64, drain = stop) { e ->
             check(e.value == value(e.id.toInt()))
             seen.set(e.id.toInt())
         }

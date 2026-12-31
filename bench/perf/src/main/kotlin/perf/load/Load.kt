@@ -13,6 +13,7 @@ import java.io.File
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.ByteBuffer
+import java.util.BitSet
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.LockSupport
@@ -33,6 +34,7 @@ internal val rate = System.getenv("RATE").toLong()
 internal val seconds = System.getenv("SECONDS").toInt()
 private val unique = System.getenv("UNIQUE_PERCENT").toInt()
 internal val fault = System.getenv("FAULT") == "1"
+internal val ordered = System.getenv("ORDERING") == "partition"
 private val live = (rate * seconds).toInt()
 internal val total = backlog + live
 internal fun now() = System.nanoTime()
@@ -136,7 +138,8 @@ private suspend fun trial() = coroutineScope {
     println("BACKLOG records=$backlog raw_mib=${backlog.toLong() * bytes shr 20} ratio=${"%.1f".format(ratio)} fill_ms=${(now() - filling) / 1_000_000}")
 
     val stop = CompletableDeferred<Unit>()
-    val highest = IntArray(keys) { it - keys }
+    val seen = BitSet(total)
+    val next = IntArray(keys) { it } // the first unfinished event of each key
     var completed = 0
     var duplicates = 0
     var backlogDone = 0
@@ -182,18 +185,19 @@ private suspend fun trial() = coroutineScope {
         sender.flush()
     }
     // Handlers share this coroutine's single thread.
-    messaging.subscribe("ledger", codec, requirePartitionOrder = true, concurrency = 64, drain = stop) { e ->
+    messaging.subscribe("ledger", codec, requirePartitionOrder = ordered, concurrency = 64, drain = stop) { e ->
         val id = e.id.toInt()
         val at = now()
         check(id in 0 until total && e.source == source && e.key.contentEquals(keyBytes(id)) && e.value == value(id))
         val key = id % keys
-        if (id <= highest[key]) {
+        if (seen[id]) {
             duplicates++
             return@subscribe
         }
         // A gap means either loss or a later event completing first.
-        check(id == highest[key] + keys) { "Key $key jumped from ${highest[key]} to $id" }
-        highest[key] = id
+        check(!ordered || id == next[key]) { "Key $key expected ${next[key]}, got $id" }
+        seen.set(id)
+        while (next[key] < total && seen[next[key]]) next[key] += keys
         completed++
         if (last != 0L && caught != 0L) stall = maxOf(stall, at - last)
         last = at
@@ -201,7 +205,7 @@ private suspend fun trial() = coroutineScope {
             val latency = at - due(id)
             // Caught up means that no key still waits for an event due over a second ago.
             if (caught == 0L && backlogDone == backlog && latency < late &&
-                highest.all { it + keys >= total || at - due(it + keys) < late }) {
+                next.all { it >= total || at - due(it) < late }) {
                 caught = at
                 println("CAUGHT_UP ms=${(caught - started.get()) / 1_000_000}")
             }
@@ -224,7 +228,7 @@ private suspend fun trial() = coroutineScope {
     publisher.join()
     watch.cancel()
     states.cancel()
-    check(completed == total && highest.sumOf { it.toLong() } == (total - keys until total).sumOf { it.toLong() })
+    check(completed == total && next.all { it >= total })
     sender.close()
     messaging.close()
     auditOffsets()
