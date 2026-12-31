@@ -157,7 +157,7 @@ Trying again does not help against a wrong setting. In the cases below `subscrib
 | `the sidecar has no subscription named "ledger"` | The name in the application or in the sidecar configuration |
 | `catalog mismatch` | The schemas. The application and the sidecar need the same files and the same writer names. |
 | `the event at partition 0 offset 12 has schema ID 57, which is not configured` | Add that schema to the application and the sidecar. A missing header is reported in the same way. |
-| `the group has no saved position` | Nothing, if the group is new. [`MissingOffset`](../docs/operations/RECOVERY.md#operating-policy) decides whether it may start with the oldest event. |
+| `the group has no saved position` | Nothing, if the group is new or somebody [added partitions](../docs/operations/OPERATIONS.md#adding-partitions). [`MissingOffset`](../docs/operations/RECOVERY.md#operating-policy) decides whether it may start with the oldest event. |
 
 If Kafka cannot be reached, the SDK keeps reconnecting instead.
 
@@ -180,7 +180,7 @@ The [measurements](../docs/evidence/order-per-key.md) used 12 partitions, 256 ke
 
 - It needs a version after 0.1.0-alpha.1 of both the SDK and the sidecar. [Update both](../docs/operations/OPERATIONS.md#replay-upgrades-and-rollback) before changing the setting.
 - Publish with a key, as in `Outgoing(id, value, key)`. Events without a key share one order within their partition. An empty key is not a missing key.
-- A key keeps its order only while it stays in one partition. Adding partitions to a topic can move it.
+- A key keeps its order only while it stays in one partition. [Adding partitions](../docs/operations/OPERATIONS.md#adding-partitions) to a topic can move it.
 - One busy key still runs one event at a time.
 - Events of other keys that finished behind an unfinished one are delivered again after a failure, and also after a normal shutdown or rollout. Handlers must recognize repeats.
 - A blocked event stops the whole subscription until it is repaired. See the [blocked event steps](../docs/operations/OPERATIONS.md#diagnostics-and-response).
