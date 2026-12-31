@@ -39,8 +39,7 @@ func (s *server) encode(topic string, e *pb.Event) (*kgo.Record, string) {
 	if err != nil {
 		return nil, "INVALID_EVENT"
 	}
-	// The client replaces the partition as soon as it knows the topic.
-	r := &kgo.Record{Topic: topic, Partition: -1, Key: e.Key, Value: wire}
+	r := &kgo.Record{Topic: topic, Key: e.Key, Value: wire}
 	for _, h := range e.Headers {
 		if h.Name == "" || strings.HasPrefix(h.Name, "sidecar.") {
 			return nil, "INVALID_HEADER"
@@ -202,6 +201,7 @@ func (s *server) Publish(stream pb.EventService_PublishServer) error {
 				receipt.Reason = reason
 				continue
 			}
+			r.Partition = -1 // the client replaces it as soon as it knows the topic
 			wg.Add(1)
 			s.producer.Produce(stream.Context(), r, func(r *kgo.Record, err error) {
 				defer wg.Done()
