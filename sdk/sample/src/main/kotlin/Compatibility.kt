@@ -70,7 +70,7 @@ suspend fun runCompatibility(phase: String, schemas: Map<String, String>, curren
                 "upgrade" -> client.readRetained(current, "urn:fixture:jvm", setOf(1), ::upgraded)
                 "missing-pin", "old-pair" -> {
                     val stale = legacy(schemas.filterKeys { it == "transfer/1" })
-                    val reason = if (phase == "missing-pin") "catalog mismatch" else "unrecognized record or writer"
+                    val reason = if (phase == "missing-pin") "catalog mismatch" else "which is not configured"
                     val failure = runCatching {
                         client.subscribe("ledger", stale, requirePartitionOrder = true) {
                             error("Unsupported rollback reached a handler")

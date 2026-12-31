@@ -3,9 +3,12 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/trydalv/kafka-tcp-sidecar/engine/internal/cloud"
+	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/pkg/sasl/plain"
 	"google.golang.org/grpc"
@@ -30,11 +33,11 @@ func connectivity(c Config) ([]kgo.Opt, cloud.Catalog, error) {
 	}
 	kafka, err := cloud.LoadCredentials("/var/run/sidecar/kafka")
 	if err != nil {
-		return nil, nil, errors.New("invalid Kafka credential mount")
+		return nil, nil, fmt.Errorf("Kafka credentials: %w", err)
 	}
 	registry, err := cloud.LoadCredentials("/var/run/sidecar/registry")
 	if err != nil {
-		return nil, nil, errors.New("invalid registry credential mount")
+		return nil, nil, fmt.Errorf("Schema Registry credentials: %w", err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -65,8 +68,31 @@ func preflight(c Config) error {
 	defer client.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if client.Ping(ctx) != nil {
-		return errors.New("Kafka connectivity or authentication failed")
+	if err := client.Ping(ctx); err != nil {
+		if errors.Is(err, kerr.SaslAuthenticationFailed) {
+			return errors.New("Kafka does not accept the credentials")
+		}
+		return errors.New("Kafka cannot be reached")
+	}
+	return checkTopics(ctx, client, c)
+}
+
+// checkTopics lists every configured topic that is missing or out of reach.
+func checkTopics(ctx context.Context, client *kgo.Client, c Config) error {
+	topics := c.topics()
+	for _, sub := range c.Subscriptions {
+		if sub.QuarantineTopic != "" {
+			topics[sub.QuarantineTopic] = true
+		}
+	}
+	var problems []string
+	for _, topic := range names(topics) {
+		if err := topicError(ctx, client, topic); err != nil {
+			problems = append(problems, fmt.Sprintf("%q: %s", topic, failureReason(err)))
+		}
+	}
+	if len(problems) > 0 {
+		return fmt.Errorf("topics that cannot be used: %s", strings.Join(problems, ", "))
 	}
 	return nil
 }

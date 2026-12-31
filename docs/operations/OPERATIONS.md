@@ -68,10 +68,13 @@ Export Prometheus metrics, structured Go logs and OpenTelemetry traces. Propagat
 | No progress on one ordered partition | Identify the failing record via authorized metadata. Repair the handler or dependency. Resume under the agreed ordering policy. |
 | Subscription stopped with `HandlerFailed`, or `sidecar_subscription_blocked` is 1 | One event failed three times or was rejected. Follow the blocked event steps below. |
 | Many handlers failing | Each event gets three attempts, and then the subscription stops or waits. Diagnose the dependency. Avoid bulk dead-lettering. |
+| `subscription_stopped` in the log | The line gives the reason, such as a missing topic. The application got the same one. Correct the cause and start the subscription again. |
 | Authentication or registry failures | Check the affected credential and config version. Distinguish lookup outage, incompatible writer and malformed datum. |
 | Unknown publish outcomes | Reconcile using stable event identities. Do not blindly republish a batch. |
 | Rebalance or connection spikes | Check rollout surge, pod restarts, throttling and group churn. Halt the rollout if limits are at risk. |
 | Dead-letter write failure | Keep source progress blocked. Restore the approved destination and verify receipt before advancing. |
+
+**Why a subscription ended.** The sidecar logs one line for each. `subscription_closed` is a normal end, because the application asked for it or went away. `subscription_interrupted` means that the SDK reconnects by itself, and it comes at most once a minute for the same reason. `subscription_stopped` needs somebody to act.
 
 **Blocked event.** An event that fails three times, or is rejected without quarantine, blocks its partition. The sidecar logs each attempt as `handler_failed` with the subscription, partition, offset, attempt and type of the exception. More than 30 of these in ten seconds are left out, and `handler_failed_more` says so. After the last attempt it logs `record_blocked`, sets the metric `sidecar_subscription_blocked` to 1 and sends nothing more behind the event in its partition. The example [alerts](../../deployment/observability/README.md) cover both. Events that already wait in the application, up to 64, still run. Earlier events and the other partitions of the current page can finish. The sidecar then logs `subscription_stopped` and ends the stream. The SDK sets the subscription to FAILED, throws `HandlerFailed` with the handler's own exception as its cause and does not reconnect. With more than one pod, Kafka can move the partition to another pod, where the same event can fail again.
 

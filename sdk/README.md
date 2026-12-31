@@ -89,6 +89,17 @@ For sustained traffic collect `publishAll(name, codec, events)` once, where `eve
 | REJECTED | Inspect the reason and retryability. Correct a bad event before retrying. |
 | UNKNOWN | Reconcile against application state. Never resend the entire batch automatically. |
 
+The `reason` in the receipt says why.
+
+| Reason | What it means |
+| --- | --- |
+| `UNKNOWN_TOPIC` | Kafka does not have the topic, and Pillion never creates one. The answer takes about four seconds, because a new topic can need a moment to appear. |
+| `NOT_AUTHORIZED` or `NOT_AUTHENTICATED` | Kafka does not let the sidecar write to the topic, or does not accept its credentials. |
+| `UNKNOWN_WRITER` | The sidecar configuration has no schema with the codec's writer name. |
+| `EVENT_TOO_LARGE`, `INVALID_EVENT`, `INVALID_HEADER` or `INVALID_TOMBSTONE` | The event cannot be published as it is. |
+| `NOT_SENT` | The connection ended before this event was sent. It is safe to publish it again. |
+| `DELIVERY_UNCERTAIN` or `STREAM_LOST` | Nobody confirmed the event in time. |
+
 Keep stable IDs across retries. Capture each receipt as it arrives. A disconnected publisher reports unresolved attempts as unknown and may end collection with `PublishInterrupted`. Opening, encoding, cancellation and final drain errors can also propagate. Do not infer success or failure from absence of a receipt. The SDK does not retry publications automatically.
 
 ## Processing events
@@ -133,6 +144,22 @@ With `subscribeBatch`, an exception is a failed attempt for every event in the b
 **Waiting instead of stopping.** Some services prefer to wait until a database or another service is back. Set `OnFailure` to `wait` for the subscription in the [sidecar configuration](../docs/operations/RECOVERY.md#operating-policy). After three failed attempts the subscription then pauses for 30 seconds and tries again, for as long as it takes. The application gets no exception and sees RECONNECTING meanwhile.
 
 This needs a version after 0.1.0-alpha.1 of both the SDK and the sidecar. With an older sidecar, only `RetryEvent` gives another attempt, and any other exception ends the subscription at once.
+
+### When a subscription cannot run
+
+Trying again does not help against a wrong setting. In the cases below `subscribe` throws a `StatusException`, and its message says what is wrong. The sidecar logs the same reason as `subscription_stopped`.
+
+| Message | What to correct |
+| --- | --- |
+| `Kafka has no topic "orders"` | The topic name in the sidecar configuration, or create the topic. The sidecar asks for ten seconds first, so a topic that is just being created is no problem. |
+| `Kafka does not allow the sidecar to read the topic`, or `to use the consumer group` | The permissions of the sidecar's account |
+| `Kafka does not accept the credentials of the sidecar` | The mounted key and secret. Restart the pod, because the sidecar reads them at startup. |
+| `the sidecar has no subscription named "ledger"` | The name in the application or in the sidecar configuration |
+| `catalog mismatch` | The schemas. The application and the sidecar need the same files and the same writer names. |
+| `the event at partition 0 offset 12 has schema ID 57, which is not configured` | Add that schema to the application and the sidecar. A missing header is reported in the same way. |
+| `the group has no saved position` | Nothing, if the group is new. [`MissingOffset`](../docs/operations/RECOVERY.md#operating-policy) decides whether it may start with the oldest event. |
+
+If Kafka cannot be reached, the SDK keeps reconnecting instead.
 
 ### Choose an order
 

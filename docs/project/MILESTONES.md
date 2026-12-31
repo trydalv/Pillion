@@ -30,7 +30,7 @@
 In this order:
 
 - [x] Use one rule for handler failures, with the option to wait and visible attempts. [Results](../evidence/handler-failures.md)
-- [ ] Give clear errors for missing topics and wrong settings, and log why a subscription ended.
+- [x] Give clear errors for missing topics and wrong settings, and log why a subscription ended. [Results](../evidence/clear-errors.md)
 - [ ] Let an application call `publish` from more than four places at once.
 - [ ] Correct the two log alerts, and keep an alert active until its cause is gone. Test that each one fires.
 - [ ] Read Avro topics that other applications write.

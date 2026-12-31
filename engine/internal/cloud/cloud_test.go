@@ -19,7 +19,9 @@ func fixture(endpoint string) Config {
 func TestResolve(t *testing.T) {
 	topics := map[string]bool{"topic": true}
 	pair := Credentials{"test-user", "test-pass"}
-	for _, scenario := range []string{"ok", "denied", "redirect", "version", "reference", "format", "drift", "oversize", "bad-id", "subject"} {
+	for scenario, want := range map[string]string{"ok": "", "denied": "refused the API key, HTTP 401", "absent": "HTTP 404", "redirect": "HTTP 302",
+		"version": "does not fit", "reference": "only Avro schemas without references", "format": "only Avro schemas without references",
+		"drift": "differs from the configured SHA256", "oversize": "does not fit", "bad-id": "does not fit", "subject": "does not fit"} {
 		t.Run(scenario, func(t *testing.T) {
 			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				user, pass, ok := r.BasicAuth()
@@ -32,6 +34,9 @@ func TestResolve(t *testing.T) {
 				switch scenario {
 				case "denied":
 					http.Error(w, pair.Secret, 401)
+					return
+				case "absent":
+					http.NotFound(w, r)
 					return
 				case "redirect":
 					http.Redirect(w, r, "/unsafe", 302)
@@ -67,8 +72,9 @@ func TestResolve(t *testing.T) {
 				if cat["topic"]["v1"] != 41 {
 					t.Fatal("lost cached mapping")
 				}
-			} else if err == nil || cat != nil || strings.Contains(err.Error(), pair.Secret) {
-				t.Fatal("unsafe registry result")
+			} else if err == nil || cat != nil || strings.Contains(err.Error(), pair.Secret) || !strings.Contains(err.Error(), want) ||
+				!strings.HasPrefix(err.Error(), `writer "v1", subject "test-value", version 3: `) {
+				t.Fatal("unsafe or unclear registry result", err)
 			}
 		})
 	}
@@ -77,17 +83,26 @@ func TestResolve(t *testing.T) {
 func TestValidation(t *testing.T) {
 	topics := map[string]bool{"topic": true}
 	for _, url := range []string{"http://registry", "https://u:p@registry", "https://registry/path", "https://registry?q=foo"} {
-		if fixture(url).Validate(topics) == nil {
-			t.Fatal(url)
+		if err := fixture(url).Validate(topics); err == nil || strings.Contains(err.Error(), "u:p") {
+			t.Fatal(url, err)
 		}
 	}
-	c := fixture("https://registry")
-	if c.Validate(map[string]bool{"other": true}) == nil {
-		t.Fatal("wrong topic")
-	}
-	c.Pins = append(c.Pins, c.Pins[0])
-	if c.Validate(topics) == nil {
-		t.Fatal("duplicate")
+	for want, change := range map[string]func(*Config){
+		"Pins has 0 entries": func(c *Config) { c.Pins = nil },
+		`entry 1 in Pins, topic "other" and writer "v1": no destination or subscription has this Topic`: func(c *Config) { c.Pins[0].Topic = "other" },
+		"Writer is missing":                      func(c *Config) { c.Pins[0].Writer = "" },
+		"Subject is missing or contains a slash": func(c *Config) { c.Pins[0].Subject = "a/b" },
+		"Version must be at least 1":             func(c *Config) { c.Pins[0].Version = 0 },
+		"SHA256 needs 64 hexadecimal digits":     func(c *Config) { c.Pins[0].SHA256 = "ab" },
+		"entry 2 in Pins":                        func(c *Config) { c.Pins = append(c.Pins, c.Pins[0]) },
+		`topic "second" has no entry in Pins`:    func(c *Config) { topics["second"] = true },
+	} {
+		c := fixture("https://registry")
+		change(&c)
+		if err := c.Validate(topics); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("want %q, got %v", want, err)
+		}
+		delete(topics, "second")
 	}
 }
 func TestMountedFiles(t *testing.T) {
@@ -108,8 +123,8 @@ func TestMountedFiles(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "secret"), []byte(v), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := LoadCredentials(dir); err == nil {
-			t.Fatal("accepted invalid file")
+		if _, err := LoadCredentials(dir); err == nil || !strings.Contains(err.Error(), filepath.Join(dir, "secret")) {
+			t.Fatal("accepted invalid file, or does not name it", err)
 		}
 	}
 }

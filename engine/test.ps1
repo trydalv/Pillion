@@ -27,6 +27,7 @@ try {
     if (!(Select-String -Path build/test.log -Pattern 'TXN_OK delivered=6 aborted=0 premature=0' -Quiet)) { throw 'Missing transaction visibility result' }
     if (!(Select-String -Path build/test.log -Pattern 'INPUT_BLOCK_OK .*opens=2' -Quiet)) { throw 'Missing unsupported writer result' }
     if (!(Select-String -Path build/test.log -Pattern 'M3_KAFKA_OK published=500' -Quiet)) { throw 'Missing Kafka test result' }
+    if (!(Select-String -Path build/test.log -Pattern 'MISSING_TOPIC_OK' -Quiet)) { throw 'Missing result for a topic that does not exist' }
 } finally {
     try { Invoke-EngineTest down -v --rmi local } finally { Pop-Location }
 }
