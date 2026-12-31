@@ -2,6 +2,8 @@
 
 31 December 2026 · [How to run it](../../bench/perf/README.md) · [Earlier results](worker-benchmark.md)
 
+**Update.** Strict order has since become [about eight times faster](ordered-catch-up.md). The strict order figures below are from before that change.
+
 **The native client is faster in every test.** Pillion trades some speed and memory for not having to build commits, retries and shutdown into each application. This page shows how much.
 
 | Question | Answer from this test |

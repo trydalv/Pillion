@@ -77,34 +77,72 @@ type poll struct {
 // rebalance. If the group has moved on, the broker refuses the old generation.
 func (p *poll) retrying() bool { return !p.retryAt.IsZero() }
 
-func (s *server) fetch(ctx context.Context, c *kgo.Client, w *session.Window, name string, state *recoveryState, ordered bool) (*poll, error) {
-	wait, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
-	defer cancel()
+func (s *server) pollRecords(ctx, wait context.Context, c *kgo.Client, name string, state *recoveryState) ([]*kgo.Record, error) {
 	f := c.PollRecords(wait, s.cfg.PollRecords)
 	for _, failure := range f.Errors() {
 		if errors.Is(failure.Err, kerr.OffsetOutOfRange) {
 			log.Printf("event=offset_out_of_range partition=%d", failure.Partition)
 			return nil, status.Error(codes.FailedPrecondition, "offset outside retention")
 		}
-		if !errors.Is(failure.Err, context.DeadlineExceeded) {
-			if ctx.Err() == nil {
-				now := time.Now()
-				state.lost(name, "fetch", failure.Err, now)
-				// The client rejoins by itself. Records in the same poll still count.
-				if state.tolerate(now) && (transient(failure.Err) || lostMembership(failure.Err)) {
-					continue
-				}
-			}
-			return nil, status.Error(codes.Unavailable, "fetch failed")
+		// The wait ended, not the subscription.
+		if errors.Is(failure.Err, context.DeadlineExceeded) || errors.Is(failure.Err, context.Canceled) && ctx.Err() == nil {
+			continue
 		}
+		if ctx.Err() == nil {
+			now := time.Now()
+			state.lost(name, "fetch", failure.Err, now)
+			// The client rejoins by itself. Records in the same poll still count.
+			if state.tolerate(now) && (transient(failure.Err) || lostMembership(failure.Err)) {
+				continue
+			}
+		}
+		return nil, status.Error(codes.Unavailable, "fetch failed")
 	}
-	if f.NumRecords() == 0 {
+	return f.Records(), nil
+}
+
+// fetch returns the next page, or nil without records. A page with records blocks
+// rebalances until the caller allows them. Ordered subscriptions read ahead.
+func (s *server) fetch(ctx context.Context, c *kgo.Client, w *session.Window, name string, state *recoveryState, ahead *lookahead) (*poll, error) {
+	wait, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+	defer cancel()
+	if ahead != nil && ahead.more() {
+		// Do not wait for new records. A canceled poll still waits for a
+		// running rebalance and blocks the next one, which settles ownership of
+		// the waiting records.
+		cancel()
+	}
+	records, err := s.pollRecords(ctx, wait, c, name, state)
+	if err != nil {
+		return nil, err
+	}
+	if len(records) > 0 {
+		state.resumed(name, time.Now())
+	}
+	if ahead != nil {
+		for more := records; ; {
+			if !ahead.add(more) {
+				return nil, status.Error(codes.Unavailable, "fetch position moved back")
+			}
+			if ahead.bytes >= lookaheadBytes {
+				break
+			}
+			// Without a context, the client returns only what has arrived.
+			if more, err = s.pollRecords(ctx, nil, c, name, state); err != nil {
+				return nil, err
+			}
+			if len(more) == 0 {
+				break
+			}
+		}
+		records = ahead.take(s.cfg.PollRecords)
+	}
+	if len(records) == 0 {
 		c.AllowRebalance()
 		return nil, nil
 	}
 	now := time.Now()
-	state.resumed(name, now)
-	p := &poll{records: f.Records(), deadline: now.Add(s.cfg.deadline()), lastCommit: now}
+	p := &poll{records: records, deadline: now.Add(s.cfg.deadline()), lastCommit: now}
 	var items []delivery.Item
 	for _, r := range p.records {
 		e, err := s.decode(r)
@@ -114,7 +152,7 @@ func (s *server) fetch(ctx context.Context, c *kgo.Client, w *session.Window, na
 		p.events = append(p.events, e)
 		items = append(items, delivery.Item{Partition: r.Partition, Offset: r.Offset, Size: uint64(proto.Size(e))})
 	}
-	page, err := delivery.New(items, w, ordered)
+	page, err := delivery.New(items, w, ahead != nil)
 	if err != nil {
 		return nil, status.Error(codes.ResourceExhausted, "invalid poll")
 	}
@@ -198,6 +236,7 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 		return nil
 	}
 	var c *kgo.Client
+	var ahead *lookahead
 	defer func() {
 		owner.closing.Store(true)
 		if c != nil {
@@ -277,15 +316,20 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 						// Allow one fetch per broker, which is -1. Zero would fetch only
 						// during a poll and delay events on quiet topics. With fewer slots than leaders, an idle
 						// broker can hold a slot for its whole wait and stall the others.
-						c, err = s.newConsumer(name, kgo.ConsumerGroup(cfg.Group), kgo.ConsumeTopics(cfg.Topic),
+						opts := []kgo.Opt{kgo.ConsumerGroup(cfg.Group), kgo.ConsumeTopics(cfg.Topic),
 							kgo.FetchIsolationLevel(kgo.ReadCommitted()),
 							kgo.DisableAutoCommit(), kgo.OnOffsetsFetched(checkOffsets), kgo.ConsumeResetOffset(kgo.NoResetOffset().AtStart()), kgo.BlockRebalanceOnPoll(),
-							kgo.RebalanceTimeout(45*time.Second), kgo.SessionTimeout(sessionTimeout), kgo.MaxConcurrentFetches(-1), kgo.FetchMaxBytes(4<<20), kgo.FetchMaxPartitionBytes(partitionFetch))
+							kgo.RebalanceTimeout(45 * time.Second), kgo.SessionTimeout(sessionTimeout), kgo.MaxConcurrentFetches(-1), kgo.FetchMaxBytes(4 << 20), kgo.FetchMaxPartitionBytes(partitionFetch)}
+						if cfg.Ordering == "partition" {
+							ahead = newLookahead()
+							opts = append(opts, ahead.options()...)
+						}
+						c, err = s.newConsumer(name, opts...)
 						if err != nil {
 							return status.Error(codes.Internal, "consumer configuration")
 						}
 					}
-					p, err = s.fetch(ctx, c, w, name, state, cfg.Ordering == "partition")
+					p, err = s.fetch(ctx, c, w, name, state, ahead)
 					if missing.Load() {
 						s.metrics.count(name, "fetch", "missing_offset", 1)
 						log.Printf("event=offset_missing subscription=%q", name)

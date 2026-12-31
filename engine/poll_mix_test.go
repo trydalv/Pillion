@@ -125,11 +125,12 @@ func TestOrderedPollMix(t *testing.T) {
 func measureMix(t *testing.T, ctx context.Context, s *server, topic string, count, kib, slots int, wait time.Duration, ends [12]int64) {
 	group := fmt.Sprintf("%s-%d-%d", topic, kib, slots)
 	t.Setenv("PARTITION_FETCH_KIB", strconv.Itoa(kib))
-	c, err := s.newConsumer(group, kgo.ConsumerGroup(group), kgo.ConsumeTopics(topic),
+	ahead := newLookahead()
+	c, err := s.newConsumer(group, append(ahead.options(), kgo.ConsumerGroup(group), kgo.ConsumeTopics(topic),
 		kgo.FetchIsolationLevel(kgo.ReadCommitted()), kgo.DisableAutoCommit(),
 		kgo.ConsumeResetOffset(kgo.NoResetOffset().AtStart()), kgo.BlockRebalanceOnPoll(),
 		kgo.RebalanceTimeout(45*time.Second), kgo.MaxConcurrentFetches(slots),
-		kgo.FetchMaxWait(wait), kgo.FetchMaxBytes(4<<20))
+		kgo.FetchMaxWait(wait), kgo.FetchMaxBytes(4<<20))...)
 	check(t, err)
 	defer c.CloseAllowingRebalance()
 	w := session.New([16]byte{})
@@ -142,7 +143,7 @@ func measureMix(t *testing.T, ctx context.Context, s *server, topic string, coun
 		if ctx.Err() != nil {
 			t.Fatalf("deadline after %d records, %d polls", total, polls)
 		}
-		p, err := s.fetch(ctx, c, w, "ledger", state, true)
+		p, err := s.fetch(ctx, c, w, "ledger", state, ahead)
 		check(t, err)
 		if p == nil {
 			continue
