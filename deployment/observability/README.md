@@ -26,8 +26,8 @@ scrape_configs:
 
 | Signal | Meaning and response |
 | --- | --- |
-| `sidecar_events_total` | Publish, delivery and handler counts are records or attempts. Commit counts are calls. A confirmed publish may still lose its gRPC receipt. Reconcile unknown outcomes by stable identity. |
-| `sidecar_streams`, `sidecar_inflight_records` | Open streams and records awaiting handler replies. A zero-credit stream can be open without joining Kafka. Check application capacity, restarts and group lag when progress stops. |
+| `sidecar_events_total` | Publish, delivery and handler counts are records or attempts. Commit counts are calls. The handler result `returned` counts events given back during shutdown before any handler saw them. It is not an error. A confirmed publish may still lose its gRPC receipt. Reconcile unknown outcomes by stable identity. |
+| `sidecar_streams`, `sidecar_inflight_records` | Open streams and records awaiting handler replies. This includes up to 64 records per stream that wait in the application for a free handler. A zero-credit stream can be open without joining Kafka. Check application capacity, restarts and group lag when progress stops. |
 | `sidecar_operation_seconds` | Publish batch through Kafka callback, gRPC delivery send or Kafka commit. Measure business processing separately. |
 | `sidecar_oldest_fetch_age_seconds` | Oldest timestamp in each decoded page. Clock skew, idle periods and stalled fetching affect it. Use broker group lag and retention monitoring independently. |
 | Recovery and quarantine | Check JSON log messages for partition, offset and failure class. Stop replay on ambiguous writes. Deduplicate copies by subscription, group, topic, partition and offset before authorization. |
