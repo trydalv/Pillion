@@ -44,6 +44,8 @@ The maintainer will run these on a work computer and then in a proper work envir
 - [x] **M1/M3** — Measure the fix with the Kotlin worker on several brokers, compressible payloads and the pod memory limit. [Lower the fetch size and session timeout](../evidence/pod-limits.md).
 - [x] **M1/M3** — Repeat for publishing, alone and during a broker failure. [Keep batches within the broker limit](../evidence/publish-limits.md).
 - [x] **M1/M3** — [Keep the consumer through a coordinator failure](../evidence/coordinator-loss.md).
+- [x] **M1/M3** — [Mix partitions while catching up](../evidence/ordered-catch-up.md) in strict order.
+- [x] **M1/M3/M4** — [Send more events per delivery](../evidence/larger-deliveries.md) and return the ones that have not started on shutdown.
 - [ ] **M1/M3/M4** — Publish a capacity curve for the current SDK and engine. Capture slow-handler effects on frame completion, page deadlines and unrelated partitions before changing defaults.
 - [ ] **M6/M7** — Run failure injection during concurrent publishing and consumption. Verify group progress, per-partition lag, outage behavior across multiple workers, trace collector loss and alert firing and recovery.
 - [ ] **M2/M7** — Compare generated Go bindings with the checked-in bindings. Run [hosted checks](../../.github/workflows/sidecar.yaml) from the candidate revision and record image, SDK, catalog and rollback versions together.

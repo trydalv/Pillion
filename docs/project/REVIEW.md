@@ -46,7 +46,7 @@ Keep one in-flight batch as the reference. If measured receipt wait dominates, c
 
 One poll shares a deadline across all its partitions. The Kotlin single-event helper also waits for the slowest event in each delivery frame before sending that frame's results. At 500 ordered records on one partition and 20 ms per handler, processing alone consumes the example's 10 seconds. Retries, RPCs and commits need additional time. A deadline can interrupt a page even with healthy handlers. Periodic prefix commits may still preserve partial progress.
 
-Measure smaller pages first. Test a delayed handler alongside fast partitions and a second subscription. Consider independently completing results or partition-specific scheduling only if measurements justify the added state. Preserve bounded memory, prefix commits and fresh tokens on reconnect. The failure breaker is per pod. Test whether reassignment during an outage moves failures to fresh workers before enabling lag scaling.
+Measure smaller pages first. Test a delayed handler alongside fast partitions and a second subscription. Consider independently completing results or partition-specific scheduling only if measurements justify the added state. (Follow-up on 31 December: the helper now [sends each result when it is ready](../evidence/larger-deliveries.md). The shared deadline remains.) Preserve bounded memory, prefix commits and fresh tokens on reconnect. The failure breaker is per pod. Test whether reassignment during an outage moves failures to fresh workers before enabling lag scaling.
 
 ### 5. Make the pilot test developer effort
 
