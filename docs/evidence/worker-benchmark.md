@@ -1,5 +1,7 @@
 # One-worker comparison, 30 December 2026
 
+**A [newer comparison](benchmark-comparison.md) uses the current Kafka client.** This page keeps the earlier runs.
+
 Base commit `44e2138` plus the working-tree [benchmark](../../bench/perf/README.md). The SDK, delivery engine and deployment settings are unchanged. The benchmark uses the existing local registry ID mapping. The Kafka client dependency is confined to the comparison application.
 
 ## Local checks
