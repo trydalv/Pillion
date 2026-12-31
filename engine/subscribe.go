@@ -237,8 +237,17 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 	}
 	var c *kgo.Client
 	var ahead *lookahead
+	var p *poll
+	broken := false // a failed or stalled send may still run, and another must not overlap
 	defer func() {
 		owner.closing.Store(true)
+		// After an error, events can still wait in the application. Keep it from
+		// starting them, because leaving the group gives their partitions away.
+		if p != nil && p.Pending() > 0 && !p.Draining() && !broken && stream.Context().Err() == nil {
+			bounded(stream.Context(), time.Second, func() error {
+				return stream.Send(&pb.SubscribeResponse{Frame: &pb.SubscribeResponse_Drain{Drain: &pb.Drain{}}})
+			})
+		}
 		if c != nil {
 			c.CloseAllowingRebalance()
 		}
@@ -256,7 +265,6 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 	}
 	ch := make(chan input, 1)
 	go receive(ctx, stream, ch)
-	var p *poll
 	stop := s.stop
 	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()
@@ -380,6 +388,7 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 						s.metrics.count(name, "deliver", "sent", len(batch))
 					}
 					if err != nil {
+						broken = true
 						return err
 					}
 					continue

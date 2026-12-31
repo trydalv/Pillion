@@ -254,12 +254,15 @@ class Messaging(
         var drained = false
         var watcher: Job? = null
         val drainLock = Mutex()
-        // Set after Drain is queued, so a returned event always follows it.
+        // Set before our Drain is queued, since the sidecar can answer it at once.
+        val asked = AtomicBoolean()
+        // Events can be returned. The sidecar drains, or our Drain is queued ahead of them.
         val draining = AtomicBoolean()
-        suspend fun beginDrain(fromPeer: Boolean = false) = drainLock.withLock {
+        suspend fun beginDrain() = drainLock.withLock {
             if (!draining.get()) {
                 transition(name, SubscriptionState.DRAINING)
-                if (!fromPeer) tx.send(SubscribeRequest.newBuilder().setDrain(Drain.getDefaultInstance()).build())
+                asked.set(true)
+                tx.send(SubscribeRequest.newBuilder().setDrain(Drain.getDefaultInstance()).build())
                 draining.set(true)
             }
         }
@@ -271,7 +274,10 @@ class Messaging(
             tx.send(SubscribeRequest.newBuilder().setResults(Results.newBuilder().addAllRecords(results)).build())
         }
         // An application's own cancellation ends the subscription, not just one event.
-        suspend fun <R> handling(block: suspend () -> R): R = try { block() } catch (e: CancellationException) {
+        suspend fun <R> handling(block: suspend () -> R): R = try {
+            // A handler can swallow its cancellation. Its result must not count then.
+            block().also { currentCoroutineContext().ensureActive() }
+        } catch (e: CancellationException) {
             if (this@coroutineScope.isActive) this@coroutineScope.cancel(e)
             throw e
         }
@@ -360,9 +366,14 @@ class Messaging(
                             }
                         }
                     }
-                    reply.hasDrain() -> beginDrain(fromPeer = true)
+                    // Never wait for the lock here. Its holder can be waiting for room
+                    // in tx, which nothing empties once the stream has ended.
+                    reply.hasDrain() -> {
+                        transition(name, SubscriptionState.DRAINING)
+                        draining.set(true)
+                    }
                     reply.hasDrained() -> {
-                        check(drainLock.withLock { draining.get() }) { "Unsolicited drain completion" }
+                        check(asked.get() || draining.get()) { "Unsolicited drain completion" }
                         drained = true
                     }
                     reply.hasStatus() -> Unit

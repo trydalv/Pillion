@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"fmt"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -69,7 +71,7 @@ func TestReturnUnstarted(t *testing.T) {
 		second = subscribe(t, ctx, cl, "ledger", 64) // the first consumer is still closing
 	}
 	check(t, err)
-	seen := map[string]bool{}
+	seen, last := map[string]bool{}, map[int]int{}
 	for len(seen) < count-1 {
 		m, err := second.Recv()
 		check(t, err)
@@ -78,6 +80,12 @@ func TestReturnUnstarted(t *testing.T) {
 				t.Fatalf("event %s delivered again", d.Event.Id)
 			}
 			seen[d.Event.Id] = true
+			var id int
+			fmt.Sscan(d.Event.Id, &id)
+			if id < last[id%16] {
+				t.Fatalf("event %d delivered after %d", id, last[id%16])
+			}
+			last[id%16] = id
 		}
 		results(second, m.GetBatch().GetRecords(), pb.Processing_PROCESSING_SUCCESS)
 	}
@@ -97,8 +105,63 @@ func TestReturnUnstarted(t *testing.T) {
 	check(t, err)
 	d := m6Receive(t, third, "late")
 	results(third, []*pb.Delivery{d}, pb.Processing_PROCESSING_NOT_STARTED)
-	if _, err := third.Recv(); status.Code(err) != codes.InvalidArgument {
+	if err := ended(t, third); status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("expected a refusal, got %v", err)
 	}
 	t.Logf("RETURN_OK events=%d returned=%d", count, len(batch)-1)
+}
+
+// The sidecar itself stops while events wait in the application. They come back
+// unhandled, and a credit that crosses with the drain does no harm.
+func TestShutdownReturn(t *testing.T) {
+	const topic, count = "leaders-shutdown", 4
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	next, ordered := leaderServer(t, ctx, topic)
+	for i := range count {
+		r, reason := next.encode(topic, &pb.Event{Id: fmt.Sprint(i), Key: []byte("k"), Writer: "transfer/2", Payload: []byte{1}})
+		if reason != "" {
+			t.Fatal(reason)
+		}
+		check(t, next.producer.ProduceSync(ctx, r).FirstErr())
+	}
+	cfg := next.cfg
+	binding := cfg.Subscriptions["ledger"]
+	binding.Ordering = "none" // so that one partition can fill the delivery
+	cfg.Subscriptions = map[string]Subscription{"ledger": binding}
+	stop := make(chan struct{})
+	s, cl := serveLeader(t, cfg, stop)
+	first := subscribe(t, ctx, cl, "ledger", 64)
+	var held []*pb.Delivery
+	for len(held) < count {
+		m, err := first.Recv()
+		check(t, err)
+		held = append(held, m.GetBatch().GetRecords()...)
+	}
+	close(stop)
+	m, err := first.Recv()
+	check(t, err)
+	if m.GetDrain() == nil {
+		t.Fatal("expected drain", m)
+	}
+	check(t, first.Send(&pb.SubscribeRequest{Frame: &pb.SubscribeRequest_Capacity{Capacity: &pb.Window{Records: 64, BytesLimit: 1 << 20}}}))
+	ack(t, first, held[0].Token, pb.Processing_PROCESSING_SUCCESS)
+	for _, d := range held[1:] {
+		ack(t, first, d.Token, pb.Processing_PROCESSING_NOT_STARTED)
+	}
+	finish(t, first)
+	w := httptest.NewRecorder()
+	s.metrics.handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
+	if want := fmt.Sprintf(`operation="handler",result="returned"} %d`, count-1); !strings.Contains(w.Body.String(), want) {
+		t.Fatal("missing", want)
+	}
+	second := subscribe(t, ctx, ordered, "ledger", 64)
+	_, err = second.Recv()
+	check(t, err)
+	for i := 1; i < count; i++ {
+		ack(t, second, m6Receive(t, second, fmt.Sprint(i)).Token, pb.Processing_PROCESSING_SUCCESS)
+	}
+	drain(t, second)
+	finish(t, second)
+	t.Logf("SHUTDOWN_RETURN_OK events=%d returned=%d", count, count-1)
 }
