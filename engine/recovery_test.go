@@ -44,6 +44,10 @@ func TestMissingOffsets(t *testing.T) {
 	}
 }
 func failingPage(t *testing.T, n int) (*poll, *pb.Results) {
+	p, results, _ := failingWindow(t, n)
+	return p, results
+}
+func failingWindow(t *testing.T, n int) (*poll, *pb.Results, *session.Window) {
 	w := session.New([16]byte{})
 	check(t, w.Set(uint32(n), 1024))
 	p := &poll{deadline: time.Now().Add(time.Second)}
@@ -62,7 +66,7 @@ func failingPage(t *testing.T, n int) (*poll, *pb.Results) {
 	for _, d := range sent {
 		results.Records = append(results.Records, &pb.ProcessingResult{Token: []byte(d.Token), Outcome: pb.Processing_PROCESSING_REJECT})
 	}
-	return p, results
+	return p, results, w
 }
 func TestNoMassQuarantine(t *testing.T) {
 	state := &recoveryState{}
@@ -100,4 +104,28 @@ func TestInvalidResultBatch(t *testing.T) {
 	if status.Code(err) != codes.InvalidArgument || p.Pending() != 2 {
 		t.Fatal("partial side effect")
 	}
+}
+func TestUnstartedResults(t *testing.T) {
+	resolve := func(drain bool, outcomes ...pb.Processing) (*poll, error) {
+		p, b, w := failingWindow(t, 2)
+		if drain {
+			w.Drain()
+		}
+		for i, outcome := range outcomes {
+			b.Records[i].Outcome = outcome
+		}
+		// The second report of an event is ignored.
+		b.Records = append(b.Records, &pb.ProcessingResult{Token: b.Records[0].Token, Outcome: pb.Processing_PROCESSING_SUCCESS})
+		err := (&server{}).resolve(context.Background(), "example", Subscription{Ordering: "none"}, &recoveryState{}, p, b)
+		return p, err
+	}
+	p, err := resolve(false, pb.Processing_PROCESSING_SUCCESS, pb.Processing_PROCESSING_NOT_STARTED)
+	if status.Code(err) != codes.InvalidArgument || p.Pending() != 2 {
+		t.Fatal("accepted outside a drain, or left a partial effect", err)
+	}
+	p, err = resolve(true, pb.Processing_PROCESSING_NOT_STARTED, pb.Processing_PROCESSING_NOT_STARTED)
+	if err != nil || p.Pending() != 0 || p.Done() {
+		t.Fatal("not returned", err)
+	}
+	p.Commit(func([]int) error { t.Fatal("committed an event that was never handled"); return nil })
 }
