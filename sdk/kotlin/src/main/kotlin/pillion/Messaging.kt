@@ -14,6 +14,13 @@ import kotlin.random.Random
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+/**
+ * The order a handler relies on. PARTITION runs one event per partition at a time, as written.
+ * KEY runs one event per key at a time within a partition. Events without a key share one order.
+ * A sidecar with partition order also satisfies KEY.
+ */
+enum class EventOrder { KEY, PARTITION }
+
 /** OPEN means that the sidecar accepted the stream. It does not imply Kafka assignment. */
 enum class SubscriptionState { CONNECTING, OPEN, DRAINING, RECONNECTING, STOPPED, FAILED }
 
@@ -162,11 +169,19 @@ class Messaging(
     suspend fun <T : Any> subscribe(
         name: String, codec: Codec<T>, requirePartitionOrder: Boolean, concurrency: Int = 8,
         drain: Deferred<Unit>? = null, handler: suspend (Incoming<T>) -> Unit
-    ) = run(name, codec, requirePartitionOrder, concurrency, drain, Single { event ->
+    ) = run(name, codec, partitionOrder(requirePartitionOrder), concurrency, drain, single(handler))
+
+    suspend fun <T : Any> subscribe(
+        name: String, codec: Codec<T>, requireOrder: EventOrder, concurrency: Int = 8,
+        drain: Deferred<Unit>? = null, handler: suspend (Incoming<T>) -> Unit
+    ) = run(name, codec, requireOrder, concurrency, drain, single(handler))
+
+    private fun partitionOrder(required: Boolean) = if (required) EventOrder.PARTITION else null
+    private fun <T : Any> single(handler: suspend (Incoming<T>) -> Unit) = Single<T> { event ->
         try { handler(event); Decision.SUCCESS }
         catch (_: RetryEvent) { Decision.RETRY }
         catch (_: RejectEvent) { Decision.REJECT }
-    })
+    }
 
     private sealed interface Work<T : Any>
     private class Single<T : Any>(val handle: suspend (Incoming<T>) -> Decision) : Work<T>
@@ -191,11 +206,17 @@ class Messaging(
         name: String, codec: Codec<T>, requirePartitionOrder: Boolean, concurrency: Int = 8,
         drain: Deferred<Unit>? = null,
         handler: suspend (List<Incoming<T>>) -> List<Decision>
-    ) = run(name, codec, requirePartitionOrder, concurrency, drain, Batch(handler))
+    ) = run(name, codec, partitionOrder(requirePartitionOrder), concurrency, drain, Batch(handler))
+
+    suspend fun <T : Any> subscribeBatch(
+        name: String, codec: Codec<T>, requireOrder: EventOrder, concurrency: Int = 8,
+        drain: Deferred<Unit>? = null,
+        handler: suspend (List<Incoming<T>>) -> List<Decision>
+    ) = run(name, codec, requireOrder, concurrency, drain, Batch(handler))
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun <T : Any> run(
-        name: String, codec: Codec<T>, requirePartitionOrder: Boolean, concurrency: Int,
+        name: String, codec: Codec<T>, required: EventOrder?, concurrency: Int,
         drain: Deferred<Unit>?, work: Work<T>
     ) {
         require(name.isNotBlank() && concurrency in 1..1024)
@@ -213,7 +234,7 @@ class Messaging(
                 currentCoroutineContext().ensureActive()
                 val started = System.nanoTime()
                 try {
-                    session(name, codec, requirePartitionOrder, concurrency, drain, work)
+                    session(name, codec, required, concurrency, drain, work)
                 } catch (e: TransportLost) {
                     currentCoroutineContext().ensureActive()
                     // An interrupted application drain is not a confirmed drain.
@@ -240,14 +261,14 @@ class Messaging(
     }
 
     private suspend fun <T : Any> session(
-        name: String, codec: Codec<T>, requirePartitionOrder: Boolean, concurrency: Int, drain: Deferred<Unit>?,
+        name: String, codec: Codec<T>, required: EventOrder?, concurrency: Int, drain: Deferred<Unit>?,
         work: Work<T>
     ) = coroutineScope {
         val tx = Channel<SubscribeRequest>(concurrency + 1)
         fun window(records: Int) = Window.newBuilder().setRecords(records).setBytesLimit(16L shl 20).build()
         var credit = concurrency
         // Zero credit keeps the engine out of the group until it confirms the required ordering.
-        val initial = if (requirePartitionOrder) Window.getDefaultInstance() else window(credit)
+        val initial = if (required != null) Window.getDefaultInstance() else window(credit)
         val open = Subscription.newBuilder().setBinding(binding(name, codec)).setCapacity(initial)
         tx.send(SubscribeRequest.newBuilder().setOpen(open).build())
         var opened = false
@@ -321,19 +342,26 @@ class Messaging(
                 when {
                     reply.hasOpened() -> {
                         check(!opened && reply.opened.stream.minor == 0 && !reply.opened.stream.session.isEmpty)
-                        check(reply.opened.ordering == Ordering.ORDERING_NONE ||
-                            reply.opened.ordering == Ordering.ORDERING_PARTITION)
+                        val ordering = reply.opened.ordering
+                        check(ordering == Ordering.ORDERING_NONE || ordering == Ordering.ORDERING_KEY ||
+                            ordering == Ordering.ORDERING_PARTITION) {
+                            "The sidecar uses an ordering that this SDK does not support. Update the SDK."
+                        }
                         // Keep events waiting behind the running handlers, so that one
                         // exchange carries many and a free handler never waits for one.
                         // Without a way to return them, shutdown would have to handle all.
                         val prefetch = work is Single && reply.opened.returnsUnstarted
                         if (prefetch) credit += PREFETCH
-                        if (requirePartitionOrder) {
-                            check(reply.opened.ordering == Ordering.ORDERING_PARTITION) {
+                        when (required) {
+                            EventOrder.PARTITION -> check(ordering == Ordering.ORDERING_PARTITION) {
                                 "Subscription requires partition ordering"
                             }
+                            EventOrder.KEY -> check(ordering != Ordering.ORDERING_NONE) {
+                                "Subscription requires key or partition ordering"
+                            }
+                            null -> Unit
                         }
-                        if (requirePartitionOrder || prefetch) {
+                        if (required != null || prefetch) {
                             if (drain?.isCompleted != true) {
                                 tx.send(SubscribeRequest.newBuilder().setCapacity(window(credit)).build())
                             }

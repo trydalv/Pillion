@@ -260,7 +260,7 @@ func (s *server) resolve(ctx context.Context, name string, cfg Subscription, sta
 			r := p.records[d.index]
 			s.metrics.count(name, "recovery", "blocked", 1)
 			log.Printf("event=record_blocked subscription=%q partition=%d offset=%d attempts=%d", name, r.Partition, r.Offset, d.tries)
-			if cfg.Ordering != "partition" {
+			if cfg.Ordering == "none" {
 				return status.Error(codes.FailedPrecondition, "record unresolved")
 			}
 			p.Block(d.token)

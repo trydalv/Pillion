@@ -5,7 +5,7 @@ param(
     [ValidateSet(8,16,32,64)][int]$Concurrency = 8,
     [ValidateSet(2,8,256,2048)][int]$PartitionFetchKiB = 256,
     [ValidateSet(1,12)][int]$Partitions = 1,
-    [ValidateSet('none','partition')][string]$Ordering = 'none',
+    [ValidateSet('none','key','partition')][string]$Ordering = 'none',
     [switch]$HotKey, [switch]$NativeFirst,
     [ValidateRange(0,262144)][int]$SlowEvery = 0,
     [ValidateRange(1,1000)][int]$SlowMs = 5

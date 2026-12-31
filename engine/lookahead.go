@@ -6,9 +6,9 @@ import (
 	"github.com/twmb/franz-go/pkg/kgo"
 )
 
-// Strict order allows one unfinished event per partition. With a backlog, the
+// Strict order allows one unfinished event per partition or key. With a backlog, the
 // client returns records from one partition until its buffer for it is empty, so
-// a page would hold one partition and its events would run one at a time. Read a
+// a page would hold one partition with few or no independent events. Read a
 // bounded amount ahead and build each page from every waiting partition.
 //
 // Only the subscription's goroutine calls add and take, and only while a poll

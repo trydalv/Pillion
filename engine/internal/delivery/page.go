@@ -20,14 +20,24 @@ type Item struct {
 }
 type entry struct {
 	Item
+	lane  int // an ordered page has at most one unfinished record per lane
 	done  bool
 	token string
 	tries int
 	ready time.Time
 }
+
+// A lane is a partition, or a key within one. An empty key is not a missing key.
+type lane struct {
+	partition int32
+	key       string
+	missing   bool
+}
 type Page struct {
-	blocked   map[int32]bool
+	blocked   map[int32]int // index of the first failed record in a partition
 	entries   []entry
+	seen      []int // the last round that reached each lane
+	round     int
 	active    map[string]int
 	window    *session.Window
 	ordered   bool
@@ -39,12 +49,26 @@ type Page struct {
 // them would replay the same poll forever. MaxPoll and MaxEvent bound a page.
 // The window separately bounds bytes in flight to the application.
 func New(items []Item, w *session.Window, ordered bool) (*Page, error) {
+	return newPage(items, nil, w, ordered)
+}
+
+// NewKeyed keeps order per key within each partition. Records without a key have
+// no identity that could prove them independent, so they stay in order together.
+func NewKeyed(items []Item, keys [][]byte, w *session.Window) (*Page, error) {
+	if len(keys) != len(items) {
+		return nil, session.ErrLimit
+	}
+	return newPage(items, keys, w, true)
+}
+
+func newPage(items []Item, keys [][]byte, w *session.Window, ordered bool) (*Page, error) {
 	if len(items) == 0 || len(items) > MaxPoll {
 		return nil, session.ErrLimit
 	}
 	p := &Page{window: w, ordered: ordered, remaining: len(items), active: map[string]int{}, committed: map[int32]int64{}}
 	last := map[int32]int64{}
-	for _, it := range items {
+	lanes := map[lane]int{}
+	for i, it := range items {
 		if prev, ok := last[it.Partition]; ok && it.Offset <= prev {
 			return nil, ErrBlocked
 		}
@@ -52,8 +76,18 @@ func New(items []Item, w *session.Window, ordered bool) (*Page, error) {
 			return nil, session.ErrLimit
 		}
 		last[it.Partition] = it.Offset
-		p.entries = append(p.entries, entry{Item: it})
+		l := lane{partition: it.Partition}
+		if keys != nil {
+			l.key, l.missing = string(keys[i]), keys[i] == nil
+		}
+		n, ok := lanes[l]
+		if !ok {
+			n = len(lanes)
+			lanes[l] = n
+		}
+		p.entries = append(p.entries, entry{Item: it, lane: n})
 	}
+	p.seen = make([]int, len(lanes))
 	return p, nil
 }
 
@@ -64,14 +98,14 @@ type Dispatch struct {
 
 func (p *Page) Next(now time.Time, limit int) ([]Dispatch, error) {
 	var out []Dispatch
-	seen := map[int32]bool{}
 	var bytes uint64
+	p.round++
 	for i := range p.entries {
 		e := &p.entries[i]
-		if e.done || p.blocked[e.Partition] || (p.ordered && seen[e.Partition]) {
+		if e.done || p.behind(i) || (p.ordered && p.seen[e.lane] == p.round) {
 			continue
 		}
-		seen[e.Partition] = true
+		p.seen[e.lane] = p.round
 		if e.token != "" || now.Before(e.ready) {
 			continue
 		}

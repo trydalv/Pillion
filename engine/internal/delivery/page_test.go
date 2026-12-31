@@ -80,8 +80,20 @@ func TestRandomPrefix(t *testing.T) {
 		for i := range items {
 			items[i] = Item{r.Int32N(5), int64(i * 3), uint64(1 + r.IntN(200))}
 		}
-		ordered := trial%2 == 0
-		p, err := New(items, window(15), ordered)
+		keys := make([][]byte, len(items))
+		for i := range keys {
+			keys[i] = [][]byte{nil, {}, []byte("a"), []byte("b")}[r.IntN(4)]
+		}
+		mode := trial % 3 // none, partition, key
+		// The later of two such records waits for the earlier one.
+		waits := func(a, b int) bool {
+			return mode > 0 && items[a].Partition == items[b].Partition &&
+				(mode == 1 || (keys[a] == nil) == (keys[b] == nil) && string(keys[a]) == string(keys[b]))
+		}
+		p, err := New(items, window(15), mode == 1)
+		if mode == 2 {
+			p, err = NewKeyed(items, keys, window(15))
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -93,6 +105,13 @@ func TestRandomPrefix(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			for _, x := range batch {
+				for k := range x.Index {
+					if waits(k, x.Index) && !done[k] {
+						t.Fatal("reordered")
+					}
+				}
+			}
 			active = append(active, batch...)
 			if len(active) == 0 || len(active) > 15 {
 				t.Fatal("progress or capacity")
@@ -100,13 +119,6 @@ func TestRandomPrefix(t *testing.T) {
 			j := r.IntN(len(active))
 			x := active[j]
 			active = append(active[:j], active[j+1:]...)
-			if ordered {
-				for k := 0; k < x.Index; k++ {
-					if items[k].Partition == items[x.Index].Partition && !done[k] {
-						t.Fatal("reordered")
-					}
-				}
-			}
 			done[x.Index] = true
 			p.Resolve(x.Token, Success, time.Time{})
 			p.Resolve(x.Token, Reject, time.Time{})

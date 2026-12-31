@@ -2,7 +2,7 @@
 # three disposable Kafka brokers. Allow about twenty minutes per run plus image builds.
 param(
     [ValidateRange(1,5)][int]$Runs = 1,
-    [ValidateSet('none','partition')][string]$Ordering = 'partition',
+    [ValidateSet('none','key','partition')][string]$Ordering = 'partition',
     [string[]]$Cases = @()
 )
 $ErrorActionPreference = 'Stop'

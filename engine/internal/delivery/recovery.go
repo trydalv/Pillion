@@ -15,8 +15,9 @@ func (p *Page) Active(token string) (int, int, bool) {
 // Otherwise the record would be dispatched again at once.
 func (p *Page) Draining() bool { return p.window.Draining() }
 
-// Block releases the attempt, but leaves the record unresolved. Finish other
-// partitions from this poll before closing the stream and discarding the tail.
+// Block releases the attempt, but leaves the record unresolved. Nothing starts
+// behind it in its partition any more. Finish the rest of this poll before
+// closing the stream and discarding the tail.
 func (p *Page) Block(token string) {
 	i, _, ok := p.Active(token)
 	if !ok {
@@ -27,16 +28,25 @@ func (p *Page) Block(token string) {
 	p.window.Release(token)
 	e.token = ""
 	if p.blocked == nil {
-		p.blocked = map[int32]bool{}
+		p.blocked = map[int32]int{}
 	}
-	p.blocked[e.Partition] = true
+	if first, ok := p.blocked[e.Partition]; !ok || i < first {
+		p.blocked[e.Partition] = i
+	}
+}
+
+// Records at or behind a failed one cannot be committed. Handling them now would
+// only repeat them later, even if their own key is healthy.
+func (p *Page) behind(i int) bool {
+	first, ok := p.blocked[p.entries[i].Partition]
+	return ok && i >= first
 }
 func (p *Page) Stalled() bool {
 	if len(p.blocked) == 0 || len(p.active) > 0 {
 		return false
 	}
-	for _, e := range p.entries {
-		if !e.done && !p.blocked[e.Partition] {
+	for i, e := range p.entries {
+		if !e.done && !p.behind(i) {
 			return false
 		}
 	}

@@ -34,7 +34,11 @@ internal val rate = System.getenv("RATE").toLong()
 internal val seconds = System.getenv("SECONDS").toInt()
 private val unique = System.getenv("UNIQUE_PERCENT").toInt()
 internal val fault = System.getenv("FAULT") == "1"
-internal val ordered = System.getenv("ORDERING") == "partition"
+private val ordering = System.getenv("ORDERING")
+internal val ordered = ordering != "none"
+internal suspend fun consume(messaging: Messaging, stop: Deferred<Unit>, handler: suspend (Incoming<Transfer>) -> Unit) =
+    if (ordered) messaging.subscribe("ledger", codec, EventOrder.valueOf(ordering.uppercase()), 64, stop, handler)
+    else messaging.subscribe("ledger", codec, concurrency = 64, drain = stop, handler = handler)
 private val live = (rate * seconds).toInt()
 internal val total = backlog + live
 internal fun now() = System.nanoTime()
@@ -185,14 +189,14 @@ private suspend fun trial() = coroutineScope {
         sender.flush()
     }
     // Handlers share this coroutine's single thread.
-    messaging.subscribe("ledger", codec, requirePartitionOrder = ordered, concurrency = 64, drain = stop) { e ->
+    consume(messaging, stop) { e ->
         val id = e.id.toInt()
         val at = now()
         check(id in 0 until total && e.source == source && e.key.contentEquals(keyBytes(id)) && e.value == value(id))
         val key = id % keys
         if (seen[id]) {
             duplicates++
-            return@subscribe
+            return@consume
         }
         // A gap means either loss or a later event completing first.
         check(!ordered || id == next[key]) { "Key $key expected ${next[key]}, got $id" }
