@@ -28,7 +28,7 @@ func TestLeaders(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "go", "test", "-race", "-count=1", "-v", "-run", "^(TestIdleLeaders|TestLargeLeaders|TestOrderedHandover|TestKeyedHandover|TestMixedHandover|TestFailedKey|TestStoppedKey|TestReturnUnstarted|TestShutdownReturn|TestOutageStops|TestOneFailureCommitsTheRest|TestStopDuringFailure|TestSlowHandlerDuringFailure|TestFailureWaits)$", ".")
+	cmd := exec.CommandContext(ctx, "go", "test", "-race", "-count=1", "-v", "-run", "^(TestIdleLeaders|TestLargeLeaders|TestOrderedHandover|TestKeyedHandover|TestMixedHandover|TestFailedKey|TestStoppedKey|TestReturnUnstarted|TestShutdownReturn|TestOutageStops|TestOneFailureCommitsTheRest|TestStopDuringFailure|TestSlowHandlerDuringFailure|TestFailureWaits|TestAddedPartitions)$", ".")
 	cmd.Dir = ".."
 	cmd.Env = append(os.Environ(), "LEADER_SIMULATOR="+c.ListenAddrs()[0])
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr

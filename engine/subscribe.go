@@ -380,7 +380,7 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) (err error) {
 					if missing.Load() {
 						s.metrics.count(name, "fetch", "missing_offset", 1)
 						log.Printf("event=offset_missing subscription=%q", name)
-						return status.Error(codes.FailedPrecondition, "the group has no saved position. MissingOffset earliest would start with the oldest event")
+						return status.Error(codes.FailedPrecondition, "the group has no saved position for at least one partition. MissingOffset earliest would start with the oldest event there")
 					}
 					if p != nil {
 						s.observePoll(name, p.records)

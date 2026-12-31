@@ -89,6 +89,25 @@ With [`OnFailure` set to `wait`](RECOVERY.md#operating-policy), step 3 is not ne
 
 Build a developer dashboard for rates, failures, latency, lag, retry and replay status. Build a platform dashboard for fleet versions, memory, queue bytes, outstanding work, paused partitions, commits, reconnects, auth and broker health. Alert on event age, no progress, unresolved publication outcomes and abnormal dead-letter rates using pilot-derived thresholds.
 
+## Adding partitions
+
+Pillion behaves like any other Kafka consumer here. Two things can surprise you:
+
+- **The subscription can stop.** A new partition has no saved position. With `MissingOffset` set to `stop`, the default for Confluent, every subscription to that topic ends with `the group has no saved position`. This happens within about five minutes, because the Kafka client looks for changes that often.
+- **Keys can move.** The partition of a key depends on the number of partitions. New events of a key can then run before older ones that still wait in the old partition.
+
+To add partitions without a stop:
+
+1. Set `MissingOffset` to `earliest` for every subscription to the topic, and roll that out.
+2. If a handler relies on order, pause publishing and wait until the group has no lag.
+3. Add the partitions, and restart the publishers so that all of them use the new number. Then resume publishing.
+4. Check that the group has a saved position in every new partition. One without events may not get one yet.
+5. Set `MissingOffset` back to `stop`.
+
+If a subscription has already stopped, start with step 1. Nothing is lost while the topic still holds the events. The old partitions continue where they were, and the new ones are read from their start. A [test](../../engine/added_partitions_test.go) covers both settings on simulated Kafka.
+
+Kafka cannot reduce the number of partitions again.
+
 ## Replay, upgrades and rollback
 
 Follow the [recovery procedure](RECOVERY.md) and verify the operator workflow before production. Scope by subscription and record, review data access, preview counts, retain original identities and rate-limit replay. Reconcile results and duplicates. Do not assume publishing back to a shared source affects only one consumer. Agree on a targeted recovery path before replaying. Dead-letter data needs appropriate access controls and retention.
