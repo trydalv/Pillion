@@ -310,7 +310,7 @@ class MessagingTest {
                 handled += it.id.toInt()
                 if (handled.size == 200) stop.complete(Unit)
             }
-            assertEquals(listOf(3, 64), peer.credits.toList())
+            assertEquals(listOf(3, 67), peer.credits.toList())
             assertEquals(3, most.get())
             assertEquals((0 until 200).toList(), handled.sorted())
             assertTrue(peer.outcomes().size == 200 && peer.outcomes().values.all { it == Processing.PROCESSING_SUCCESS })
@@ -343,9 +343,9 @@ class MessagingTest {
             }
             assertEquals(listOf(0, 1), started.sorted())
             val outcomes = peer.outcomes()
-            assertEquals(64, outcomes.size)
+            assertEquals(66, outcomes.size)
             assertEquals(setOf(0, 1), outcomes.filterValues { it == Processing.PROCESSING_SUCCESS }.keys)
-            assertEquals(62, outcomes.values.count { it == Processing.PROCESSING_NOT_STARTED })
+            assertEquals(64, outcomes.values.count { it == Processing.PROCESSING_NOT_STARTED })
         }
     }
 

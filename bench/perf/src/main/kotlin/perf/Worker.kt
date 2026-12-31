@@ -321,8 +321,9 @@ private fun report(arm: String, run: Int, mode: String, t: Trial, before: Sample
         if (arm == "sdk") {
             val frames = delta("deliver", "count").toInt()
             val delivered = if (mode == "duplex") count + 1 else count
-            // The SDK holds more events than it handles at once, up to a full frame.
-            val largestFrame = maxOf(concurrency, 64)
+            // The SDK keeps more events waiting than it handles at once. The
+            // sidecar sends at most 64 in one frame.
+            val largestFrame = 64
             check(frames in ((delivered + largestFrame - 1) / largestFrame)..delivered) {
                 "Unexpected delivery frame count: $frames"
             }

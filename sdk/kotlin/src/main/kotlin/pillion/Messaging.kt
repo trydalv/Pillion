@@ -317,11 +317,11 @@ class Messaging(
                         check(!opened && reply.opened.stream.minor == 0 && !reply.opened.stream.session.isEmpty)
                         check(reply.opened.ordering == Ordering.ORDERING_NONE ||
                             reply.opened.ordering == Ordering.ORDERING_PARTITION)
-                        // Hold more events than the handlers can run, so that one exchange
-                        // carries many. Without a way to return the rest, shutdown would
-                        // have to wait for all of them.
-                        val prefetch = work is Single && reply.opened.returnsUnstarted && credit < PREFETCH
-                        if (prefetch) credit = PREFETCH
+                        // Keep events waiting behind the running handlers, so that one
+                        // exchange carries many and a free handler never waits for one.
+                        // Without a way to return them, shutdown would have to handle all.
+                        val prefetch = work is Single && reply.opened.returnsUnstarted
+                        if (prefetch) credit += PREFETCH
                         if (requirePartitionOrder) {
                             check(reply.opened.ordering == Ordering.ORDERING_PARTITION) {
                                 "Subscription requires partition ordering"
