@@ -57,6 +57,25 @@ func TestLookahead(t *testing.T) {
 	}
 }
 
+// Between pages, the client can drop records while the subscription decides
+// whether to wait for new ones. The race detector checks that they share nothing.
+func TestLookaheadDropBetweenPages(t *testing.T) {
+	a := newLookahead()
+	if !a.add(run(1, 0, 2, 100)) || !a.add(run(2, 0, 2, 100)) {
+		t.Fatal("ascending records refused")
+	}
+	a.take(2)
+	var wg sync.WaitGroup
+	wg.Go(func() { a.drop([]int32{1, 2}) })
+	if !a.more() {
+		t.Fatal("forgot the records left behind")
+	}
+	wg.Wait()
+	if len(a.take(2)) != 0 || a.more() {
+		t.Fatal("kept dropped records")
+	}
+}
+
 type handed struct {
 	member    string
 	partition int32

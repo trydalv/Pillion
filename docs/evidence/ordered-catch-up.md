@@ -53,6 +53,7 @@ The engine suite, the broker recovery test and the packaged SDK suite also passe
 
 - `TestOrderedHandover` runs two sidecars on one backlog. The second joins, takes over eight partitions and leaves again. Every event arrived once and in order. The test fails if waiting events are kept after a move.
 - `TestLookahead` checks the turns, the dropping and that an offset is never accepted twice.
+- `TestLookaheadDropBetweenPages` checks that Kafka can take a partition away while the sidecar decides whether to wait for new events. The first hosted run found unsafe access to shared memory there, which is fixed. It did not lose, repeat or reorder any event.
 
 ## Limits
 

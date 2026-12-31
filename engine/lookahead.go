@@ -19,6 +19,7 @@ type lookahead struct {
 	waiting map[int32][]*kgo.Record
 	turns   []int32 // partitions with waiting records, next one first
 	bytes   int
+	left    bool // the last page left records behind
 }
 
 const (
@@ -62,6 +63,11 @@ func (a *lookahead) add(records []*kgo.Record) bool {
 	return true
 }
 
+// more reports whether the last page left records behind. Unlike the other
+// fields, drop does not touch it, so it can be read between pages. The records
+// may be gone by the next poll.
+func (a *lookahead) more() bool { return a.left }
+
 // take removes up to limit records, one per partition in turn.
 func (a *lookahead) take(limit int) []*kgo.Record {
 	var out []*kgo.Record
@@ -79,6 +85,7 @@ func (a *lookahead) take(limit int) []*kgo.Record {
 		a.waiting[part] = q[1:]
 		a.turns = append(a.turns, part)
 	}
+	a.left = len(a.turns) > 0
 	return out
 }
 

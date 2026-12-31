@@ -106,7 +106,7 @@ func (s *server) pollRecords(ctx, wait context.Context, c *kgo.Client, name stri
 func (s *server) fetch(ctx context.Context, c *kgo.Client, w *session.Window, name string, state *recoveryState, ahead *lookahead) (*poll, error) {
 	wait, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
 	defer cancel()
-	if ahead != nil && len(ahead.turns) > 0 {
+	if ahead != nil && ahead.more() {
 		// Do not wait for new records. A canceled poll still waits for a
 		// running rebalance and blocks the next one, which settles ownership of
 		// the waiting records.
