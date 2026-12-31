@@ -34,7 +34,7 @@ In this order:
 - [ ] Let an application call `publish` from more than four places at once.
 - [x] Correct the two log alerts, and keep an alert active until its cause is gone. Test that each one fires. [Results](../evidence/alerts.md)
 - [ ] Read Avro topics that other applications write.
-- [ ] Allow metrics and traces to be collected from outside the pod.
+- [x] Allow metrics and traces to be collected from outside the pod. [Results](../evidence/metrics-outside.md)
 - [x] Explain in the guide what [happens when partitions are added](../operations/OPERATIONS.md#adding-partitions).
 - [ ] Run two sidecars overnight with order per key, while brokers, sidecars and applications are stopped now and then.
 - [ ] Test handlers on several threads, and measure the delay with evenly spread events.

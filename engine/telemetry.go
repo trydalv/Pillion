@@ -2,16 +2,19 @@ package main
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	pb "github.com/trydalv/kafka-tcp-sidecar/contract/gen/sidecar/v1"
+	"github.com/trydalv/kafka-tcp-sidecar/engine/internal/cloud"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
@@ -20,6 +23,7 @@ import (
 	sdk "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 )
 
@@ -89,7 +93,11 @@ func (m *telemetry) start(ctx context.Context, c Config) error {
 		}
 	}
 	if c.OTLP != "" {
-		conn, err := grpc.NewClient(c.OTLP, grpc.WithTransportCredentials(insecure.NewCredentials()))
+		transport, err := traceTransport(c)
+		if err != nil {
+			return err
+		}
+		conn, err := grpc.NewClient(c.OTLP, grpc.WithTransportCredentials(transport))
 		if err != nil {
 			return err
 		}
@@ -107,7 +115,7 @@ func (m *telemetry) start(ctx context.Context, c Config) error {
 		listener, err := net.Listen("tcp", c.MetricsListen)
 		if err != nil {
 			m.close()
-			return err
+			return errors.New("the address in MetricsListen cannot be used")
 		}
 		m.http = &http.Server{Handler: m.handler(), ReadHeaderTimeout: 3 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 20 * time.Second, MaxHeaderBytes: 8192}
 		go func() {
@@ -118,6 +126,26 @@ func (m *telemetry) start(ctx context.Context, c Config) error {
 	}
 	return nil
 }
+
+// traceTransport encrypts traces that leave the pod.
+func traceTransport(c Config) (credentials.TransportCredentials, error) {
+	if c.localTraces() {
+		return insecure.NewCredentials(), nil
+	}
+	settings := cloud.TLS()
+	if c.OTLPCAFile != "" {
+		pem, err := os.ReadFile(c.OTLPCAFile)
+		if err != nil {
+			return nil, errors.New("OTLPCAFile cannot be read")
+		}
+		settings.RootCAs = x509.NewCertPool()
+		if !settings.RootCAs.AppendCertsFromPEM(pem) {
+			return nil, errors.New("OTLPCAFile has no certificate")
+		}
+	}
+	return credentials.NewTLS(settings), nil
+}
+
 func (m *telemetry) close() {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
