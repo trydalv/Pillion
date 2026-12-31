@@ -5,7 +5,7 @@ param(
     [ValidateSet(8,16,32,64)][int]$Concurrency = 8,
     [ValidateSet(2,8,256,2048)][int]$PartitionFetchKiB = 256,
     [ValidateSet(1,12)][int]$Partitions = 1,
-    [ValidateSet('none','partition')][string]$Ordering = 'none',
+    [ValidateSet('none','key','partition')][string]$Ordering = 'none',
     [switch]$HotKey, [switch]$NativeFirst,
     [ValidateRange(0,262144)][int]$SlowEvery = 0,
     [ValidateRange(1,1000)][int]$SlowMs = 5
@@ -13,8 +13,10 @@ param(
 $ErrorActionPreference = 'Stop'
 if ($Count % 64) { throw 'Count must be a multiple of 64.' }
 if ($Rate -and $Count / $Rate -gt 60) { throw 'Limit scheduled traffic to 60 seconds per phase.' }
+# With order, the simulated delays can run one after another.
+$atOnce = if ($HotKey -or $Ordering -eq 'partition') { 1 } else { $Concurrency }
 if ($SlowEvery -and ([Math]::Ceiling(500 / $SlowEvery) * $SlowMs -gt 5000 -or
-        [Math]::Floor($Count / $SlowEvery) * $SlowMs -gt 30000)) {
+        [Math]::Floor($Count / $SlowEvery) * $SlowMs / $atOnce -gt 30000)) {
     throw 'Reduce simulated delays to leave time for page and round deadlines.'
 }
 $cliName = if ($env:OS -eq 'Windows_NT') { 'docker.exe' } else { 'docker' }

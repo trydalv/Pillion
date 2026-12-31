@@ -91,7 +91,7 @@ func load(r io.Reader) (Config, error) {
 		return c, badConfig
 	}
 	for k, s := range c.Subscriptions {
-		if k == "" || s.Topic == "" || s.Group == "" || groups[s.Group] || (s.Ordering != "partition" && s.Ordering != "none") {
+		if k == "" || s.Topic == "" || s.Group == "" || groups[s.Group] || (s.Ordering != "partition" && s.Ordering != "key" && s.Ordering != "none") {
 			return c, badConfig
 		}
 		if s.MissingOffset != "" && s.MissingOffset != "earliest" && s.MissingOffset != "stop" {

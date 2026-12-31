@@ -2,7 +2,7 @@
 
 31 December 2026 · [Earlier comparison](benchmark-comparison.md) · [Faster strict order](ordered-catch-up.md) · [Protocol](../design/PROTOCOL.md)
 
-**Decision.** Let the Kotlin SDK keep up to 64 events waiting behind the running handlers, and return the ones that have not started when it shuts down. With default settings and no strict order, catching up became about 2.8 times faster and steady traffic uses about 34% less CPU. Applications and configuration do not change.
+**Decision.** Let the Kotlin SDK keep up to 64 events waiting behind the running handlers, and return the ones that have not started when it shuts down. With default settings and no strict order, catching up became about 3.6 times faster and steady traffic uses about 34% less CPU. Applications and configuration do not change.
 
 ## The problem
 
@@ -22,11 +22,11 @@ Same test as the [earlier comparison](benchmark-comparison.md): 12 partitions, s
 
 | Any order | Before | After | Native client |
 | --- | ---: | ---: | ---: |
-| Backlog, 8 at once (default) | 39,626 (39,459–41,632) | 111,686 (108,442–114,048) | 311,048 (310,665–324,289) |
+| Backlog, 8 at once (default) | 31,140 (29,151–34,919) | 112,807 (91,307–141,061) | 309,839 (217,500–390,089) |
 | Backlog, 8 at once, every 503rd event takes 25 ms | 11,509 (11,361–11,596) | 24,979 (22,766–25,001) | 18,168 (17,862–18,268) |
 | Backlog, 64 at once | 91,088 (90,555–100,978) | 156,777 (146,329–175,010) | 401,813 (295,640–442,681) |
 | Backlog, 64 at once, 5 ms of work per event | 9,720 (8,699–9,817) | 10,951 (10,529–11,125) | 11,067 (10,649–11,353) |
-| Publishing and processing together, as fast as possible | 12,951 (12,910–12,958) | 11,667 (11,532–11,717) | 15,887 (15,710–15,903) |
+| Publishing and processing together, as fast as possible | 12,157 (11,930–12,401) | 11,724 (11,425–12,111) | 15,751 (15,491–16,020) |
 
 All values are events per second.
 
@@ -41,18 +41,19 @@ All values are events per second.
 | 8 at once (default) | 28,667 (26,932–31,592) | 31,317 (28,553–35,408) |
 | 64 at once, 5 ms of work per event | 1,398 (1,362–1,425) | 1,410 (1,382–1,429) |
 
-- **With real work, the difference to a native client is almost gone.** Pillion reaches 99% of the native rate with 5 ms of work per event. The [earlier comparison](benchmark-comparison.md) measured 84%.
-- **Without any work, the native client is still much faster**, about 2.8 times at default settings. That gap is the cost of the clients themselves.
+- **With real work, the difference to a native client is almost gone.** Pillion reaches 99% of the native rate with 5 ms of work per event. The native client in that test waits for each group of 64 handlers, and the rounds lasted only half a second. A later repeat with rounds of six seconds and a native client that starts an event whenever a handler is free gave 11,125 against 11,161 events per second ([CSV](data/worker-250c5c15ba.csv)). That client still finishes each group of up to 500 events from Kafka before it takes the next. The [earlier comparison](benchmark-comparison.md) measured 84%.
+- **Without any work, the native client is still much faster**, about 2.7 times at default settings. That gap is the cost of the clients themselves.
 - **Strict order hardly changes**, because it allows only one unfinished event per partition. The range of the first row overlaps with the one before.
-- **Publishing and processing at full speed together became about 10% slower** at default settings. The publisher waits for each batch before it sends the next. The sidecar now finishes the events sooner and saves its progress while the next batch is on its way, which slows that batch down. Saving 1.5 ms later brought most of the speed back, but made catching up more than a third slower, so it stays this way. Steady traffic is not affected, and with 64 events at once this case became slightly faster.
+- **Publishing and processing at full speed together became slightly slower** at default settings, by about 4%. The publisher waits for each batch before it sends the next. The sidecar now finishes the events sooner and saves its progress while the next batch is on its way, which slows that batch down. Saving 1.5 ms later brought most of the speed back, but made catching up more than a third slower, so it stays this way. Steady traffic is not affected, and with 64 events at once this case did not become slower.
 
-**Measured versions.** The rows for the default and for 5 ms of work come from the final code. The other results in the After column are from the version before a last safety change, which affects only errors and shutdown. The raw results include both versions of the two repeated tests.
+**How the runs compare.** The speed of the machine changed during the day, also for the native client. The default row was therefore measured on both versions in turns, twice each. The other rows compare runs up to two hours apart, so read small differences there with care. A last safety change, which affects only errors and shutdown, came after most measurements. The rows for the default and for 5 ms of work include it. The version without it, measured in the same turns, processed 108,168 events per second at default settings, so the change did not make it slower.
 
-All 324 checks for missing, repeated, uncommitted or misordered events passed.
+All 420 checks for missing, repeated, uncommitted or misordered events passed.
 
 | Test | Before | After |
 | --- | --- | --- |
-| 8 at once (default) | [CSV](data/worker-452b612936.csv) | [CSV](data/worker-f4972c565d.csv), [CSV](data/worker-d03895e947.csv) |
+| 8 at once (default), measured in turns | [CSV](data/worker-cffae9eff7.csv), [CSV](data/worker-5e2a18a7d4.csv) | [CSV](data/worker-738388309c.csv), [CSV](data/worker-2d1d22d620.csv) |
+| 8 at once (default), other runs | [CSV](data/worker-452b612936.csv) | [CSV](data/worker-f4972c565d.csv), [CSV](data/worker-d03895e947.csv), [CSV](data/worker-ea3e74ef10.csv), [CSV](data/worker-3ea5139a90.csv) |
 | Every 503rd event takes 25 ms | [CSV](data/worker-695b38285a.csv) | [CSV](data/worker-bc3596ccd1.csv) |
 | 64 at once | [CSV](data/worker-4000ea9a63.csv) | [CSV](data/worker-389e61db5c.csv) |
 | 64 at once, 5 ms of work | [CSV](data/worker-441ec9f9ff.csv) | [CSV](data/worker-f75cf4242a.csv), [CSV](data/worker-7f63089f4b.csv) |

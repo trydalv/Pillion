@@ -14,6 +14,10 @@ import (
 
 func leaderServer(t *testing.T, ctx context.Context, topic string) (*server, pb.EventServiceClient) {
 	t.Helper()
+	return leaderServerWith(t, ctx, topic, "partition")
+}
+func leaderServerWith(t *testing.T, ctx context.Context, topic, ordering string) (*server, pb.EventServiceClient) {
+	t.Helper()
 	addr := os.Getenv("LEADER_SIMULATOR")
 	if addr == "" {
 		t.Skip("requires engine/simulator")
@@ -24,7 +28,7 @@ func leaderServer(t *testing.T, ctx context.Context, topic string) (*server, pb.
 	}
 	cfg := config(t)
 	cfg.Broker = addr
-	cfg.Subscriptions = map[string]Subscription{"ledger": {Topic: topic, Group: topic + "-ledger", Ordering: "partition", MissingOffset: "earliest"}}
+	cfg.Subscriptions = map[string]Subscription{"ledger": {Topic: topic, Group: topic + "-ledger", Ordering: ordering, MissingOffset: "earliest"}}
 	return serveLeader(t, cfg, ctx.Done())
 }
 

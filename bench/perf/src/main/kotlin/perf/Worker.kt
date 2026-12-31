@@ -2,6 +2,7 @@ package perf
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.sync.Semaphore
 import org.apache.avro.generic.GenericData
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.consumer.KafkaConsumer
@@ -27,7 +28,9 @@ private val runs = System.getenv("RUNS").toInt()
 private val rate = System.getenv("RATE").toLong()
 private val partitions = System.getenv("PARTITIONS").toInt()
 private val hot = System.getenv("HOT") == "1"
-private val ordered = System.getenv("ORDERING") == "partition"
+private val ordering = System.getenv("ORDERING")
+private val ordered = ordering == "partition"
+private val keyed = ordering == "key"
 private val slowEvery = System.getenv("SLOW_EVERY").toInt()
 private val slowMillis = System.getenv("SLOW_MS").toLong()
 private fun delayed(i: Int) = slowEvery > 0 && (i + 1) % slowEvery == 0
@@ -75,7 +78,7 @@ private class Audit(private val topic: String, group: String) : AutoCloseable {
     fun verify(trial: Trial, marker: Boolean = false) {
         val base = if (marker) trial.base - 1 else trial.base
         val size = if (marker) trial.size + 1 else trial.size
-        val lastCompletion = IntArray(partitions) { -1 }
+        val lastCompletion = IntArray(if (keyed) lastKey.size else partitions) { -1 }
         val ends = reader.endOffsets(parts)
         val offsets = reader.committed(parts)
         for (p in parts) {
@@ -94,10 +97,11 @@ private class Audit(private val topic: String, group: String) : AutoCloseable {
                 check(r.datum().contentEquals(codec.encode(value(id))))
                 check(id > lastKey[key(id)]) { "Per-key publication order changed" }
                 lastKey[key(id)] = id
-                if (ordered) {
+                if (ordered || keyed) {
+                    val lane = if (keyed) key(id) else r.partition()
                     val rank = if (id < trial.base) 0 else trial.completion[id - trial.base]
-                    check(rank > lastCompletion[r.partition()]) { "Partition completed out of order" }
-                    lastCompletion[r.partition()] = rank
+                    check(rank > lastCompletion[lane]) { "Order $ordering violated" }
+                    lastCompletion[lane] = rank
                 }
             }
         }
@@ -208,9 +212,11 @@ private class Worker(val arm: String) : AutoCloseable {
             if (completed == t.size) stop.complete(Unit)
         }
         if (sdk != null) {
-            sdk.subscribe("ledger", codec, requirePartitionOrder = ordered,
-                concurrency = concurrency, drain = stop) { e ->
-                handle(e.id.toInt(), e.source, e.key, e.value)
+            val work: suspend (Incoming<Transfer>) -> Unit = { e -> handle(e.id.toInt(), e.source, e.key, e.value) }
+            when (ordering) {
+                "partition" -> sdk.subscribe("ledger", codec, EventOrder.PARTITION, concurrency, stop, work)
+                "key" -> sdk.subscribe("ledger", codec, EventOrder.KEY, concurrency, stop, work)
+                else -> sdk.subscribe("ledger", codec, concurrency, stop, work)
             }
             t.drained = now()
         } else {
@@ -226,10 +232,18 @@ private class Worker(val arm: String) : AutoCloseable {
                         handle(r.header("sidecar.event-id").toInt(), r.header("sidecar.source"),
                             r.key(), codec.decode("transfer/2", r.datum()))
                     }
-                    val lanes = if (ordered) records.groupBy { it.partition() }.values.toList()
-                        else records.chunked(1)
-                    for (chunk in lanes.chunked(concurrency)) coroutineScope {
-                        chunk.forEach { lane -> launch { lane.forEach { process(it) } } }
+                    val lanes = when (ordering) {
+                        "partition" -> records.groupBy { it.partition() }.values.toList()
+                        "key" -> records.groupBy { ByteBuffer.wrap(it.key()) }.values.toList()
+                        else -> records.chunked(1)
+                    }
+                    // Start the next lane as soon as a handler is free.
+                    val free = Semaphore(concurrency)
+                    coroutineScope {
+                        for (lane in lanes) {
+                            free.acquire()
+                            launch { try { lane.forEach { process(it) } } finally { free.release() } }
+                        }
                     }
                     val before = now()
                     c.commitSync()
@@ -383,7 +397,7 @@ fun main(args: Array<String>) = runBlocking {
     require(arm in setOf("sdk", "native") && (arm == "sdk") == (engine != null))
     require(count in 64..262144 && count % batch == 0 && runs in 3..10)
     require(concurrency in setOf(8, 16, 32, 64))
-    println("PROFILE arm=$arm count=$count runs=$runs rate=$rate partitions=$partitions hot=$hot ordered=$ordered slow_every=$slowEvery slow_ms=$slowMillis concurrency=$concurrency sdk_partition_fetch_kib=$partitionFetchKiB")
+    println("PROFILE arm=$arm count=$count runs=$runs rate=$rate partitions=$partitions hot=$hot ordering=$ordering slow_every=$slowEvery slow_ms=$slowMillis concurrency=$concurrency sdk_partition_fetch_kib=$partitionFetchKiB")
     Worker(arm).use { worker ->
         Audit(worker.topic, worker.group).use { audit ->
             for (run in 0..runs) withTimeout(240_000) { round(worker, audit, run) }

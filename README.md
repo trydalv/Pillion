@@ -69,7 +69,8 @@ It works only with Kafka. That keeps partitions, offsets, ordering and replay vi
 | Keys, headers and deletes | Tested | Keys are passed on unchanged. A null value publishes a tombstone. |
 | Schema and size checks | Tested | Unknown schemas and events over 1 MiB are rejected. Events must also fit the topic's own size limit. [Limits](docs/design/PROTOCOL.md#stream-lifecycle-and-compatibility) |
 | **Consuming** | | |
-| Ordered delivery per partition | Tested | At most one unfinished event per partition. A failed event blocks its partition and is never skipped. [Ordering checks](docs/evidence/transactions.md#schema-and-ordering-checks) |
+| Ordered delivery per partition | Tested | At most one unfinished event per partition. A failed event stops the subscription and is never skipped. [Ordering checks](docs/evidence/transactions.md#schema-and-ordering-checks) |
+| Ordered delivery per key | Tested | At most one unfinished event per key in a partition. Different keys run at the same time. A failed event stops the subscription for every key and is never skipped. Needs a version after 0.1.0-alpha.1. [Rules and limits](docs/design/ARCHITECTURE.md#order-and-throughput) |
 | Unordered delivery | Tested | Events in one partition can be handled concurrently. |
 | At-least-once processing | Tested | Offsets advance only past completed work. [Recovery results](docs/evidence/M6-local.md) |
 | Retries | Tested | Up to three attempts, then delivery stops for investigation. |
@@ -111,7 +112,8 @@ It is optional and off by default. The template has been checked offline, but no
 - **Avro only.** Schema references are not supported in Confluent mode.
 - **Memory depends on compression.** In [load tests](docs/evidence/pod-limits.md) at the template's 512 MiB limit, consuming peaked at 115 MiB for typical messages and 245 MiB for extremely compressible ones. [Publishing](docs/evidence/publish-limits.md) peaked at 112 MiB. Test with your own data.
 - **A broker failure causes a pause.** In [local tests](docs/evidence/coordinator-loss.md), delivery paused for 10 to 15 seconds when the broker coordinated the consumer group and about 8 seconds otherwise. Events can be delivered again if Kafka stays unreachable for longer than about 25 seconds. Publish receipts stalled for 7 to 12 seconds. Longer outages can produce unknown receipts.
-- **Not offered:** exactly-once business effects, order across partitions, per-key concurrency, or topic and ACL management.
+- **Order per key depends on the partition.** A key must always go to the same partition, and adding partitions to a topic can move it. One busy key still runs one event at a time. The sidecar finishes up to 500 events before it takes more, so one slow key holds up the next ones. Events of other keys that finished behind an unfinished one are delivered again after a failure, and also after a normal shutdown or rollout.
+- **Not offered:** exactly-once business effects, order across partitions, or topic and ACL management.
 
 ## What is being worked on
 
@@ -138,12 +140,12 @@ A sidecar costs memory in every pod, adds a local network hop and gives you anot
 | --- | --- | --- |
 | Native Kafka client | You need the highest throughput or full control, and your teams know Kafka | No extra process. Each application owns commits, retries and shutdown. In [our benchmarks](docs/evidence/worker-benchmark.md) the native client is the reference to beat. |
 | Shared in-house library | Nearly all services use one language | Simpler to run. Every application must upgrade, and each language needs its own implementation. |
-| [Dapr](https://docs.dapr.io/developing-applications/building-blocks/pubsub/pubsub-overview/) | You want one API across many brokers, plus state, secrets and workflows | A broader runtime with a [Kafka component](https://docs.dapr.io/reference/components-reference/supported-pubsub/setup-apache-kafka/) that supports Avro. Check its [handling of exhausted retries](https://github.com/dapr/components-contrib/pull/4592). This project stops the partition instead. |
+| [Dapr](https://docs.dapr.io/developing-applications/building-blocks/pubsub/pubsub-overview/) | You want one API across many brokers, plus state, secrets and workflows | A broader runtime with a [Kafka component](https://docs.dapr.io/reference/components-reference/supported-pubsub/setup-apache-kafka/) that supports Avro. Check its [handling of exhausted retries](https://github.com/dapr/components-contrib/pull/4592). This project stops delivery instead. |
 | [Kafka share consumers](https://kafka.apache.org/42/getting-started/upgrade/) | You want queue-style processing with per-record acknowledgement and do not need order | Built into Kafka and production-ready from 4.2. Record order is given up. |
 | [Confluent REST Proxy](https://docs.confluent.io/platform/current/kafka-rest/index.html) | You need HTTP access, for example for occasional producers | A shared service. Consumer instances are tied to one proxy instance. |
-| [Confluent Parallel Consumer](https://github.com/confluentinc/parallel-consumer) | You run on the JVM and need order per key | A Java library. Its repository states that it is no longer maintained and links to an active fork. |
+| [Confluent Parallel Consumer](https://github.com/confluentinc/parallel-consumer) | You run on the JVM and want order per key without another process | A Java library. Its repository states that it is no longer maintained and links to an active fork. |
 
-This project fits best when several teams or languages share Kafka, partition order matters and a platform team wants to own the Kafka behavior. Comparison checked on 30 December 2026. Check each project's current documentation before deciding.
+This project fits best when several teams or languages share Kafka, order matters and a platform team wants to own the Kafka behavior. Comparison checked on 30 December 2026. Check each project's current documentation before deciding.
 
 ## Install
 

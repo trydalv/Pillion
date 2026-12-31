@@ -93,12 +93,14 @@ Treat transactional visibility separately from acknowledgement and offset policy
 | Subscription mode | Dispatch rule | Failure behaviour |
 | --- | --- | --- |
 | `partition` (explicit) | One active handler per partition with parallelism across partitions. Prefetch may be bounded. | Retry the same record on a transient failure. A rejection or exhausted head blocks its partition. The current stream stops after other eligible work in the page settles. |
+| `key` | One active handler per key and partition. Different keys run at the same time, even within one partition. Records without a key stay in order together within their partition. | Retry the same record while other keys continue. A rejection or exhausted head blocks its key. The sidecar sends nothing more behind it in that partition, because it could not be committed. Records behind it that were already sent still run and are delivered again. The current stream stops after the rest of the page settles. |
 | `none` | Bounded concurrent handlers, including within one partition. | Later work may finish first. Bound the gap behind an unresolved record. Allow approved quarantine. |
-| `key` (deferred) | Serialize a key within its partition and run independent keys concurrently. | Requires stable partitioning, a missing-key policy, bounded key state and rebalance tests. |
 
-Strict processing order refers to records as written within a partition. There is no global ordering across partitions, topics or concurrent publishers. Use consistent key bytes and compatible partitioners across languages. Partition-count changes can alter key placement. A timed-out handler might still perform work after losing ownership. Workloads requiring strict external effects need application-level version checks or fencing as well.
+Processing order refers to records as written within a partition, also with `key`. There is no global ordering across partitions, topics or concurrent publishers. Use consistent key bytes and compatible partitioners across languages. Order per key holds only while a key always goes to the same partition. Adding partitions to a topic can move a key, and its new records can then run before older ones that still wait in the old partition. A timed-out handler might still perform work after losing ownership. Workloads requiring strict external effects need application-level version checks or fencing as well.
 
-In ordered mode the current engine batches across partitions, with at most one active record per partition. Never let a later item bypass a failed predecessor. More replicas cannot increase ordered consumer parallelism beyond available partitions.
+In the ordered modes the current engine batches across partitions, with at most one active record per partition, or per key and partition. Never let a later item bypass a failed predecessor. Quarantine would allow that, so it needs `none`. With `partition`, more replicas cannot increase parallelism beyond available partitions. With `key`, several handlers can work on one partition, but replicas beyond the partition count still add nothing.
+
+With `key`, a missing key is different from an empty key. Records without a key share one order because nothing shows that they are independent. The engine compares the raw key bytes and tracks keys only within the current page, so it keeps no state per key between pages. One busy key still runs one record at a time. The next page waits until every record in the current one is finished, so one slow key holds it up.
 
 ### Offset safety
 

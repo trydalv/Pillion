@@ -88,8 +88,13 @@ private class LifecyclePeer : EventServiceGrpcKt.EventServiceCoroutineImplBase()
                 if (frame.open.hasCapacity() && frame.open.capacity.records == 0 && frame.open.capacity.bytesLimit == 0L) {
                     pausedOpens.incrementAndGet()
                 }
-                val mode = if (name == "changed" && n == 1) Ordering.ORDERING_PARTITION else Ordering.ORDERING_NONE
+                val mode = when {
+                    name == "changed" && n == 1 || name == "partition" -> Ordering.ORDERING_PARTITION
+                    name == "key" -> Ordering.ORDERING_KEY
+                    else -> Ordering.ORDERING_NONE
+                }
                 val opened = Subscribed.newBuilder().setStream(session).setOrdering(mode)
+                if (name == "future") opened.orderingValue = 99
                 emit(SubscribeResponse.newBuilder().setOpened(opened).build())
                 // The sidecar also drains before it ends a stream with an error.
                 if (name == "blocked" || name == "expired" && n == 1) {
@@ -196,11 +201,51 @@ class MessagingTest {
             val failure = assertFailsWith<IllegalStateException> {
                 sdk.subscribe("changed", Text, requirePartitionOrder = true) { fail("unexpected delivery") }
             }
-            assertEquals("Subscription requires partition ordering", failure.message)
+            assertEquals("Subscription changed requires partition ordering, but the sidecar uses none. " +
+                "Change Ordering in the sidecar configuration or the required order.", failure.message)
             assertEquals(2, peer.opens.get())
             assertEquals(2, peer.pausedOpens.get())
             assertEquals(1, peer.grants.get())
             assertEquals(SubscriptionState.FAILED, sdk.subscriptionStates.value["changed"])
+        }
+    }
+
+    @Test fun unknownOrderFailsBeforeDelivery() = runBlocking {
+        withClient(LifecyclePeer()) { sdk ->
+            val failure = runCatching { sdk.subscribe("future", Text) { fail("unexpected delivery") } }.exceptionOrNull()
+            assertTrue(failure is IllegalStateException && "does not support" in failure.message!!)
+            assertEquals(SubscriptionState.FAILED, sdk.subscriptionStates.value["future"])
+        }
+    }
+
+    @Test fun requiredOrderAcceptsOnlyThatOrderOrStricter() = runBlocking {
+        suspend fun open(offered: String, required: EventOrder, batch: Boolean): Boolean {
+            val peer = LifecyclePeer()
+            var accepted = false
+            withClient(peer) { sdk ->
+                val failure = runCatching {
+                    coroutineScope {
+                        val job = launch {
+                            if (batch) sdk.subscribeBatch(offered, Text, required) { fail("unexpected delivery") }
+                            else sdk.subscribe(offered, Text, required) { fail("unexpected delivery") }
+                        }
+                        while (peer.grants.get() == 0) delay(1)
+                        job.cancelAndJoin()
+                    }
+                }.exceptionOrNull()
+                accepted = peer.grants.get() > 0
+                assertTrue(peer.pausedOpens.get() > 0)
+                if (!accepted) assertTrue(failure is IllegalStateException && "requires" in failure.message!!)
+            }
+            return accepted
+        }
+        for (batch in listOf(false, true)) {
+            assertTrue(open("key", EventOrder.KEY, batch))
+            assertTrue(open("partition", EventOrder.KEY, batch))
+            assertFalse(open("none", EventOrder.KEY, batch))
+            assertTrue(open("partition", EventOrder.PARTITION, batch))
+            assertFalse(open("key", EventOrder.PARTITION, batch))
+            assertFalse(open("none", EventOrder.PARTITION, batch))
         }
     }
 

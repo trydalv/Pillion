@@ -29,7 +29,7 @@ Repeat the same backlog with fixed and scaled workers. Measure time to first use
 
 Start with 12 evenly loaded partitions in the local experiment. With 100,000 records/s across a subscription, 1, 2, 4 and 6 workers would ideally see 100k, 50k, 25k and about 16.7k each. Compare real measurements with that prediction. The proposed 10k–25k per pod is a test range. The actual ceiling depends on the slowest of broker, network, worker, handler and downstream dependencies.
 
-Use a stable key and compatible partitioner. Preserve sequential processing per partition when required. One partition has one owner within the group. Check the busiest partition and oldest event age. A hot key, global ordering constraint or slow database can prevent useful scaling. Do not repartition or skip a blocked event automatically. Keep distinct groups when independent applications each require a copy.
+Use a stable key and compatible partitioner. Preserve sequential processing per partition or per key when required. One partition has one owner within the group. Check the busiest partition and oldest event age. A hot key, global ordering constraint or slow database can prevent useful scaling. Do not repartition or skip a blocked event automatically. Adding partitions can move a key and [break its order](ARCHITECTURE.md#order-and-throughput). Keep distinct groups when independent applications each require a copy.
 
 ## KEDA integration for Argo CD
 

@@ -27,7 +27,7 @@ messaging:
       profile: high-throughput
 ```
 
-Most services need one subscription. Omit unused publishers or subscriptions. A profile sets tunable count, byte, wait, concurrency, retry and compression limits. Keep ordering explicit and independent. Initially measure `balanced` and `high-throughput`. Defer other profiles until workloads justify them. Reject unknown config keys, duplicate names, incompatible group reuse, impossible byte limits and ordered policies that silently skip failed records.
+Most services need one subscription. Omit unused publishers or subscriptions. A profile sets tunable count, byte, wait, concurrency, retry and compression limits. Keep ordering explicit and independent, as [`partition`, `key` or `none`](../design/ARCHITECTURE.md#order-and-throughput). Initially measure `balanced` and `high-throughput`. Defer other profiles until workloads justify them. Reject unknown config keys, duplicate names, incompatible group reuse, impossible byte limits and ordered policies that silently skip failed records.
 
 | Input | Source and scope |
 | --- | --- |
@@ -66,11 +66,22 @@ Export Prometheus metrics, structured Go logs and OpenTelemetry traces. Propagat
 | --- | --- |
 | Lag or oldest unprocessed age rising | Compare handler latency, retries, credits, hot partitions and broker throttling. Escalate before retention is exhausted. |
 | No progress on one ordered partition | Identify the failing record via authorized metadata. Repair the handler or dependency. Resume under the agreed ordering policy. |
+| Subscription stopped with `ordered key blocked` | One event keeps failing or was rejected, so its key cannot continue. Follow the blocked key steps below. |
 | Many handlers failing | Pause or reduce delivery, diagnose the dependency and probe recovery. Avoid bulk dead-lettering. |
 | Authentication or registry failures | Check the affected credential and config version. Distinguish lookup outage, incompatible writer and malformed datum. |
 | Unknown publish outcomes | Reconcile using stable event identities. Do not blindly republish a batch. |
 | Rebalance or connection spikes | Check rollout surge, pod restarts, throttling and group churn. Halt the rollout if limits are at risk. |
 | Dead-letter write failure | Keep source progress blocked. Restore the approved destination and verify receipt before advancing. |
+
+**Blocked key.** With `key`, an event that fails three times or is rejected once blocks its key. An event without a key blocks the other events without a key in its partition. The sidecar logs `record_blocked` with the subscription, partition, offset and attempts, and counts it in `sidecar_events_total` with operation `recovery` and result `blocked`. The example [alerts](../../deployment/observability/README.md) cover both. The sidecar sends nothing more behind the event in its partition. Events that already wait in the application, up to 64, still run and are delivered again after the repair. Earlier events and the other partitions of the current page can finish. The stream then stops with FAILED_PRECONDITION and the message `ordered key blocked`. The SDK sets the subscription to FAILED and does not reconnect. With more than one pod, Kafka can move the partition to another pod, where the same event can fail again.
+
+1. Find the event by its partition and offset. The log contains neither the key nor the event ID.
+2. Repair the handler or the dependency. If the event itself is the cause, deploy a handler that can finish it. The sidecar never skips it, and quarantine is not allowed with `key`.
+3. Start the subscription again, for example by restarting the pod.
+
+Delivery resumes at the first blocked event in the partition. Events of other keys that had already finished behind it are delivered again. That does not happen with `partition`, where nothing behind the failed event has run. Handlers must recognize repeats by source and event ID. Do not reset offsets to get past the event.
+
+Two cases look different, because the SDK reconnects by itself and the event is tried again. If five different events fail within ten seconds, the sidecar logs `handler_outage` and [returns UNAVAILABLE for 30 seconds](RECOVERY.md#failure-handling). If the rest of the page needs longer than `PageSeconds`, the stream ends with DEADLINE_EXCEEDED.
 
 Build a developer dashboard for rates, failures, latency, lag, retry and replay status. Build a platform dashboard for fleet versions, memory, queue bytes, outstanding work, paused partitions, commits, reconnects, auth and broker health. Alert on event age, no progress, unresolved publication outcomes and abnormal dead-letter rates using pilot-derived thresholds.
 
@@ -79,6 +90,14 @@ Build a developer dashboard for rates, failures, latency, lag, retry and replay 
 Follow the [recovery procedure](RECOVERY.md) and verify the operator workflow before production. Scope by subscription and record, review data access, preview counts, retain original identities and rate-limit replay. Reconcile results and duplicates. Do not assume publishing back to a shared source affects only one consumer. Agree on a targeted recovery path before replaying. Dead-letter data needs appropriate access controls and retention.
 
 Canary with synthetic inputs or an isolated group and side-effect-free sink. Never run two live groups against the same business effects without explicit duplicate protection. For migration, drain the old owner, preserve reviewed group progress and verify the starting position. Roll back through Git and Argo CD using compatible schemas, SDKs and group IDs. Verify resumed processing and reconciliation. Do not reset offsets as a generic rollback step.
+
+**Switching to order per key.** An application needs a newer SDK than 0.1.0-alpha.1 before its sidecar is set to `key`. That version does not know the value and ends the subscription with `Check failed.` before it handles an event. The sidecar of that version does not start with `key` in its configuration.
+
+1. Deploy the application with the new SDK. If it requires an order, use `requireOrder = EventOrder.KEY`, which accepts both `partition` and `key`. An application that still requires partition order refuses `key`. If the subscription uses `none` today, set `requireOrder` only after step 3, because the SDK refuses `none` when an order is required.
+2. Deploy the new sidecar with the ordering it has today.
+3. Set `Ordering` to `key`. If the subscription used `none`, remove `QuarantineTopic`, because the sidecar does not start with both. A rejected event then stops the subscription instead of moving to quarantine.
+
+To roll back, set `Ordering` to `partition` before returning to an older SDK or sidecar. Adding partitions to a topic can move a key to another partition, where its new events can run before older ones that still wait. If that order matters, pause publishing until the group has caught up and then add the partitions.
 
 ## References
 

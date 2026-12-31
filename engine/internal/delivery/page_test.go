@@ -3,6 +3,7 @@ package delivery
 import (
 	"errors"
 	"github.com/trydalv/kafka-tcp-sidecar/contract/session"
+	"maps"
 	"math/rand/v2"
 	"testing"
 	"time"
@@ -73,25 +74,54 @@ func TestPollTail(t *testing.T) {
 		t.Fatal("event bytes")
 	}
 }
+
+// Random keys, finishing orders, retries, returned records and failures. Records
+// that wait for each other never overlap, and a commit never passes a gap.
 func TestRandomPrefix(t *testing.T) {
 	r := rand.New(rand.NewPCG(32, 71))
-	for trial := 0; trial < 100; trial++ {
+	stopped := 0
+	for trial := 0; trial < 300; trial++ {
 		items := make([]Item, 100)
 		for i := range items {
 			items[i] = Item{r.Int32N(5), int64(i * 3), uint64(1 + r.IntN(200))}
 		}
-		ordered := trial%2 == 0
-		p, err := New(items, window(15), ordered)
+		keys := make([][]byte, len(items))
+		for i := range keys {
+			keys[i] = [][]byte{nil, {}, []byte("a"), []byte("b")}[r.IntN(4)]
+		}
+		mode := trial % 3 // none, partition, key
+		// The later of two such records waits for the earlier one.
+		waits := func(a, b int) bool {
+			return mode > 0 && items[a].Partition == items[b].Partition &&
+				(mode == 1 || (keys[a] == nil) == (keys[b] == nil) && string(keys[a]) == string(keys[b]))
+		}
+		p, err := New(items, window(15), mode == 1)
+		if mode == 2 {
+			p, err = NewKeyed(items, keys, window(15))
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
 		done := make([]bool, len(items))
 		var active []Dispatch
 		last := map[int32]int64{}
-		for !p.Done() {
-			batch, err := p.Next(time.Time{}, 64)
+		failed := map[int32]int{} // the first failure in a partition
+		var now time.Time
+		for !p.Done() && !p.Stalled() {
+			now = now.Add(time.Hour) // every retry is due
+			batch, err := p.Next(now, 64)
 			if err != nil {
 				t.Fatal(err)
+			}
+			for _, x := range batch {
+				if first, ok := failed[items[x.Index].Partition]; ok && x.Index >= first {
+					t.Fatal("sent behind a failure")
+				}
+				for k := range x.Index {
+					if waits(k, x.Index) && !done[k] {
+						t.Fatal("reordered")
+					}
+				}
 			}
 			active = append(active, batch...)
 			if len(active) == 0 || len(active) > 15 {
@@ -100,16 +130,29 @@ func TestRandomPrefix(t *testing.T) {
 			j := r.IntN(len(active))
 			x := active[j]
 			active = append(active[:j], active[j+1:]...)
-			if ordered {
-				for k := 0; k < x.Index; k++ {
-					if items[k].Partition == items[x.Index].Partition && !done[k] {
-						t.Fatal("reordered")
-					}
-				}
+			outcome := Success
+			switch n := r.IntN(100); {
+			case n < 20:
+				outcome = Retry
+			case n < 25:
+				outcome = Unstarted
+			case n < 26 && mode > 0:
+				outcome = Reject
 			}
-			done[x.Index] = true
-			p.Resolve(x.Token, Success, time.Time{})
-			p.Resolve(x.Token, Reject, time.Time{})
+			switch err := p.Resolve(x.Token, outcome, now); {
+			case err == nil:
+				done[x.Index] = outcome == Success
+			case mode > 0:
+				p.Block(x.Token)
+				part := items[x.Index].Partition
+				if first, ok := failed[part]; !ok || x.Index < first {
+					failed[part] = x.Index
+				}
+			default: // out of tries, which would end the stream without order
+				done[x.Index] = true
+				p.Resolve(x.Token, Success, now)
+			}
+			p.Resolve(x.Token, Reject, now) // a spent token changes nothing
 			p.Commit(func(indices []int) error {
 				for _, i := range indices {
 					item := items[i]
@@ -126,11 +169,32 @@ func TestRandomPrefix(t *testing.T) {
 				return nil
 			})
 		}
-		for _, item := range items {
-			if last[item.Partition] <= item.Offset {
-				t.Fatal("missing commit")
+		if p.Stalled() {
+			stopped++
+		}
+		if len(active) > 0 || p.Stalled() != (len(failed) > 0) {
+			t.Fatal("ended early", active, failed)
+		}
+		// Everything up to the first gap is committed, and only failures leave gaps.
+		want := map[int32]int64{}
+		gap := map[int32]bool{}
+		for i, item := range items {
+			if !done[i] {
+				if first, ok := failed[item.Partition]; !ok || i < first {
+					t.Fatal("abandoned", i)
+				}
+				gap[item.Partition] = true
+			}
+			if !gap[item.Partition] {
+				want[item.Partition] = item.Offset + 1
 			}
 		}
+		if !maps.Equal(last, want) {
+			t.Fatal("wrong commits", last, want)
+		}
+	}
+	if stopped < 50 {
+		t.Fatal("too few failures", stopped)
 	}
 }
 func TestRetryAndFailure(t *testing.T) {

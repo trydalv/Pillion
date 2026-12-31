@@ -115,6 +115,7 @@ enum Ordering {
   ORDERING_UNSPECIFIED = 0;
   ORDERING_PARTITION = 1;
   ORDERING_NONE = 2;
+  ORDERING_KEY = 3; // Within a partition. Events without a key share one order.
 }
 
 message Subscribed {

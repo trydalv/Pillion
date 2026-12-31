@@ -87,14 +87,27 @@ type handed struct {
 // delivered once and in partition order, so waiting events may not survive the
 // loss of their partition.
 func TestOrderedHandover(t *testing.T) {
-	const topic, partitions, each = "leaders-handover", 16, 1200
-	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
-	defer cancel()
+	testHandover(t, "leaders-handover", 1, "partition", "partition")
+}
+
+// The same with order per key, where each partition holds three keys.
+func TestKeyedHandover(t *testing.T) { testHandover(t, "leaders-keyed-handover", 3, "key", "key") }
+
+// A rollout from strict order to order per key has pods with both settings.
+func TestMixedHandover(t *testing.T) {
+	testHandover(t, "leaders-mixed-handover", 3, "partition", "key")
+}
+
+func testHandover(t *testing.T, topic string, keys int, first, second string) {
+	const partitions, each = 16, 1200
 	if os.Getenv("LEADER_SIMULATOR") == "" {
 		t.Skip("requires engine/simulator")
 	}
-	s, one := leaderServer(t, ctx, topic)
-	_, two := leaderServer(t, ctx, topic)
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	s, one := leaderServerWith(t, ctx, topic, first)
+	_, two := leaderServerWith(t, ctx, topic, second)
 	c, err := kgo.NewClient(kgo.SeedBrokers(s.cfg.Broker), kgo.RecordPartitioner(kgo.ManualPartitioner()))
 	check(t, err)
 	defer c.Close()
@@ -104,16 +117,23 @@ func TestOrderedHandover(t *testing.T) {
 			t.Fatal(reason)
 		}
 		r.Partition = int32(i / each)
+		r.Key = []byte{byte(i % each % keys)}
 		c.Produce(ctx, r, nil)
 	}
 	check(t, c.Flush(ctx))
 
 	var mu sync.Mutex
 	var log []handed
+	lane := func(h handed) [2]int64 { return [2]int64{int64(h.partition), h.offset % int64(keys)} }
+	busy := map[[2]int64]handed{} // delivered and not yet answered, by partition and key
 	total := func() int { mu.Lock(); defer mu.Unlock(); return len(log) }
 	// Receive until stop reports true, then drain. A test helper that fails must
 	// run on the test's goroutine, so return errors instead.
-	member := func(name string, cl pb.EventServiceClient, stop func(own int) bool) error {
+	member := func(name, ordering string, cl pb.EventServiceClient, stop func(own int) bool) error {
+		pause := 5 * time.Millisecond // the backlog must outlive two rebalances
+		if ordering == "key" {
+			pause *= time.Duration(keys)
+		}
 		sub, err := cl.Subscribe(ctx)
 		if err != nil {
 			return err
@@ -159,19 +179,35 @@ func TestOrderedHandover(t *testing.T) {
 				return nil
 			}
 			results := &pb.Results{}
+			var held [][2]int64
+			var overlap error
 			mu.Lock()
 			for _, d := range m.GetBatch().GetRecords() {
 				var id int
 				fmt.Sscan(d.Event.Id, &id)
-				log = append(log, handed{name, int32(id / each), int64(id % each)})
+				h := handed{name, int32(id / each), int64(id % each)}
+				if other, ok := busy[lane(h)]; ok {
+					overlap = fmt.Errorf("%v delivered while %v is unfinished", h, other)
+				}
+				busy[lane(h)] = h
+				held = append(held, lane(h))
+				log = append(log, h)
 				own++
 				results.Records = append(results.Records, &pb.ProcessingResult{Token: d.Token, Outcome: pb.Processing_PROCESSING_SUCCESS})
 			}
 			mu.Unlock()
+			if overlap != nil {
+				return overlap
+			}
 			if len(results.Records) == 0 {
 				continue
 			}
-			time.Sleep(5 * time.Millisecond) // the backlog must outlive two rebalances
+			time.Sleep(pause)
+			mu.Lock()
+			for _, l := range held {
+				delete(busy, l)
+			}
+			mu.Unlock()
 			sending.Lock()
 			err = send(&pb.SubscribeRequest{Frame: &pb.SubscribeRequest_Results{Results: results}})
 			sending.Unlock()
@@ -186,25 +222,26 @@ func TestOrderedHandover(t *testing.T) {
 		}
 	}
 	done := make(chan error, 2)
-	go func() { done <- member("one", one, func(int) bool { return false }) }()
+	go func() { done <- member("one", first, one, func(int) bool { return false }) }()
 	for total() < 1000 {
 		if ctx.Err() != nil {
 			t.Fatal("no deliveries")
 		}
 		time.Sleep(time.Millisecond)
 	}
-	go func() { done <- member("two", two, func(own int) bool { return own >= 2000 }) }()
+	go func() { done <- member("two", second, two, func(own int) bool { return own >= 2000 }) }()
 	check(t, <-done)
 	check(t, <-done)
 
-	var next [partitions]int64
+	next := map[[2]int64]int64{} // by partition and key
 	owner := map[int32]string{}
 	counts, moves, returned := map[string]int{}, 0, 0
 	for _, h := range log {
-		if h.offset != next[h.partition] {
-			t.Fatalf("%s received partition %d offset %d, expected %d", h.member, h.partition, h.offset, next[h.partition])
+		l := lane(h)
+		if want := l[1] + next[l]*int64(keys); h.offset != want {
+			t.Fatalf("%s received partition %d offset %d, expected %d", h.member, h.partition, h.offset, want)
 		}
-		next[h.partition]++
+		next[l]++
 		counts[h.member]++
 		if before := owner[h.partition]; before != "" && before != h.member {
 			moves++
@@ -214,13 +251,16 @@ func TestOrderedHandover(t *testing.T) {
 		}
 		owner[h.partition] = h.member
 	}
-	for p, n := range next {
-		if n != each {
-			t.Fatalf("partition %d ended at %d", p, n)
+	if len(next) != partitions*keys {
+		t.Fatalf("%d lanes delivered", len(next))
+	}
+	for l, n := range next {
+		if n != int64(each/keys) {
+			t.Fatalf("partition and key %v ended after %d", l, n)
 		}
 	}
 	if moves == returned || returned == 0 {
 		t.Fatalf("partitions must move both ways: %d moves, %d returned", moves, returned)
 	}
-	t.Logf("HANDOVER_OK records=%d one=%d two=%d moves=%d returned=%d", len(log), counts["one"], counts["two"], moves, returned)
+	t.Logf("HANDOVER_OK ordering=%s,%s records=%d one=%d two=%d moves=%d returned=%d", first, second, len(log), counts["one"], counts["two"], moves, returned)
 }

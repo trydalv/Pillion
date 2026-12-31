@@ -17,10 +17,13 @@ Look for **Verified both workers**. Keep the matching log and CSV under `bench/p
 .\bench\perf\test.ps1 -Count 65536 -Rate 5000 -Partitions 12
 .\bench\perf\test.ps1 -Count 65536 -Rate 5000 -Partitions 12 -Ordering partition
 .\bench\perf\test.ps1 -Count 65536 -Rate 5000 -Partitions 12 -Ordering partition -HotKey
+.\bench\perf\test.ps1 -Count 65536 -Rate 5000 -Partitions 12 -Ordering key
 .\bench\perf\test.ps1 -Count 65536 -Rate 5000 -Partitions 12 -SlowEvery 500 -SlowMs 25
 ```
 
 Choose rates from pilot measurements. Reverse client order to check for broker warm-up effects. Use 3-10 measured runs and 64-262144 records in multiples of 64. A positive rate schedules bursts of 64 against a monotonic clock. Pacing waits run on the IO dispatcher so the receipt loop can continue. Late submissions retain their original due time. This bounded producer can fall behind. Inspect schedule delay and achieved rate before comparing latencies. A zero rate timestamps individual submissions as the producer accepts work, so it cannot reveal a growing upstream queue.
+
+With `-Ordering key`, both clients handle one event per key at a time. The events rotate through 256 keys. `-HotKey` gives them all the same key, so they run one after another.
 
 ## Concurrency sweep
 
@@ -47,7 +50,7 @@ foreach ($delayEvery in 0,500) {
 Keep concurrency at 64 and compare ordering modes on 12 partitions. Use a delay interval of 503 to move the slow record relative to the 500-record poll and 64-record bursts.
 
 ```powershell
-foreach ($ordering in 'none','partition') {
+foreach ($ordering in 'none','key','partition') {
     foreach ($every in 0,503) {
         .\bench\perf\test.ps1 -Count 65536 -Rate 5000 -Partitions 12 -Ordering $ordering -Concurrency 64 -NativeFirst -SlowEvery $every -SlowMs 25
     }
@@ -95,7 +98,7 @@ Read the SDK consume and duplex CSV fields together. The duplex marker counts to
 | `fetch_requests` | Successful Kafka Fetch request writes on this consumer, including prefetch and requests that return no records. A request may supply multiple polls. |
 | `polls`, `single_polls` | Nonempty polls and the subset containing one partition. |
 | `partition_sum` | Sum of distinct partition counts over polls. Divide by polls for the average. |
-| `largest_sum` | Sum of the largest partition count in each poll, measured in records. In ordered mode this is a lower bound on delivery frames with one unresolved attempt per partition. |
+| `largest_sum` | Sum of the largest partition count in each poll, measured in records. With `-Ordering partition` this is a lower bound on delivery frames, because each partition has one unresolved attempt. |
 
 Compare these fields with measured `delivery_frames`, elapsed time, commits and CPU. Treat changes in sender schedule delay as a confounder. Do not generalize a one-broker setting to multiple leaders or a skewed key distribution.
 
@@ -122,11 +125,11 @@ Results go to `bench/perf/build/<project>/load.csv`. An `oom` outcome is a measu
 Both arms have a shared budget of two CPUs and 1536 MiB per worker container, with a 768 MiB JVM heap ceiling. Each starts its own JVM. Only the SDK arm also runs the Go process. The broker is outside this budget. The native arm uses Kafka's Java client from Kotlin and the same Avro codec. Both use synthetic writer ID 42, the same integer keys, headers and values, all-ISR acknowledgements, idempotent production, Snappy, 3 ms producer linger, committed reads and explicit commits. Replication factor one provides no redundancy.
 
 - **Publish** runs from the first submission through the last successful receipt. The native producer waits for all futures in each group of 64. The SDK uses streaming publication with its default 5 ms batching timer and a ceiling of 64. Divide records by batches for mean application batch fill. Receipt latency includes encoding and any schedule delay.
-- **Consume** starts at the first handler on the backlog and ends after SDK drain or the final native synchronous commit. Startup and first-record decode are excluded. The native reader commits after each poll of up to 500 records. The engine commits its own safe offsets. Both use up to the selected number of concurrent handlers (default eight) on a single coroutine event loop. Native ordered lanes process each partition sequentially. Handler latency covers validation and optional suspending delays, excluding decoding and commits. Very short timings truncate to zero microseconds.
+- **Consume** starts at the first handler on the backlog and ends after SDK drain or the final native synchronous commit. Startup and first-record decode are excluded. The native reader starts the next record as soon as a handler is free, and commits after each poll of up to 500 records. The engine commits its own safe offsets. Both use up to the selected number of concurrent handlers (default eight) on a single coroutine event loop. Native ordered lanes process each partition sequentially, or each key with `-Ordering key`. Handler latency covers validation and optional suspending delays, excluding decoding and commits. Very short timings truncate to zero microseconds.
 - **Duplex** waits for a unique marker to reach the consumer before starting concurrent publication. Throughput counts each event once and ends after both publication and drain. End-to-end latency runs from due time to handler completion. It excludes any later commit and does not measure durable database effects. The marker is excluded from latency and throughput samples. Its commit can contribute to commit counts.
 
 The SDK uses local Prometheus counters for batch, delivery and commit deltas. Divide `delivery_records` by `delivery_frames` for mean records per delivery frame. Both include the duplex marker. `send_total_us` sums engine delivery send intervals including tracing and scheduling, excluding the subsequent wait for handler results. These fields apply to SDK consumption only. Native commit timing surrounds synchronous calls. Tail time runs from last handler completion through drain or commit. CPU time covers the wider phase including setup and shutdown. Peak RSS is a cumulative per-process high-water mark, including earlier rounds and JVM audits. Separate peaks need not coincide.
 
-Every receipt and handler result must succeed. After backlog and duplex, a separate direct-assignment reader compares group offsets with partition ends and checks each new ID, source, key, framing, Avro bytes and per-key publication order. Ordered runs also check handler completion order against Kafka offsets across all keys within each partition. A duplicate, gap or failed audit invalidates the comparison. This strict check applies to fault-free trials only.
+Every receipt and handler result must succeed. After backlog and duplex, a separate direct-assignment reader compares group offsets with partition ends and checks each new ID, source, key, framing, Avro bytes and per-key publication order. Ordered runs also check handler completion order against Kafka offsets, across all keys within each partition or separately for each key with `-Ordering key`. A duplicate, gap or failed audit invalidates the comparison. This strict check applies to fault-free trials only.
 
 The [verification plan](../../docs/project/VERIFICATION.md#sdk-and-engine-benchmark) covers the remaining failure, observability, multi-worker and sustained-load tests. Do not use smoke results for pod sizing or KEDA thresholds.

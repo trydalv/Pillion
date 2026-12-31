@@ -32,6 +32,21 @@ func TestRecoveryConfig(t *testing.T) {
 		}
 	}
 }
+func TestKeyConfig(t *testing.T) {
+	raw, err := os.ReadFile("local.json")
+	check(t, err)
+	keyed := strings.Replace(string(raw), `"Ordering":"partition"`, `"Ordering":"key"`, 1)
+	c, err := load(strings.NewReader(keyed))
+	check(t, err)
+	if c.Subscriptions["ledger"].Ordering != "key" {
+		t.Fatal("ordering not loaded")
+	}
+	// Moving a failed event away would let later events of its key overtake it.
+	keyed = strings.Replace(keyed, `"Ordering":"key"`, `"Ordering":"key","QuarantineTopic":"quarantine"`, 1)
+	if _, err := load(strings.NewReader(keyed)); err == nil {
+		t.Fatal("quarantine accepted")
+	}
+}
 func TestMissingOffsets(t *testing.T) {
 	old := &kmsg.OffsetFetchResponse{Topics: []kmsg.OffsetFetchResponseTopic{{Partitions: []kmsg.OffsetFetchResponseTopicPartition{{Offset: -1}}}}}
 	modern := &kmsg.OffsetFetchResponse{Groups: []kmsg.OffsetFetchResponseGroup{{Topics: []kmsg.OffsetFetchResponseGroupTopic{{Partitions: []kmsg.OffsetFetchResponseGroupTopicPartition{{Offset: -1}}}}}}}

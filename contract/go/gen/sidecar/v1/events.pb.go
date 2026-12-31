@@ -79,6 +79,7 @@ const (
 	Ordering_ORDERING_UNSPECIFIED Ordering = 0
 	Ordering_ORDERING_PARTITION   Ordering = 1
 	Ordering_ORDERING_NONE        Ordering = 2
+	Ordering_ORDERING_KEY         Ordering = 3 // Within a partition. Events without a key share one order.
 )
 
 // Enum value maps for Ordering.
@@ -87,11 +88,13 @@ var (
 		0: "ORDERING_UNSPECIFIED",
 		1: "ORDERING_PARTITION",
 		2: "ORDERING_NONE",
+		3: "ORDERING_KEY",
 	}
 	Ordering_value = map[string]int32{
 		"ORDERING_UNSPECIFIED": 0,
 		"ORDERING_PARTITION":   1,
 		"ORDERING_NONE":        2,
+		"ORDERING_KEY":         3,
 	}
 )
 
@@ -1793,11 +1796,12 @@ const file_sidecar_v1_events_proto_rawDesc = "" +
 	"\x17PUBLICATION_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15PUBLICATION_PUBLISHED\x10\x01\x12\x18\n" +
 	"\x14PUBLICATION_REJECTED\x10\x02\x12\x17\n" +
-	"\x13PUBLICATION_UNKNOWN\x10\x03*O\n" +
+	"\x13PUBLICATION_UNKNOWN\x10\x03*a\n" +
 	"\bOrdering\x12\x18\n" +
 	"\x14ORDERING_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12ORDERING_PARTITION\x10\x01\x12\x11\n" +
-	"\rORDERING_NONE\x10\x02*\x89\x01\n" +
+	"\rORDERING_NONE\x10\x02\x12\x10\n" +
+	"\fORDERING_KEY\x10\x03*\x89\x01\n" +
 	"\n" +
 	"Processing\x12\x1a\n" +
 	"\x16PROCESSING_UNSPECIFIED\x10\x00\x12\x16\n" +

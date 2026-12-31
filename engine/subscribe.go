@@ -152,7 +152,16 @@ func (s *server) fetch(ctx context.Context, c *kgo.Client, w *session.Window, na
 		p.events = append(p.events, e)
 		items = append(items, delivery.Item{Partition: r.Partition, Offset: r.Offset, Size: uint64(proto.Size(e))})
 	}
-	page, err := delivery.New(items, w, ahead != nil)
+	var page *delivery.Page
+	if s.cfg.Subscriptions[name].Ordering == "key" {
+		var keys [][]byte
+		for _, r := range p.records {
+			keys = append(keys, r.Key)
+		}
+		page, err = delivery.NewKeyed(items, keys, w)
+	} else {
+		page, err = delivery.New(items, w, ahead != nil)
+	}
 	if err != nil {
 		return nil, status.Error(codes.ResourceExhausted, "invalid poll")
 	}
@@ -256,8 +265,11 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 	ctx, cancel := context.WithCancel(stream.Context())
 	defer cancel()
 	mode := pb.Ordering_ORDERING_NONE
-	if cfg.Ordering == "partition" {
+	switch cfg.Ordering {
+	case "partition":
 		mode = pb.Ordering_ORDERING_PARTITION
+	case "key":
+		mode = pb.Ordering_ORDERING_KEY
 	}
 	opened := &pb.Subscribed{Stream: hello, Ordering: mode, ReturnsUnstarted: true}
 	if err := stream.Send(&pb.SubscribeResponse{Frame: &pb.SubscribeResponse_Opened{Opened: opened}}); err != nil {
@@ -289,7 +301,7 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 				}
 				p.lastCommit = time.Now()
 				if p.Stalled() {
-					return status.Error(codes.FailedPrecondition, "ordered partition blocked")
+					return status.Error(codes.FailedPrecondition, "ordered "+cfg.Ordering+" blocked")
 				}
 				if p.Done() {
 					c.AllowRebalance()
@@ -328,7 +340,7 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) error {
 							kgo.FetchIsolationLevel(kgo.ReadCommitted()),
 							kgo.DisableAutoCommit(), kgo.OnOffsetsFetched(checkOffsets), kgo.ConsumeResetOffset(kgo.NoResetOffset().AtStart()), kgo.BlockRebalanceOnPoll(),
 							kgo.RebalanceTimeout(45 * time.Second), kgo.SessionTimeout(sessionTimeout), kgo.MaxConcurrentFetches(-1), kgo.FetchMaxBytes(4 << 20), kgo.FetchMaxPartitionBytes(partitionFetch)}
-						if cfg.Ordering == "partition" {
+						if cfg.Ordering != "none" {
 							ahead = newLookahead()
 							opts = append(opts, ahead.options()...)
 						}
