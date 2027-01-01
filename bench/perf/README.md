@@ -117,3 +117,16 @@ The SDK uses local Prometheus counters for batch, delivery and commit deltas. Di
 Every receipt and handler result must succeed. After backlog and duplex, a separate direct-assignment reader compares group offsets with partition ends and checks each new ID, source, key, framing, Avro bytes and per-key publication order. Ordered runs also check handler completion order against Kafka offsets, across all keys within each partition or separately for each key with `-Ordering key`. A duplicate, gap or failed audit invalidates the comparison. This strict check applies to fault-free trials only.
 
 The [verification plan](../../docs/project/VERIFICATION.md#sdk-and-engine-benchmark) covers the remaining failure, observability, multi-worker and sustained-load tests. Do not use smoke results for pod sizing or KEDA thresholds.
+
+## Overnight test
+
+Two pods, each with its own sidecar and application, read one topic with order per key. Every handler publishes a result before its event is done. Meanwhile the script kills brokers, sidecars and applications, restarts them, and freezes them for 25 seconds.
+
+```powershell
+.\bench\perf\soak.ps1 -Minutes 10
+.\bench\perf\soak.ps1 -Minutes 480
+```
+
+An independent Kafka client reads the results all the time. It stops the test if an event is missing, changed or out of order within its key, or if nothing finishes for five minutes. Repeats are allowed and counted. One application runs its handlers on one thread, the other on eight. One event in 100,003 fails three times, which stops the application until Docker starts it again.
+
+Results go to `bench/perf/build/soak-*`. `faults.csv` shows how long each fault held things up and how much memory the sidecars used. The script never stops the second sidecar, so growing memory would show there. Delays depend on what else the machine does, so do not compare them with the benchmarks above.
