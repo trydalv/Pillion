@@ -8,7 +8,7 @@ A version tag on main starts the release. The image goes to `ghcr.io/trydalv/pil
 
 Published Maven versions can never be changed or removed. Test first and use a new version for every fix.
 
-1. Check that the review for this release is complete and main is green. Describe what is new in the [release page's layout](../../tools/release/notes.md).
+1. Check that the review for this release is complete and main is green. The [example](../../examples/orders/README.md) has to name the new version in `compose.yaml` and `build.gradle.kts` before the tag. Describe what is new in the [release page's layout](../../tools/release/notes.md).
 2. Tag the commit and push the tag.
 
    ```powershell

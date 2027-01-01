@@ -20,6 +20,9 @@ jobs:
           [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$ ]] || { echo "Unexpected version $GITHUB_REF_NAME"; exit 1; }
           git merge-base --is-ancestor HEAD origin/main || { echo "The tag is not on main"; exit 1; }
   checks:
+    permissions:
+      actions: read
+      contents: read
     uses: ./.github/workflows/sidecar.yaml
   publish:
     needs: [version, checks]

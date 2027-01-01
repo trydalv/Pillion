@@ -1,0 +1,9 @@
+{
+  "type": "record",
+  "name": "Order",
+  "namespace": "shop",
+  "fields": [
+    { "name": "id", "type": "string" },
+    { "name": "total", "type": "long" }
+  ]
+}

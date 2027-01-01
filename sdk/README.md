@@ -1,5 +1,9 @@
 # Kotlin SDK quick start
 
+**New to Pillion?** Start with the [orders example](../examples/orders/README.md). It runs the published SDK and sidecar on your computer.
+
+## Build and test it yourself
+
 Run the sample with Docker Desktop in Linux container mode. From the repository root in PowerShell, run
 
 ```powershell

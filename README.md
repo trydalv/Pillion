@@ -220,13 +220,9 @@ The sidecar needs a configuration that names your topics, consumer groups and sc
 
 ## Try it
 
-To see it work first, run the sample from a copy of this repository. You need Docker with Linux containers and PowerShell. The script starts a disposable Kafka broker, builds the SDK and runs the sample. No Kafka account is needed.
+The [orders example](examples/orders/README.md) publishes three events and handles them. One command starts Kafka and Pillion in Docker, and the application runs in your editor. It also shows what happens when a handler fails and when Kafka is gone. It needs version 0.1.0-alpha.3.
 
-```powershell
-.\sdk\test.ps1
-```
-
-Look for `M4_SDK_OK`. Continue with the [Kotlin quick start](sdk/README.md) or the [engine guide](engine/README.md).
+Continue with the [Kotlin quick start](sdk/README.md) or the [engine guide](engine/README.md).
 
 ## Autoscaling
 
