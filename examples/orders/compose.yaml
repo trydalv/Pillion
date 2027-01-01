@@ -22,7 +22,7 @@ services:
       timeout: 20s
       retries: 40
   pillion:
-    image: ghcr.io/trydalv/pillion:0.1.0-alpha.3
+    image: ghcr.io/trydalv/pillion:0.1.0-alpha.4
     command: ["/etc/sidecar/sidecar.json"]
     volumes: ["./sidecar.json:/etc/sidecar/sidecar.json:ro"]
     # Only this computer can use the port, because Pillion has no sign-in. The usual
