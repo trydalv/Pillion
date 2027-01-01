@@ -19,9 +19,9 @@ It is free and open source, and you are welcome to [take part](#take-part).
 [![Take part](docs/assets/buttons/take-part.svg)](#take-part)
 [![Docs](docs/assets/buttons/docs.svg "Documentation")](#documentation)
 
-| [99%](docs/evidence/larger-deliveries.md#results) | [7 ms](docs/evidence/even-traffic.md#results) | [0](docs/evidence/coordinator-loss.md#results-with-both-changes) |
+| [99%](docs/evidence/larger-deliveries.md#results) | [7 ms](docs/evidence/even-traffic.md#results) | [0](docs/evidence/leader-change.md#with-the-whole-sidecar) |
 | :---: | :---: | :---: |
-| of a native client's rate when handlers do real work | from publishing to processed for a typical event in even traffic. A native client takes 2 ms | events lost or repeated in 15 runs with a killed broker |
+| of a native client's rate when handlers do real work | from publishing to processed for a typical event in even traffic. A native client takes 2 ms | events lost or repeated in 24 runs with a killed broker |
 
 The trade-off is a second process in every pod. Under steady traffic, your application and the sidecar together use [2.2 times](docs/evidence/larger-deliveries.md#results) the CPU of an application with a native client.
 
@@ -95,7 +95,7 @@ Each number comes from a test on a single machine between 29 December 2026 and 1
 | **Keep the order you choose:** [strict, per key or none](#choose-an-order) | [**19,200 events**](docs/evidence/order-per-key.md#safety-checks) stayed in order while partitions moved between two sidecars, on simulated Kafka |
 | **Keep events safe in a crash.** Unfinished events are delivered again. | Every code change is tested by killing a broker, the application and the sidecar. One run accounted for [**all 14,400**](docs/evidence/M6-local.md#repeat-with-m7-changes) events. |
 | **Stop early when a handler keeps failing**, and [tell you why](sdk/README.md#when-a-handler-fails) | With every event failing, a subscription stopped after [**0.2 to 0.4 seconds**](docs/evidence/handler-failures.md#results) in 24 runs on simulated Kafka, and nothing was lost. |
-| **Carry on after a broker failure** | [**7 to 15 seconds**](docs/evidence/coordinator-loss.md#results-with-both-changes) of pause in 15 runs with a killed broker, and nothing missing or repeated |
+| **Carry on after a broker failure** | [**5 to 14 seconds**](docs/evidence/leader-change.md#with-the-whole-sidecar) of pause in 9 runs with a killed broker, and nothing missing or repeated |
 | **Publish what any Kafka client can read** | A Java client read every event, and [**127 of 127**](docs/evidence/compatibility.md#local-result) events with a key were in the same partition as its own |
 | **Fit into a small pod** | The sidecar peaked at [**163 MiB**](docs/evidence/order-per-key.md#memory-and-broker-failures) with typical events and 311 MiB with extremely compressible ones. The template allows 512 MiB. |
 

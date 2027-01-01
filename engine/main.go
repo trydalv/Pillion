@@ -54,7 +54,10 @@ func start(c Config, stop <-chan struct{}) (*server, error) {
 func newProducer(base []kgo.Opt) (*kgo.Client, error) {
 	// Brokers refuse record batches over about 1 MiB by default. The client does
 	// not split a refused batch, so every event in it would fail.
-	return newKafka(base, kgo.RequiredAcks(kgo.AllISRAcks()), kgo.ProducerLinger(3*time.Millisecond), kgo.RecordDeliveryTimeout(15*time.Second), kgo.MaxBufferedRecords(session.MaxRecords), kgo.MaxBufferedBytes(session.MaxBytes), kgo.ProducerBatchMaxBytes(1<<20))
+	//
+	// A broker gets 5 seconds to store a batch. After 3 more without an answer it counts
+	// as silent, which leaves time for the next leader within the 15 seconds of an event.
+	return newKafka(base, kgo.ProduceRequestTimeout(5*time.Second), kgo.RequestTimeoutOverhead(3*time.Second), kgo.RequiredAcks(kgo.AllISRAcks()), kgo.ProducerLinger(3*time.Millisecond), kgo.RecordDeliveryTimeout(15*time.Second), kgo.MaxBufferedRecords(session.MaxRecords), kgo.MaxBufferedBytes(session.MaxBytes), kgo.ProducerBatchMaxBytes(1<<20))
 }
 func (s *server) rpc() *grpc.Server {
 	// Far more than there are publish streams, so that a subscription can open while
