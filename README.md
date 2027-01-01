@@ -65,7 +65,25 @@ When the handler returns, the work counts as done and its offset can be committe
   <img src="docs/assets/how-it-works-light.svg" width="840" alt="Publishing: your application sends an event to Pillion, which checks the schema and the size, sends it to Kafka, waits until Kafka has stored it and returns a receipt that says published, rejected or unknown. Processing: Pillion reads events from Kafka, keeps the order you choose and gives them to your handler. When the handler returns, Pillion saves the progress, or tries again after a failure.">
 </picture>
 
-Your application talks only to the sidecar and never holds Kafka credentials. On Confluent Cloud, the sidecar compares its schemas with the Schema Registry when it starts. The platform team configures topics, consumer groups and limits. Read the [architecture](docs/design/ARCHITECTURE.md) for the full design.
+## Architecture
+
+**Where it runs.** Every pod gets its own sidecar, so one application's load or failure stays in its own pods.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/where-it-runs-dark.svg">
+  <img src="docs/assets/where-it-runs-light.svg" width="840" alt="Each pod holds your application with the Pillion SDK, and its own Pillion sidecar. They talk over gRPC inside the pod. Only the sidecar holds the Kafka key. It exchanges events with Kafka, compares its schemas with the Schema Registry at start, gets its settings and keys from a ConfigMap and a Secret set by the platform team, and offers metrics, logs and traces to your monitoring.">
+</picture>
+
+Your application talks only to the sidecar and never holds Kafka credentials. On Confluent Cloud, the sidecar compares its schemas with the Schema Registry when it starts. The platform team configures topics, consumer groups and limits.
+
+**Inside the sidecar.** Publishing and each subscription have their own path to Kafka.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/inside-pillion-dark.svg">
+  <img src="docs/assets/inside-pillion-light.svg" width="840" alt="Inside Pillion, publishing first checks the schema and the size and then uses one producer that all calls share. Each subscription has its own consumer and its own order and retries. A subscription without order can send rejected events to a quarantine topic, if you allow it. Pillion stores nothing itself: Kafka keeps the events and the progress.">
+</picture>
+
+There is no extra database or control service to run. If a pod disappears, another one continues from the progress saved in Kafka, and unfinished events are delivered again. Read the [architecture](docs/design/ARCHITECTURE.md) for the full design.
 
 ## Why it exists
 
