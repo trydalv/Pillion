@@ -154,6 +154,9 @@ func main() {
 		}
 	}()
 	slog.Info("serving", "version", version, "listen", listener.Addr().String(), "metrics", c.MetricsListen, "tracing", c.OTLP != "")
+	if c.OpenToNetwork {
+		slog.Warn("anyone who can reach this address can publish and read events, for development only")
+	}
 	<-ctx.Done()
 	s.shutdown(g, 15*time.Second)
 }

@@ -16,7 +16,10 @@ func TestConfigProblems(t *testing.T) {
 	for _, tc := range []struct{ old, new, want string }{
 		{`"Mode":"local"`, `"Mode":"cloud"`, `Mode must be local or confluent`},
 		{`"Mode":"local"`, `"Mode":"confluent"`, `Writers and WriterSHA256 need Mode local`},
-		{`127.0.0.1:7000`, `0.0.0.0:7000`, `Listen must be a loopback IP address`},
+		{`127.0.0.1:7000`, `0.0.0.0:7000`, `0.0.0.0:7000, needs OpenToNetwork`},
+		{`127.0.0.1:7000`, `pillion:7000","OpenToNetwork":true,"OTLP":"`, `Listen must be a loopback IP address`},
+		{`127.0.0.1:7000`, `0.0.0.0:9464","OpenToNetwork":true,"OTLP":"`, `Listen and MetricsListen have the same port`},
+		{`"Mode":"local"`, `"Mode":"confluent","OpenToNetwork":true`, `OpenToNetwork needs Mode local`},
 		{`127.0.0.1:9464`, `127.0.0.1:7000`, `Listen and MetricsListen have the same address`},
 		{`127.0.0.1:9464`, `0.0.0.0:7000`, `Listen and MetricsListen have the same port`},
 		{`127.0.0.1:9464`, `metrics:9464`, `MetricsListen must be an IP address with a port`},
@@ -62,6 +65,24 @@ func TestConfigProblems(t *testing.T) {
 	} {
 		if _, err := load(strings.NewReader(text)); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%.10q: got %v", text, err)
+		}
+	}
+}
+
+// On a developer's computer the application runs outside the sidecar's container.
+func TestOpenToNetwork(t *testing.T) {
+	raw, err := os.ReadFile("local.json")
+	check(t, err)
+	for _, address := range []string{"0.0.0.0:7000", "[::]:7000", "127.0.0.1:7000"} {
+		c, err := load(strings.NewReader(strings.Replace(string(raw), `127.0.0.1:7000"`, address+`","OpenToNetwork":true`, 1)))
+		check(t, err)
+		c.Mode = "confluent"
+		if c.validate() == nil {
+			t.Fatal("open to the network in the cloud")
+		}
+		c.OpenToNetwork = false
+		if err := c.validate(); err == nil || strings.Contains(err.Error(), "OpenToNetwork") {
+			t.Fatal("wrong advice", err)
 		}
 	}
 }

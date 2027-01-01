@@ -132,7 +132,6 @@ These are the limits today, sorted by what happens with them. If you run into on
 
 | Next, before a first pilot | How it is today |
 | --- | --- |
-| **Start from your editor** | The sidecar accepts connections only from inside its own container or pod. An application that runs directly on your computer cannot reach it in Docker. |
 | **ARM processors** | The image is for Linux x86-64. |
 | **Proof in production** | It has not run with real users. It has run [on a small Kubernetes cluster](docs/evidence/kubernetes.md), but the Confluent Cloud login, its [template](deployment/confluent/README.md) and [autoscaling](#autoscaling) have not been tried on a live one. |
 

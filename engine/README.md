@@ -20,12 +20,13 @@ With Go installed, run `go test -count=1 ./internal/delivery` from this director
 
 ## Run a local process
 
-Run `go run . local.json` from this directory with a reachable development broker and a pre-provisioned topic. The [sample](local.json) uses Docker DNS `kafka:29092`. For a host process provide a separate config with the actual host-accessible broker listener. The process binds to the configured loopback IP. Clients must share its network namespace. Send a logical binding and catalog in the first frame, then wait for opened.
+Run `go run . local.json` from this directory with a reachable development broker and a pre-provisioned topic. The [sample](local.json) uses Docker DNS `kafka:29092`. For a host process provide a separate config with the actual host-accessible broker listener. The process binds to the configured loopback IP, so clients must share its network namespace. To reach a sidecar in Docker from your computer, see `OpenToNetwork`. Send a logical binding and catalog in the first frame, then wait for opened.
 
 | Setting | Meaning |
 | --- | --- |
 | Mode | local for this sample, confluent for the cloud template |
 | Listen | Literal loopback address and port for gRPC |
+| OpenToNetwork | Only with Mode local. `true` allows any IP address in Listen, such as `0.0.0.0:7000`, so that an application on your computer can reach the sidecar in Docker. There is no sign-in, so publish the port only to your own computer, as in `-p 127.0.0.1:7000:7000`. The sidecar logs a warning. |
 | Broker | One development bootstrap address |
 | Source, Catalog, Writers | Trusted producer identity, immutable catalog name and writer-to-schema-ID mapping |
 | WriterSHA256 | Optional only for local fixtures. One SHA-256 per writer, covering the exact schema text. Confluent mode always uses the verified topic pins. |
