@@ -40,7 +40,7 @@ private val callers = System.getenv("CALLERS")?.toInt() ?: 0
 // Events come one by one instead of in bursts of a whole batch.
 private val even = System.getenv("EVEN") == "1"
 // How long the SDK waits to fill a batch.
-private val linger = System.getenv("LINGER_MS")?.toLong() ?: 5
+private val linger = System.getenv("LINGER_MS")?.toLong() ?: 1
 private val concurrency = System.getenv("CONCURRENCY").toInt()
 private val partitionFetchKiB = System.getenv("PARTITION_FETCH_KIB").toInt()
 private fun now() = System.nanoTime()

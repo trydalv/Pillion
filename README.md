@@ -19,7 +19,7 @@ It is free and open source, and you are welcome to [take part](#take-part).
 [![Take part](docs/assets/buttons/take-part.svg)](#take-part)
 [![Docs](docs/assets/buttons/docs.svg "Documentation")](#documentation)
 
-| [99%](docs/evidence/larger-deliveries.md#results) | [9 ms](docs/evidence/even-traffic.md#results) | [0](docs/evidence/coordinator-loss.md#results-with-both-changes) |
+| [99%](docs/evidence/larger-deliveries.md#results) | [7 ms](docs/evidence/even-traffic.md#results) | [0](docs/evidence/coordinator-loss.md#results-with-both-changes) |
 | :---: | :---: | :---: |
 | of a native client's rate when handlers do real work | from publishing to processed for a typical event in even traffic. A native client takes 2 ms | events lost or repeated in 15 runs with a killed broker |
 
@@ -90,7 +90,7 @@ Each number comes from a test on a single machine between 29 December 2026 and 1
 | It can… | How we know |
 | --- | --- |
 | **Keep up with a native client** when handlers do real work, such as a database call | [**99%**](docs/evidence/larger-deliveries.md#results) of its rate with 5 ms of work per event, in any order |
-| **Deliver quickly** under steady traffic | [**9 ms**](docs/evidence/even-traffic.md#results) from publishing to processed for a typical event, at 5,000 evenly spread events per second. A native client takes 2 ms. In bursts of 64 it is 5 ms against 4 ms. |
+| **Deliver quickly** under steady traffic | [**7 ms**](docs/evidence/even-traffic.md#results) from publishing to processed for a typical event, at 5,000 evenly spread events per second. A native client takes 2 ms. In bursts of 64 it is 5 ms against 4 ms. |
 | **Tell you what happened to every event:** published, rejected or unknown | A separate reader compared the receipts with Kafka in [**21 test runs**](docs/evidence/publish-limits.md#after-the-change) and found no difference |
 | **Keep the order you choose:** [strict, per key or none](#choose-an-order) | [**19,200 events**](docs/evidence/order-per-key.md#safety-checks) stayed in order while partitions moved between two sidecars, on simulated Kafka |
 | **Keep events safe in a crash.** Unfinished events are delivered again. | Every code change is tested by killing a broker, the application and the sidecar. One run accounted for [**all 14,400**](docs/evidence/M6-local.md#repeat-with-m7-changes) events. |
@@ -154,7 +154,7 @@ These follow from the design, so do not wait for them.
 
 | It will never… | Why, and what to do instead |
 | --- | --- |
-| **Match a native client one to one** | Every event passes through a second process. At 5,000 events per second that took [**0.35 instead of 0.16**](docs/evidence/larger-deliveries.md#results) CPU cores and between **1 and 7 ms** more per event, [depending on how evenly they come](docs/evidence/even-traffic.md#results). When handlers do nothing, it catches up at **36%** of the native rate, or less if order matters. We can narrow the gap, but not close it.<br>*Use a native client if every core or millisecond counts.* |
+| **Match a native client one to one** | Every event passes through a second process. At 5,000 events per second that took [**0.35 instead of 0.16**](docs/evidence/larger-deliveries.md#results) CPU cores and between **1 and 5 ms** more per event, [depending on how evenly they come](docs/evidence/even-traffic.md#results). When handlers do nothing, it catches up at **36%** of the native rate, or less if order matters. We can narrow the gap, but not close it.<br>*Use a native client if every core or millisecond counts.* |
 | **Give you full control of Kafka** | Your code does not control offsets, commits or partitions. That is what keeps it simple.<br>*Use a native client.* |
 | **Run without extra resources** | Every pod runs a second process with its own memory, configuration and upgrades.<br>*Use a shared library if all your services use one language.* |
 | **Handle every event exactly once** | After a crash, nobody can know whether your handler had finished, so the event comes again. Without strict order, some finished events also come again after a normal restart.<br>*Recognize repeats by source and ID.* |
