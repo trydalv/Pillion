@@ -1,0 +1,118 @@
+# Test application
+
+[Testing Pillion at work](../../docs/operations/WORK-TESTS.md)
+
+This application publishes numbered events, consumes them, misbehaves when you tell it to and compares everything at the end. The [work tests](../../docs/operations/WORK-TESTS.md) use it. It is not an example of good application code. The [SDK guide](../../sdk/README.md) is.
+
+| Deployment | What it does |
+| --- | --- |
+| `pilot-publisher` | Publishes through Pillion |
+| `pilot-consumer` | Consumes through Pillion |
+| `pilot-native` | Consumes the same events with an ordinary Kafka client. It can also publish. |
+
+Each one writes down what it does in a shared volume. A line is saved before the event counts as handled, so nothing is forgotten when a pod is killed.
+
+## Start it
+
+First build the two images, from the root of the repository:
+
+```bash
+docker build -f deployment/confluent/Dockerfile -t pillion:local .
+```
+
+```bash
+docker build -f sdk/Dockerfile --target pilot -t pillion-pilot:local .
+```
+
+With kind, also load them into the cluster:
+
+```bash
+kind load docker-image pillion:local pillion-pilot:local
+```
+
+**Rehearse without an account.** This starts everything in your cluster, including a small Kafka:
+
+```bash
+kubectl create namespace pillion-test
+```
+
+```bash
+kubectl apply -k bench/pilot/k8s/local
+```
+
+**Use Confluent Cloud.** Copy `bench/pilot/k8s` to a private repository first, and never commit the copy with your names in it here. Then do this in `confluent/`:
+
+1. Register [1.avsc](schemas/1.avsc) and then [2.avsc](schemas/2.avsc) as versions 1 and 2 of the subject `pillion-test-value`, with the commands below or your own tools. Do not change the files. The sidecar checks that the registry returns exactly this text.
+2. Replace every name with `replace` in `sidecar.json`, `kustomization.yaml` and `credentials.yaml`. In `SCHEMA_IDS`, `1=100001` means that version 1 has the ID 100001 in the registry.
+3. Create the two [Secrets](../../deployment/confluent/README.md#replace-at-work) in the namespace.
+4. Run `kubectl apply -k` with that directory.
+
+These commands register a schema. Run them from `bench/pilot/schemas`, first for `1.avsc` and then for `2.avsc`, with your own address and key. `curl` asks for the secret, so it does not end up in your shell history. The answer contains the ID for `SCHEMA_IDS`.
+
+```bash
+jq -Rs '{schema: .}' 1.avsc > /tmp/schema.json
+```
+
+```bash
+curl -u YOUR_REGISTRY_KEY -H 'Content-Type: application/vnd.schemaregistry.v1+json' --data @/tmp/schema.json https://YOUR_REGISTRY/subjects/pillion-test-value/versions
+```
+
+`MissingOffset` is `stop` there, so the first start ends with `the group has no saved position`. That is test B5. Set it to `earliest` for the first run.
+
+## Use it
+
+Open a connection to the publisher in a second terminal, and leave it open. Start it again if that pod was restarted.
+
+```bash
+kubectl -n pillion-test port-forward deployment/pilot-publisher 8080
+```
+
+| Do | Command |
+| --- | --- |
+| Publish 100,000 events at 500 per second, with 1,000 keys | `curl -X POST 'localhost:8080/publish?count=100000&rate=500&keys=1000'` |
+| Publish until you stop it | `curl -X POST 'localhost:8080/publish?count=0&rate=200'` |
+| Stop publishing | `curl -X POST localhost:8080/stop` |
+| Compare everything | `curl localhost:8080/report` |
+| Let each handler take 5 ms | `curl -X POST 'localhost:8080/handler?delayMs=5'` |
+| Let the handler fail for event 500 of every run | `curl -X POST 'localhost:8080/handler?fail=500'` |
+| Let it reject event 500 | `curl -X POST 'localhost:8080/handler?reject=500'` |
+| Behave normally again | `curl -X POST localhost:8080/handler` |
+
+`/publish` also takes `size` for the length of the text in bytes, `version` for the schema version and `tombstones=true`. Without `rate` it publishes as fast as it can. The orders for handlers reach every pod within a second. To publish with the native client, open the connection to `deployment/pilot-native` instead.
+
+Wait a few seconds after the last event before you ask for the report. It covers every run since the files were last deleted. It ends with `RESULT OK` if every confirmed event arrived, the order is right and the contents are intact. Repeats and `UNKNOWN` receipts are counted, but they are not errors.
+
+To start over, wait until both readers have read everything, and delete the files. Otherwise old events turn up in the next report. The pods write new files when they start again.
+
+```bash
+kubectl -n pillion-test exec deployment/pilot-publisher -c application -- sh -c 'rm -f /data/*'
+```
+
+```bash
+kubectl -n pillion-test rollout restart deployment
+```
+
+## Settings
+
+They are in `kustomization.yaml`, unless the table says otherwise.
+
+| Setting | Meaning |
+| --- | --- |
+| `ORDERING` | `key`, `partition` or `none`. Change `Ordering` in `sidecar.json` too. |
+| `CONCURRENCY` | Events handled at once in each pod. The default is 64. |
+| `VERSIONS` | The schema versions that the application knows, such as `1`. The default is all of them. |
+| `COUNT_ONLY` | `true` for a [real topic](#read-a-real-topic) |
+| `CLIENT`, `CONSUME` | In `base/apps.yaml`: which client to use, and whether to consume |
+
+If a subscription fails, the application ends and Kubernetes starts it again. Read the reason with `kubectl logs --previous`.
+
+## Read a real topic
+
+Use a copy of the `confluent` directory for this, with a new namespace and new consumer groups.
+
+1. Put the topic's schemas into a ConfigMap as `1.avsc`, `2.avsc` and so on, one for each version, exactly as the registry returns them. Mount it in `pilot-consumer` and `pilot-native`, and set `SCHEMAS` to the directory.
+2. Set `COUNT_ONLY=true`, `TOPIC` and `SCHEMA_IDS`. Set `WRITER` to the name in front of the version in `sidecar.json`, such as `orders` for `orders/1`.
+3. In `sidecar.json`, set the topic, the group and the pins. Remove `Destinations`.
+4. Set the publisher's replicas to 0. Ask the consumer for the report instead.
+
+In this mode nothing can be published, and the files contain no contents. Each event is saved as its partition, its offset and a fingerprint of its key and value. The report says how many events both clients read, and whether the contents were equal.

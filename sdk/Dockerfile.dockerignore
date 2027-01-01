@@ -24,6 +24,12 @@
 !bench/perf/src/
 !bench/perf/src/**
 !bench/perf/run.sh
+!bench/pilot/
+!bench/pilot/*.gradle.kts
+!bench/pilot/src/
+!bench/pilot/src/**
+!bench/pilot/schemas/
+!bench/pilot/schemas/**
 !sdk/
 !sdk/fixtures/
 !sdk/fixtures/**

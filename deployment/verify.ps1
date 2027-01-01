@@ -20,4 +20,16 @@ foreach ($value in @($config.Broker,$config.Subscriptions.incoming.Group,$config
 }
 $dashboard=Get-Content -Raw -Encoding utf8 (Join-Path $PSScriptRoot 'observability/dashboard.json') | ConvertFrom-Json
 if ($dashboard.panels.Count -ne 9) { throw "Expected 9 dashboard panels but found $($dashboard.panels.Count)" }
+# The test application: both variants must render and pin the schemas that the application has.
+foreach ($name in 'local','confluent') {
+    $files=Join-Path $PSScriptRoot "../bench/pilot/k8s/$name"
+    $yaml=Get-RenderedManifest "../bench/pilot/k8s/$name"
+    if (([regex]::Matches($yaml,'(?m)^kind: Deployment$')).Count -lt 3) { throw "Missing deployments in $name" }
+    $pilot=Get-Content -Raw (Join-Path $files 'sidecar.json') | ConvertFrom-Json
+    foreach ($version in 1,2) {
+        $sum=(Get-FileHash -Algorithm SHA256 (Join-Path $PSScriptRoot "../bench/pilot/schemas/$version.avsc")).Hash.ToLowerInvariant()
+        $pin=if ($name -eq 'local') { $pilot.WriterSHA256."pilot/$version" } else { ($pilot.Cloud.Pins | Where-Object { $_.Version -eq $version }).SHA256 }
+        if ($pin -ne $sum) { throw "The digest of schema $version does not match in $name" }
+    }
+}
 Write-Output 'M7_RENDER_OK'

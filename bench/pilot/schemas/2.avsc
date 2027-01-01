@@ -1,0 +1,1 @@
+{"type":"record","name":"PilotEvent","namespace":"pilot","fields":[{"name":"run","type":"string"},{"name":"number","type":"long"},{"name":"sent","type":"long"},{"name":"text","type":"string"},{"name":"ratio","type":"double"},{"name":"even","type":"boolean"},{"name":"note","type":["null","string"],"default":null},{"name":"channel","type":"string","default":"none"}]}

@@ -1,0 +1,40 @@
+{
+  "Mode": "confluent",
+  "Listen": "127.0.0.1:7000",
+  "MetricsListen": "0.0.0.0:9464",
+  "Broker": "replace-bootstrap.invalid:9092",
+  "Catalog": "pilot-v1",
+  "Source": "urn:pillion:test",
+  "Destinations": {
+    "outgoing": "pillion-test"
+  },
+  "Subscriptions": {
+    "incoming": {
+      "Topic": "pillion-test",
+      "Group": "pillion-test-pillion",
+      "Ordering": "key",
+      "MissingOffset": "stop"
+    }
+  },
+  "Cloud": {
+    "Registry": "https://replace-registry.invalid",
+    "Pins": [
+      {
+        "Topic": "pillion-test",
+        "Writer": "pilot/1",
+        "Subject": "pillion-test-value",
+        "Version": 1,
+        "SHA256": "9c0962f51bf0fa6700caa44d351fab7f7705a40c656f0d33310533cf2fe8b2fa"
+      },
+      {
+        "Topic": "pillion-test",
+        "Writer": "pilot/2",
+        "Subject": "pillion-test-value",
+        "Version": 2,
+        "SHA256": "cd74e97cb850020070c68584437881321d7ba8e28c8b6f4fe5833eb1516621fc"
+      }
+    ]
+  },
+  "PollRecords": 500,
+  "PageSeconds": 10
+}

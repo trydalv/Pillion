@@ -1,0 +1,17 @@
+# Everything in one cluster, with its own Kafka. No account is needed.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: pillion-test
+resources: [../base, kafka.yaml]
+configMapGenerator:
+  - name: pilot-sidecar
+    files: [sidecar.json]
+  - name: pilot-settings
+    literals:
+      # Keep this the same as Ordering in sidecar.json.
+      - ORDERING=key
+      - MESSAGING_CATALOG=pilot-v1
+      - TOPIC=pillion-test
+      - GROUP=pillion-test-native
+      - BROKER=kafka:29092
+      - SCHEMA_IDS=1=1,2=2

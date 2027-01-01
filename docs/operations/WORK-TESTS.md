@@ -77,15 +77,9 @@ Use `pillion:local` with `imagePullPolicy: IfNotPresent` in the pod and in the p
 
 ### The test application
 
-Parts C to F need a small Kotlin application with the [SDK](../../sdk/README.md) next to the sidecar. It should:
+Parts B to G use the [test application](../../bench/pilot/README.md). It publishes numbered events, consumes them through Pillion and through a native client, and compares everything in a report. Its page has the commands to build it, start it and use it. In the tables below, `/publish`, `/handler` and `/report` are its commands.
 
-1. Publish a given number of events at a given rate. Each has an ID that is never used twice, a key and a counter that goes up by one within its key.
-2. Save every receipt: ID and outcome.
-3. Consume the events and save the source, ID, key, counter and time of each. Save them **outside the pod**, such as in a small database, so that they survive a crash. Use the source and ID as the unique key, and count repeats.
-4. Be able to fail on purpose for one chosen event, and to take a given time per event.
-5. Compare at the end: what was confirmed, what arrived, what came twice and what came in the wrong order.
-
-Use [subscription states](../../sdk/README.md#supervise-a-worker) for its readiness check. Use Avro with a schema registered in your registry, with a few fields of different types.
+**Rehearse first.** It can run in your local cluster with its own small Kafka, without any account. Do C1, D1 and D3 that way before you connect to Confluent Cloud. If something fails later, you know that the applications and the cluster work.
 
 ## A. Work computer
 
@@ -105,7 +99,7 @@ If the computer refuses to run the scripts, or a download fails, a company rule 
 
 ## B. Connection
 
-Fill in the [template](../../deployment/confluent/README.md#replace-at-work) and render it with `kubectl kustomize` before you apply anything. Then run the preflight job. It signs in and looks for the topics and schemas. It reads and writes no events.
+Fill in the [files of the test application](../../bench/pilot/README.md#start-it) for Confluent Cloud, and look at the result of `kubectl kustomize` before you apply anything. Run the [preflight job](../../deployment/confluent/preflight/job.yaml) with the same `sidecar.json` first. It signs in and looks for the topics and schemas. It reads and writes no events.
 
 | | Do | Passes when |
 | --- | --- | --- |
@@ -113,8 +107,8 @@ Fill in the [template](../../deployment/confluent/README.md#replace-at-work) and
 | **B2**<br>**Must** | Run it with a wrong Kafka secret. | It fails with `Kafka does not accept the credentials`. The secret is not in the log. |
 | **B3**<br>**Must** | Run it with the account that has no access. | It fails and names the topics that cannot be used. |
 | **B4**<br>**Must** | Change one character in a schema's `SHA256`. | It fails before it connects to Kafka. |
-| **B5**<br>**Must** | Start one pod with `MissingOffset` set to `stop` and a new consumer group. | The subscription stops with `the group has no saved position`. |
-| **B6**<br>**Must** | Set it to `earliest`, and publish and consume 10 events. | All 10 are `PUBLISHED` and arrive once. |
+| **B5**<br>**Must** | Start `pilot-consumer` with `MissingOffset` set to `stop` and a new consumer group. | Its subscription stops with `the group has no saved position`. |
+| **B6**<br>**Must** | Set it to `earliest`, and use `/publish?count=10`. | All 10 are `PUBLISHED` and arrive once. |
 
 The preflight job cannot tell whether the account may use the consumer group or write to the topic. B6 is the first test of that. Set `MissingOffset` back to `stop` when every partition has a saved position.
 
@@ -122,35 +116,35 @@ The preflight job cannot tell whether the account may use the consumer group or 
 
 | | Do | Passes when |
 | --- | --- | --- |
-| **C1**<br>**Must** | Publish 100,000 events with 1,000 different keys at 500 per second. Consume them at the same time with order per key. | Every confirmed event arrived. Every key is in order. Count the repeats: without a restart there should be none. |
-| **C2**<br>**Must** | Repeat C1 with `"Ordering":"partition"`. | The same, and every partition is in order. |
-| **C3**<br>**Must** | Read the same topic with a normal Java or Kotlin consumer and your usual Avro deserializer. | It can read every event, and the contents are right. |
-| **C4**<br>**Must** | Publish 1,000 events with your usual producer and consume them with Pillion. | All arrive with the right contents. Events with the same key are in the same partition, whichever of the two wrote them. |
-| **C5**<br>**Must** | Publish with a second version of the schema. Configure both versions first. | Old and new events are both read. |
-| **C6**<br>**Must** | Publish with a schema version that is not configured, using your usual producer. Then add it and restart. | The subscription stops and names the schema ID. After the restart it continues with that event, and nothing is missing. |
-| **C7** | Publish an event of just under 1 MiB and one of just over. | The first arrives. The second is `REJECTED` with `EVENT_TOO_LARGE`. |
-| **C8** | Publish a tombstone, which is an event with a key and no value. | It arrives with `null` as its value. |
+| **C1**<br>**Must** | `/publish?count=100000&rate=500&keys=1000`, with order per key. It takes about four minutes. | `/report` ends with `RESULT OK`. There are no repeats, because nothing was restarted. |
+| **C2**<br>**Must** | Repeat C1 with strict order. Set `ORDERING` and `Ordering` to `partition`. | The same. `Out of order within a partition` is 0 for both readers. |
+| **C3**<br>**Must** | Look at the lines for the reader `native` in the same report. Then read a few events with your usual Java or Kotlin consumer and Avro deserializer. | The native client read every event, with the right contents. So does yours. |
+| **C4**<br>**Must** | Publish 10,000 events with `pilot-native`. Do the same with your usual producer if you can. | Pillion reads all of them with the right contents. `Keys in more than one partition` is 0. |
+| **C5**<br>**Must** | Publish once with `version=1` and once with `version=2`. | Old and new events are both read. |
+| **C6**<br>**Must** | Remove version 2 from `sidecar.json` and set `VERSIONS=1` for `pilot-consumer`. Publish with `version=2` from `pilot-native`. Then put version 2 back. | The subscription stops and names the schema ID. After the restart it continues with that event, and nothing is missing. |
+| **C7** | Publish with `count=1&size=1000000`, and then with `count=1&size=1100000`. | The first arrives. The second is `REJECTED` with `EVENT_TOO_LARGE`. |
+| **C8** | Publish with `count=100&tombstones=true`. These events have a key and no value. | All arrive. |
 
-C4 can fail if your producer uses its own way to choose a partition. Then the two must not write to the same topic when order matters.
+C4 can fail with your own producer, if it uses its own way to choose a partition. Then the two must not write to the same topic when order matters.
 
-C6 uses an event that stays in the topic. Do it last, or use a topic of its own.
+C6 stops every reader that does not know version 2 until you put it back.
 
 ## D. Failures
 
-Publish and consume 200 events per second the whole time, with order per key. After each test, compare as in C1.
+Start `/publish?count=0&rate=200` and let it run the whole time, with order per key. After each test, use `/stop`, wait until everything has arrived, and read the report.
 
-In every test here, **an event may come twice, but none may go missing** and no key may end up in the wrong order. When an event comes again, those after it with the same key can come again too. Judge the order by the first time each event arrives.
+In every test here, **an event may come twice, but none may go missing** and no key may end up in the wrong order. When an event comes again, those after it with the same key can come again too. The report judges the order by the first time each event arrives.
 
 | | Do | Passes when |
 | --- | --- | --- |
-| **D1**<br>**Must** | Delete the pod normally, with `kubectl delete pod`. | It ends within the 60 seconds it has. The new pod continues. |
+| **D1**<br>**Must** | Delete the pod of `pilot-consumer` normally, with `kubectl delete pod`. Then do the same with `pilot-publisher`, and start publishing again. | It ends within the 60 seconds it has. The new pod continues. |
 | **D2**<br>**Must** | Delete it with `--grace-period=0 --force`. | The new pod continues, usually within a minute. |
-| **D3**<br>**Must** | Let the handler fail for one event. Then repair it and restart. | The handler gets the event three times. Then the subscription stops with `HandlerFailed`. The log has `handler_failed` and `record_blocked`. After the restart, that event comes first in its partition. |
+| **D3**<br>**Must** | `/handler?fail=5000` before event 5000 comes, and `/handler` after a few minutes. | The application ends with `HandlerFailed` and is started again, over and over. The sidecar's log has `handler_failed` and `record_blocked`. After the repair everything arrives, event 5000 included. |
 | **D4**<br>**Must** | Cut the connection to Kafka for 10 seconds. | Everything continues without a restart. |
 | **D5**<br>**Must** | Cut it for 2 minutes. | Some receipts are `UNKNOWN`. None that says `PUBLISHED` is missing. It continues without help when the connection is back. |
-| **D6**<br>**Must** | Run two pods, then three, then two again. | The partitions move, and every key stays in order. |
+| **D6**<br>**Must** | Scale `pilot-consumer` to two pods, then three, then two again. | The partitions move, and every key stays in order. |
 | **D7** | Set `OnFailure` to `wait` and repeat D3, but repair the handler without a restart. | It tries again every 30 seconds, and continues after the repair. |
-| **D8** | Set `Ordering` to `none`, configure `QuarantineTopic` and reject one event with `RejectEvent`. | That event is in the quarantine topic, and the others continue. |
+| **D8** | Use the order `none`, set `QuarantineTopic` to `pillion-test-quarantine` and use `/handler?reject=500`. | The others continue, and the report says that one event is missing for each reader. Pillion put it in the quarantine topic. The native client just skips it. |
 | **D9** | Take away the account's right to read the topic while it runs. | The log has `subscription_stopped` with a clear reason. |
 | **D10** | Leave it running overnight at a low rate. | The next morning nothing is missing, and the memory has not kept growing. |
 
@@ -162,15 +156,15 @@ You cannot stop a broker in Confluent Cloud. D4, D5 and the [local broker tests]
 
 ## E. Speed and memory
 
-Run a native Kafka client in the same cluster, with the same events, the same topic settings and the same CPU and memory. Without it, a number says more about your network than about Pillion. Run each test three times and change which client goes first. Close other heavy programs, and keep the Mac plugged in.
+Compare the two readers in the report. `pilot-native` does the same work with an ordinary Kafka client, in the same cluster. Without it, a number says more about your network than about Pillion. To compare one at a time, scale the other to 0. Run each test three times and change which client goes first. Close other heavy programs, and keep the Mac plugged in.
 
 | | Do | Write down |
 | --- | --- | --- |
-| **E1** | Publish and consume at your normal rate for 10 minutes. | Time from publishing to processed: typical (median) and 99%. CPU and highest memory of the application and the sidecar. |
+| **E1** | Publish at your normal rate for 10 minutes. | From the report: the time from publishing to processed. From `kubectl top pod --containers`, which needs the metrics server, or from Prometheus: CPU and highest memory of the application and the sidecar. |
 | **E2** | The same at three times your normal rate. | The same |
-| **E3** | Stop the consumer, collect 200,000 events and start it again. Let each handler take 5 ms. | Events per second until the backlog is gone |
-| **E4**<br>**Must** | Repeat E3 with the largest events you have at work. | The sidecar's highest memory. It must not be restarted for lack of memory. |
-| **E5** | Publish as fast as possible for a minute. | Events per second and the share of `PUBLISHED` |
+| **E3** | Scale both consumers to 0, publish 200,000 events and use `/handler?delayMs=5`. Then start one consumer, and the other when it has finished. | The rate of each reader in the report |
+| **E4**<br>**Must** | Repeat E3 with `size` set to the largest events you have at work. Use fewer events if they are large. | The sidecar's highest memory. It must not be restarted for lack of memory. |
+| **E5** | `/publish?count=500000` without a rate, first from `pilot-publisher` and then from `pilot-native`. | The rate of each run in the report |
 
 What to expect from our [tests on one machine](../evidence/benchmark-comparison.md):
 
@@ -187,7 +181,7 @@ Large differences from this are worth reporting, in both directions.
 | --- | --- | --- |
 | **F1**<br>**Must** | Collect the [metrics](../../deployment/observability/README.md) with the [settings below](#prometheus-in-the-same-cluster). | Prometheus shows `sidecar_streams` for each pod, with its namespace, workload and pod name. |
 | **F2**<br>**Must** | Load the [alert rules](../../deployment/observability/rules.yaml) and repeat D3. | `SidecarSubscriptionBlocked` fires in Prometheus. It ends after the repair, once the subscription has been open for a minute. |
-| **F3**<br>**Must** | Search all logs from the tests for a key, for a field value and for the Kafka secret. | Nothing is found. |
+| **F3**<br>**Must** | Search all logs of the sidecar for `key-`, `ordinary text` and the Kafka secret. | Nothing is found. |
 | **F4**<br>**Must** | Deploy with Argo CD from a private Git repository. Then change the configuration in Git while events flow. | Argo CD shows the worker as healthy and in sync. Nothing is missing, and every key is in order. |
 | **F5**<br>**Must** | Go back to the previous version in Git while events flow. | The same. Keep the consumer group, and never reset its position. |
 | **F6**<br>**Must** | Replace the Kafka credentials: add the new ones, roll out, then remove the old ones. | Nothing stops. |
@@ -218,14 +212,14 @@ Prometheus needs permission to list the pods in that namespace. The usual instal
 
 ## G. A real topic
 
-Ask the topic's owner first. Use a new consumer group and a handler that only counts and saves nothing. Do not configure a publisher or a quarantine topic.
+Ask the topic's owner first. Use the test application as described in [read a real topic](../../bench/pilot/README.md#read-a-real-topic). It saves only fingerprints of the events, never their contents. Use new consumer groups. Do not configure a publisher or a quarantine topic.
 
 Choose a small topic. With `earliest`, Pillion reads everything that the topic still holds.
 
 | | Do | Passes when |
 | --- | --- | --- |
-| **G1**<br>**Must** | List every schema version that the topic contains, configure them and read the whole topic. | It reaches the end without stopping. The number of events matches that of a native consumer with `isolation.level=read_committed`. |
-| **G2**<br>**Must** | Compare 100 events field by field with a native consumer, inside the cluster. | They are equal. |
+| **G1**<br>**Must** | List every schema version that the topic contains, configure them and read the whole topic. | It reaches the end without stopping. The report says that both clients read the same number of events. |
+| **G2**<br>**Must** | Look at the same report. | `Different contents` is 0. |
 | **G3** | Write down the typical and the largest event size, and events per second at a busy time. | Nothing is over 1 MiB. The sidecar's memory stays below its limit. |
 
 If G1 stops at an unknown schema, that is the intended behavior. Add the version and go on. Topics with JSON, Protobuf or Avro schemas that refer to other schemas do not work yet.
