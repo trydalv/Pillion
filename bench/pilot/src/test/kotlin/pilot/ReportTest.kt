@@ -52,6 +52,15 @@ class ReportTest {
         assertLine(text, "Sent 10: 7 PUBLISHED, 1 REJECTED, 1 UNKNOWN, 1 without a receipt")
     }
 
+    @Test fun `is not satisfied when nothing was confirmed or nothing was read`() {
+        assertFalse(check().second)
+        write(outcomes = (0 until 10).associateWith { 'U' }, arrivals = emptyList())
+        assertFalse(check().second)
+        clean(); directory.mkdirs()
+        write(arrivals = emptyList())
+        assertFalse(check().second)
+    }
+
     @Test fun `finds a rejected event that arrived`() {
         write(outcomes = mapOf(5 to 'X'))
         assertFalse(check().second)

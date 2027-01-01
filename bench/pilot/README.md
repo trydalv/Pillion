@@ -42,10 +42,20 @@ kubectl apply -k bench/pilot/k8s/local
 
 **Use Confluent Cloud.** Copy `bench/pilot/k8s` to a private repository first, and never commit the copy with your names in it here. Then do this in `confluent/`:
 
-1. Register [1.avsc](schemas/1.avsc) and then [2.avsc](schemas/2.avsc) as versions 1 and 2 of the subject `pillion-test-value`. Do not change the files. The sidecar checks that the registry returns exactly this text.
+1. Register [1.avsc](schemas/1.avsc) and then [2.avsc](schemas/2.avsc) as versions 1 and 2 of the subject `pillion-test-value`, with the commands below or your own tools. Do not change the files. The sidecar checks that the registry returns exactly this text.
 2. Replace every name with `replace` in `sidecar.json`, `kustomization.yaml` and `credentials.yaml`. In `SCHEMA_IDS`, `1=100001` means that version 1 has the ID 100001 in the registry.
 3. Create the two [Secrets](../../deployment/confluent/README.md#replace-at-work) in the namespace.
 4. Run `kubectl apply -k` with that directory.
+
+These commands register a schema. Run them from `bench/pilot/schemas`, first for `1.avsc` and then for `2.avsc`, with your own address and key. `curl` asks for the secret, so it does not end up in your shell history. The answer contains the ID for `SCHEMA_IDS`.
+
+```bash
+jq -Rs '{schema: .}' 1.avsc > /tmp/schema.json
+```
+
+```bash
+curl -u YOUR_REGISTRY_KEY -H 'Content-Type: application/vnd.schemaregistry.v1+json' --data @/tmp/schema.json https://YOUR_REGISTRY/subjects/pillion-test-value/versions
+```
 
 `MissingOffset` is `stop` there, so the first start ends with `the group has no saved position`. That is test B5. Set it to `earliest` for the first run.
 
@@ -70,7 +80,7 @@ kubectl -n pillion-test port-forward deployment/pilot-publisher 8080
 
 `/publish` also takes `size` for the length of the text in bytes, `version` for the schema version and `tombstones=true`. Without `rate` it publishes as fast as it can. The orders for handlers reach every pod within a second. To publish with the native client, open the connection to `deployment/pilot-native` instead.
 
-Wait a few seconds after the last event before you ask for the report. It ends with `RESULT OK` if every confirmed event arrived, the order is right and the contents are intact. Repeats and `UNKNOWN` receipts are counted, but they are not errors.
+Wait a few seconds after the last event before you ask for the report. It covers every run since the files were last deleted. It ends with `RESULT OK` if every confirmed event arrived, the order is right and the contents are intact. Repeats and `UNKNOWN` receipts are counted, but they are not errors.
 
 To start over, delete the files. The pods write new ones when they start again.
 

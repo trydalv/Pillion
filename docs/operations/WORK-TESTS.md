@@ -160,7 +160,7 @@ Compare the two readers in the report. `pilot-native` does the same work with an
 
 | | Do | Write down |
 | --- | --- | --- |
-| **E1** | Publish at your normal rate for 10 minutes. | From the report: the time from publishing to processed. From `kubectl top pod --containers` or Prometheus: CPU and highest memory of the application and the sidecar. |
+| **E1** | Publish at your normal rate for 10 minutes. | From the report: the time from publishing to processed. From `kubectl top pod --containers`, which needs the metrics server, or from Prometheus: CPU and highest memory of the application and the sidecar. |
 | **E2** | The same at three times your normal rate. | The same |
 | **E3** | Scale both consumers to 0, publish 200,000 events and use `/handler?delayMs=5`. Then start one consumer, and the other when it has finished. | The rate of each reader in the report |
 | **E4**<br>**Must** | Repeat E3 with `size` set to the largest events you have at work. Use fewer events if they are large. | The sidecar's highest memory. It must not be restarted for lack of memory. |

@@ -134,6 +134,8 @@ jobs:
         with:
           persist-credentials: false
       - run: pwsh -File sdk/test.ps1
+      - name: Build and test the test application
+        run: docker build -f sdk/Dockerfile --target pilot .
       - name: Check published Kotlin API and runtime dependencies
         shell: bash
         run: |

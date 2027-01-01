@@ -82,7 +82,10 @@ class Report(private val directory: File, private val order: String = "key") {
 
     fun text(): String = buildString {
         load()
-        if (runs.isEmpty()) appendLine("No runs yet.")
+        if (runs.isEmpty() && files("seen-").isEmpty()) {
+            appendLine("No runs yet.")
+            passed = false
+        }
         val partitionOfKey = HashMap<Int, MutableSet<Int>>()
         for (run in runs.values) {
             val confirmed = run.outcome.filterValues { it == 'P' }.keys
@@ -108,7 +111,7 @@ class Report(private val directory: File, private val order: String = "key") {
                 appendLine("  Reader $label: ${reader.first.size} different events, ${reader.repeats} repeats")
                 appendLine("    Confirmed but missing: $missing")
                 appendLine("    Out of order within a key: $byKey")
-                appendLine("    Out of order within a partition: " +
+                if (order == "partition") appendLine("    Out of order within a partition: " +
                     if (places.isEmpty()) "not checked, because no native reader has read this run" else "$byPartition")
                 appendLine("    Wrong contents: ${reader.damaged}")
                 if (impossible > 0) appendLine("    REJECTED but arrived: $impossible")
@@ -118,6 +121,10 @@ class Report(private val directory: File, private val order: String = "key") {
                 if (span > 0) appendLine("    Rate: ${(reader.first.size / span).toInt()} events per second over ${"%.1f".format(java.util.Locale.ROOT, span)} s")
                 if (missing > 0 || impossible > 0 || reader.damaged > 0) passed = false
                 if (order != "none" && byKey > 0 || order == "partition" && byPartition > 0) passed = false
+            }
+            if (confirmed.isEmpty() && run.sent > rejected.size) {
+                appendLine("  Kafka has not confirmed any event.")
+                passed = false
             }
             if (confirmed.isNotEmpty() && run.readers.isEmpty()) {
                 appendLine("  Nobody has read this run yet.")
