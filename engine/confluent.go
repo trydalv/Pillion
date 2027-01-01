@@ -26,7 +26,7 @@ func (s *server) writers(topic string) map[string]uint32 {
 func connectivity(c Config) ([]kgo.Opt, cloud.Catalog, error) {
 	opts := []kgo.Opt{kgo.SeedBrokers(c.Broker)}
 	if c.Mode == "local" {
-		return opts, nil, nil
+		return append(opts, kgo.Dialer(newBrokers(nil).Dial)), nil, nil
 	}
 	if c.Mode != "confluent" || c.Cloud == nil {
 		return nil, nil, badConfig
@@ -46,13 +46,15 @@ func connectivity(c Config) ([]kgo.Opt, cloud.Catalog, error) {
 		return nil, nil, err
 	}
 	auth := plain.Auth{User: kafka.Key, Pass: kafka.Secret}
-	opts = append(opts, kgo.DialTLSConfig(cloud.TLS()), kgo.SASL(auth.AsMechanism()))
+	opts = append(opts, kgo.Dialer(newBrokers(cloud.TLS()).Dial), kgo.SASL(auth.AsMechanism()))
 	return opts, catalog, nil
 }
 
 // Each consumer and the shared producer get the same authenticated settings.
 func newKafka(base []kgo.Opt, extra ...kgo.Opt) (*kgo.Client, error) {
-	opts := append([]kgo.Opt{}, base...)
+	// After a broker failure the client asks at most this often which broker has taken
+	// over. The default of 5 seconds could use up the 15 seconds that an event has.
+	opts := append([]kgo.Opt{kgo.MetadataMinAge(time.Second)}, base...)
 	return kgo.NewClient(append(opts, extra...)...)
 }
 
