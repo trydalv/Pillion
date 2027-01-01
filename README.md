@@ -192,7 +192,7 @@ You can check most of it yourself.
 - **Tested with failures.** Two sidecars handled five million events [overnight](docs/evidence/overnight.md) while brokers, sidecars and applications were stopped 429 times. No event was lost or out of order within its key.
 - **No hidden traffic.** The sidecar connects only to the Kafka, Schema Registry and trace collector that you configure. The SDK connects only to the sidecar.
 - **Regular scans.** Every code change is checked for known vulnerabilities, and the released image is scanned again [every week](docs/evidence/vulnerability-scans.md).
-- **Rebuilds.** From version 0.1.0-alpha.2, anyone can [rebuild the SDK](docs/operations/RELEASING.md#rebuild-a-release) and get identical files. For 0.1.0-alpha.1 [the contents match a rebuild](docs/evidence/reproducible-builds.md#published-010-alpha1), but the timestamps do not.
+- **Rebuilds.** From version 0.1.0-alpha.2, anyone can [rebuild the SDK](docs/operations/RELEASING.md#rebuild-a-release) and get identical files. We [did that for 0.1.0-alpha.2](docs/evidence/reproducible-builds.md#published-010-alpha2), including the sidecar. For 0.1.0-alpha.1 [the contents match a rebuild](docs/evidence/reproducible-builds.md#published-010-alpha1), but the timestamps do not.
 - **Not there yet.** The SDK is signed, but the sidecar image is not. Nobody outside the project has reviewed the security of Pillion.
 
 ## Install

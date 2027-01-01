@@ -4,6 +4,19 @@
 
 A reproducible build lets anyone confirm that a published file comes from the public source. The Kotlin SDK jars and the sidecar binary now come out identical, byte for byte.
 
+## Published 0.1.0-alpha.2
+
+On 1 January 2027, both parts were rebuilt from the release tag on another machine and compared with what was published.
+
+| File | SHA-256 | Rebuild |
+| --- | --- | --- |
+| Library | `9eeb6f3e3bca4497c06f843db993711f74d1ef11f3d68a40bb0070842f14d518` | Identical |
+| Sources | `24fdb2dff798826b8db13dbdb9fc047955d598db0cd69c1ae0b4785714d03112` | Identical |
+| Documentation | `3e48010370302f4c55adfba87872d20b30569b4ee48fb2f99a4839a14392c592` | Identical |
+| The program `/sidecar` in the image | `1f9414d4e0cb127468f6fe34a4e86003ace2d1587eef9b1e3ecb8b3c7836286f` | Identical |
+
+The Gradle module file differed in one line, which names the Gradle version. The rebuild used 8.14.9 instead of the project's 8.13. The Maven description, the `.pom` file, was not compared, because Maven Central limited the downloads.
+
 ## Published 0.1.0-alpha.1
 
 The SDK was rebuilt from the release tag and compared with the files on Maven Central.
