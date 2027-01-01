@@ -69,27 +69,6 @@ func (s *server) newConsumer(name string, opts ...kgo.Opt) (*kgo.Client, error) 
 		return nil, badConfig
 	}
 	opts = append(opts, kgo.FetchMaxPartitionBytes(limit), kgo.WithHooks(benchFetches{s.metrics, name}))
-	// Later options win. Unset keeps the engine's one fetch per broker.
-	switch os.Getenv("FETCH_SLOTS") {
-	case "":
-	case "0": // one per broker, the client's own default
-		opts = append(opts, kgo.MaxConcurrentFetches(-1))
-	case "1":
-		opts = append(opts, kgo.MaxConcurrentFetches(1))
-	case "2":
-		opts = append(opts, kgo.MaxConcurrentFetches(2))
-	case "3":
-		opts = append(opts, kgo.MaxConcurrentFetches(3))
-	default:
-		return nil, badConfig
-	}
-	switch os.Getenv("FETCH_WAIT_MS") {
-	case "", "5000": // the client's default
-	case "250":
-		opts = append(opts, kgo.FetchMaxWait(250*time.Millisecond))
-	default:
-		return nil, badConfig
-	}
 	switch os.Getenv("SESSION_SECONDS") {
 	case "", "12": // the release setting
 	case "45": // the client's default

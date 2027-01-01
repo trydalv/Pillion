@@ -62,24 +62,7 @@ For duplex, `undelayed_p99_us` measures actual admission through handler complet
 
 ## Ordered fetch comparison
 
-Run the [poll investigation](../../docs/evidence/ordered-recovery.md) in two stages. From the repository root, the first command starts isolated loopback brokers with the existing Go simulator. It exercises the engine's pinned Kafka client, delivery scheduler and a Go gRPC peer. Allow a few minutes for a cold build.
-
-```powershell
-go -C engine/simulator test -count=1 -v -run '^TestPollMix$' .
-```
-
-Check recovery under live traffic on one broker, then on three with idle brokers and a hot partition. Allow about 75 seconds and four minutes. `FETCH_SLOTS` (0 to 3, zero for one per broker) and `FETCH_WAIT_MS` exist only in the `pollbench` build. A case that cannot finish in 30 seconds logs `complete=false` and still passes, so read the `CATCH` lines.
-
-```powershell
-go -C engine/simulator test -count=1 -v -run '^TestLiveCatchUp$' .
-go -C engine/simulator test -count=1 -v -run '^TestBrokerCatchUp$' .
-```
-
-Compare fetch policies on three real Kafka brokers. Each run takes about eight minutes plus image builds. Results go to `engine/build/<project>/fetch-policy.csv`. The script removes its brokers and image on exit.
-
-```powershell
-.\engine\fetch-policy.ps1 -Runs 2
-```
+The [poll investigation](../../docs/evidence/ordered-recovery.md) is finished and links its test code. The comparison below remains.
 
 Use Docker for the actual Kotlin SDK comparison. Keep the native client's configuration constant. The only treatment is the Go consumer's per-partition fetch target in KiB.
 
