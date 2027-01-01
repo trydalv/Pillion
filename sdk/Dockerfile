@@ -41,6 +41,20 @@ FROM performance AS load
 RUN mv sidecar sidecar-bench
 COPY --from=engine /sidecar ./
 
+# The test application of bench/pilot, without a sidecar.
+FROM jvm AS pilot-build
+WORKDIR /src/bench/pilot
+COPY bench/pilot/*.gradle.kts ./
+COPY bench/pilot/src/ src/
+RUN gradle --no-daemon --console=plain test installDist -Dmaven.repo.local=/maven
+
+FROM eclipse-temurin:21-jre@sha256:29a28010cbba870b62ada5c495c258393aef8476c9ba886059de4901024bbd6b AS pilot
+WORKDIR /app
+COPY --from=pilot-build /src/bench/pilot/build/install/pilot/lib/ lib/
+COPY bench/pilot/schemas/ schemas/
+USER 10001:10001
+ENTRYPOINT ["java","-XX:MaxRAMPercentage=60","-cp","lib/*","pilot.AppKt"]
+
 # Independent native Kafka producer and reader. Keep its classpath out of the
 # sample distribution and out of the SDK's exported Maven repository.
 FROM gradle:8.13-jdk21@sha256:67b8c4bfd2b064e58a7307e2da1fc3881bc03ecc7a57cf61d8b570a02ebfaea2 AS benchmark

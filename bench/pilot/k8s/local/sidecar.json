@@ -1,0 +1,29 @@
+{
+  "Mode": "local",
+  "Listen": "127.0.0.1:7000",
+  "MetricsListen": "0.0.0.0:9464",
+  "Broker": "kafka:29092",
+  "Catalog": "pilot-v1",
+  "Source": "urn:pillion:test",
+  "Writers": {
+    "pilot/1": 1,
+    "pilot/2": 2
+  },
+  "WriterSHA256": {
+    "pilot/1": "9c0962f51bf0fa6700caa44d351fab7f7705a40c656f0d33310533cf2fe8b2fa",
+    "pilot/2": "cd74e97cb850020070c68584437881321d7ba8e28c8b6f4fe5833eb1516621fc"
+  },
+  "Destinations": {
+    "outgoing": "pillion-test"
+  },
+  "Subscriptions": {
+    "incoming": {
+      "Topic": "pillion-test",
+      "Group": "pillion-test-pillion",
+      "Ordering": "key",
+      "MissingOffset": "earliest"
+    }
+  },
+  "PollRecords": 500,
+  "PageSeconds": 10
+}

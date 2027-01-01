@@ -1,0 +1,20 @@
+# The same applications with a cluster in Confluent Cloud. Replace every name with "replace".
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: pillion-test
+resources: [../base]
+patches:
+  - path: credentials.yaml
+configMapGenerator:
+  - name: pilot-sidecar
+    files: [sidecar.json]
+  - name: pilot-settings
+    literals:
+      # Keep this the same as Ordering in sidecar.json.
+      - ORDERING=key
+      - MESSAGING_CATALOG=pilot-v1
+      - TOPIC=pillion-test
+      - GROUP=pillion-test-native
+      - BROKER=replace-bootstrap.invalid:9092
+      # The version in the sidecar configuration and the ID that the registry gave it.
+      - SCHEMA_IDS=1=100001,2=100002
