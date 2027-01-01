@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 458" width="840" height="458" role="img" aria-labelledby="t" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif">
+<title id="t">How an event travels between your application, Pillion and Kafka</title>
+<rect x="3" y="3" width="551" height="452" rx="18" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="24" y="24" font-size="12.5" fill="#57606a" font-weight="600">Your pod</text>
+<rect x="24" y="34" width="212" height="410" rx="12" fill="#eef2ff" stroke="#c7d2fe" stroke-width="1.5"/>
+<path d="M24 80V46a12 12 0 0 1 12 -12H224a12 12 0 0 1 12 12V80Z" fill="#4F46E5"/>
+<text x="130" y="55" font-size="16" fill="#fff" font-weight="600" text-anchor="middle">Your application</text>
+<text x="130" y="71" font-size="11.5" fill="#fff" text-anchor="middle" fill-opacity=".86">typed events and handlers</text>
+<rect x="318" y="34" width="212" height="410" rx="12" fill="#f0fdfa" stroke="#99e6dc" stroke-width="1.5"/>
+<path d="M318 80V46a12 12 0 0 1 12 -12H518a12 12 0 0 1 12 12V80Z" fill="#0D9488"/>
+<text x="424" y="55" font-size="16" fill="#fff" font-weight="600" text-anchor="middle">Pillion</text>
+<text x="424" y="71" font-size="11.5" fill="#fff" text-anchor="middle" fill-opacity=".86">the sidecar</text>
+<rect x="636" y="34" width="200" height="410" rx="12" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+<path d="M636 80V46a12 12 0 0 1 12 -12H824a12 12 0 0 1 12 12V80Z" fill="#475569"/>
+<text x="736" y="55" font-size="16" fill="#fff" font-weight="600" text-anchor="middle">Kafka</text>
+<text x="736" y="71" font-size="11.5" fill="#fff" text-anchor="middle" fill-opacity=".86">topics and partitions</text>
+<path d="M24 266H836" fill="none" stroke="#d0d7de" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 6"/>
+<text x="40" y="112" font-size="13.5" fill="#3730a3" font-weight="600">Publish an event</text>
+<rect x="40" y="134" width="180" height="32" rx="7" fill="#ffffff" stroke="#c7d2fe" stroke-width="1.5"/>
+<text x="130" y="154.5" font-size="13" fill="#1f2937" font-weight="500" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace">publish(order)</text>
+<text x="40" y="220" font-size="13" fill="#1f2937" font-weight="500">Published, rejected</text>
+<text x="40" y="237" font-size="13" fill="#1f2937" font-weight="500">or unknown</text>
+<text x="334" y="146" font-size="13" fill="#1f2937" font-weight="500">Checks the schema</text><text x="334" y="163" font-size="13" fill="#1f2937" font-weight="500">and the size</text>
+<text x="334" y="220" font-size="13" fill="#1f2937" font-weight="500">Waits until Kafka</text><text x="334" y="237" font-size="13" fill="#1f2937" font-weight="500">has stored it</text>
+<rect x="652" y="138" width="20.5" height="24" rx="4" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<rect x="676.5" y="138" width="20.5" height="24" rx="4" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<rect x="701" y="138" width="20.5" height="24" rx="4" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<rect x="725.5" y="138" width="20.5" height="24" rx="4" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<rect x="750" y="138" width="20.5" height="24" rx="4" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<rect x="774.5" y="138" width="20.5" height="24" rx="4" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<rect x="799" y="138" width="20.5" height="24" rx="4" fill="#4F46E5"/>
+<text x="652" y="228.5" font-size="13" fill="#1f2937" font-weight="500">Stored on the replicas</text>
+<path d="M240 150L307 150" fill="none" stroke="#8c959f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M314.0 150.0L305.2 155.0L305.2 145.0Z" fill="#8c959f" stroke="#8c959f" stroke-width="1" stroke-linejoin="round"/>
+<circle cx="277" cy="150" r="11" fill="#4F46E5"/><text x="277" y="154.62" font-size="12.98" fill="#fff" font-weight="700" text-anchor="middle">1</text>
+<text x="277" y="133" font-size="12.5" fill="#1f2937" font-weight="500" text-anchor="middle">event</text>
+<path d="M534 150L625 150" fill="none" stroke="#8c959f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M632.0 150.0L623.2 155.0L623.2 145.0Z" fill="#8c959f" stroke="#8c959f" stroke-width="1" stroke-linejoin="round"/>
+<circle cx="583" cy="150" r="11" fill="#0D9488"/><text x="583" y="154.62" font-size="12.98" fill="#fff" font-weight="700" text-anchor="middle">2</text>
+<text x="583" y="133" font-size="12.5" fill="#1f2937" font-weight="500" text-anchor="middle">send</text>
+<path d="M632 224L541 224" fill="none" stroke="#8c959f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M534.0 224.0L542.8 219.0L542.8 229.0Z" fill="#8c959f" stroke="#8c959f" stroke-width="1" stroke-linejoin="round"/>
+<circle cx="583" cy="224" r="11" fill="#475569"/><text x="583" y="228.62" font-size="12.98" fill="#fff" font-weight="700" text-anchor="middle">3</text>
+<text x="583" y="207" font-size="12.5" fill="#1f2937" font-weight="500" text-anchor="middle">confirm</text>
+<path d="M314 224L247 224" fill="none" stroke="#8c959f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M240.0 224.0L248.8 219.0L248.8 229.0Z" fill="#8c959f" stroke="#8c959f" stroke-width="1" stroke-linejoin="round"/>
+<circle cx="277" cy="224" r="11" fill="#0D9488"/><text x="277" y="228.62" font-size="12.98" fill="#fff" font-weight="700" text-anchor="middle">4</text>
+<text x="277" y="207" font-size="12.5" fill="#1f2937" font-weight="500" text-anchor="middle">receipt</text>
+<text x="40" y="296" font-size="13.5" fill="#3730a3" font-weight="600">Process events</text>
+<rect x="40" y="318" width="180" height="32" rx="7" fill="#ffffff" stroke="#c7d2fe" stroke-width="1.5"/>
+<text x="130" y="338.5" font-size="13" fill="#1f2937" font-weight="500" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace">{ event -&gt; save(…) }</text>
+<text x="40" y="400" font-size="13" fill="#1f2937" font-weight="500">Your handler returns</text><text x="40" y="417" font-size="13" fill="#1f2937" font-weight="500">when the work is done</text>
+<text x="334" y="330" font-size="13" fill="#1f2937" font-weight="500">Keeps the order</text><text x="334" y="347" font-size="13" fill="#1f2937" font-weight="500">you choose</text>
+<text x="334" y="400" font-size="13" fill="#1f2937" font-weight="500">Saves the progress,</text><text x="334" y="417" font-size="13" fill="#1f2937" font-weight="500">or tries again</text>
+<rect x="652" y="322" width="20.5" height="24" rx="4" fill="#0D9488"/>
+<path d="M657.8 334.2L661.2 337.4L666.8 330.8" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="676.5" y="322" width="20.5" height="24" rx="4" fill="#0D9488"/>
+<path d="M682.2 334.2L685.7 337.4L691.2 330.8" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="701" y="322" width="20.5" height="24" rx="4" fill="#ffffff" stroke="#4F46E5" stroke-width="2"/>
+<rect x="725.5" y="322" width="20.5" height="24" rx="4" fill="#ffffff" stroke="#4F46E5" stroke-width="2"/>
+<rect x="750" y="322" width="20.5" height="24" rx="4" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<rect x="774.5" y="322" width="20.5" height="24" rx="4" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<rect x="799" y="322" width="20.5" height="24" rx="4" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<rect x="652" y="392" width="20.5" height="24" rx="4" fill="#0D9488"/>
+<path d="M657.8 404.2L661.2 407.4L666.8 400.8" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="676.5" y="392" width="20.5" height="24" rx="4" fill="#0D9488"/>
+<path d="M682.2 404.2L685.7 407.4L691.2 400.8" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="701" y="392" width="20.5" height="24" rx="4" fill="#0D9488"/>
+<path d="M706.8 404.2L710.2 407.4L715.8 400.8" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="725.5" y="392" width="20.5" height="24" rx="4" fill="#0D9488"/>
+<path d="M731.2 404.2L734.7 407.4L740.2 400.8" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="750" y="392" width="20.5" height="24" rx="4" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<rect x="774.5" y="392" width="20.5" height="24" rx="4" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<rect x="799" y="392" width="20.5" height="24" rx="4" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<path d="M632 334L541 334" fill="none" stroke="#8c959f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M534.0 334.0L542.8 329.0L542.8 339.0Z" fill="#8c959f" stroke="#8c959f" stroke-width="1" stroke-linejoin="round"/>
+<circle cx="583" cy="334" r="11" fill="#0D9488"/><text x="583" y="338.62" font-size="12.98" fill="#fff" font-weight="700" text-anchor="middle">1</text>
+<text x="583" y="317" font-size="12.5" fill="#1f2937" font-weight="500" text-anchor="middle">read</text>
+<path d="M314 334L247 334" fill="none" stroke="#8c959f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M240.0 334.0L248.8 329.0L248.8 339.0Z" fill="#8c959f" stroke="#8c959f" stroke-width="1" stroke-linejoin="round"/>
+<circle cx="277" cy="334" r="11" fill="#0D9488"/><text x="277" y="338.62" font-size="12.98" fill="#fff" font-weight="700" text-anchor="middle">2</text>
+<text x="277" y="317" font-size="12.5" fill="#1f2937" font-weight="500" text-anchor="middle">event</text>
+<path d="M240 404L307 404" fill="none" stroke="#8c959f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M314.0 404.0L305.2 409.0L305.2 399.0Z" fill="#8c959f" stroke="#8c959f" stroke-width="1" stroke-linejoin="round"/>
+<circle cx="277" cy="404" r="11" fill="#4F46E5"/><text x="277" y="408.62" font-size="12.98" fill="#fff" font-weight="700" text-anchor="middle">3</text>
+<text x="277" y="387" font-size="12.5" fill="#1f2937" font-weight="500" text-anchor="middle">done</text>
+<path d="M534 404L625 404" fill="none" stroke="#8c959f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M632.0 404.0L623.2 409.0L623.2 399.0Z" fill="#8c959f" stroke="#8c959f" stroke-width="1" stroke-linejoin="round"/>
+<circle cx="583" cy="404" r="11" fill="#0D9488"/><text x="583" y="408.62" font-size="12.98" fill="#fff" font-weight="700" text-anchor="middle">4</text>
+<text x="583" y="387" font-size="12.5" fill="#1f2937" font-weight="500" text-anchor="middle">commit</text>
+</svg>
