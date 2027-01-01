@@ -62,6 +62,9 @@ const (
 	// After a crash or the loss of the group's coordinator, the old member holds
 	// its partitions for this long. The client heartbeats every three seconds.
 	sessionTimeout = 12 * time.Second
+	// A broker without new events answers after this. Until then the client cannot ask
+	// it for a partition that was just added. Its default of 5 seconds is that slow.
+	quietFetch = 500 * time.Millisecond
 )
 
 type poll struct {
@@ -391,7 +394,7 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) (err error) {
 						opts := []kgo.Opt{kgo.ConsumerGroup(cfg.Group), kgo.ConsumeTopics(cfg.Topic),
 							kgo.FetchIsolationLevel(kgo.ReadCommitted()),
 							kgo.DisableAutoCommit(), kgo.OnOffsetsFetched(checkOffsets), kgo.ConsumeResetOffset(kgo.NoResetOffset().AtStart()), kgo.BlockRebalanceOnPoll(),
-							kgo.RebalanceTimeout(45 * time.Second), kgo.SessionTimeout(sessionTimeout), kgo.MaxConcurrentFetches(-1), kgo.FetchMaxBytes(4 << 20), kgo.FetchMaxPartitionBytes(partitionFetch)}
+							kgo.RebalanceTimeout(45 * time.Second), kgo.SessionTimeout(sessionTimeout), kgo.MaxConcurrentFetches(-1), kgo.FetchMaxWait(quietFetch), kgo.FetchMaxBytes(4 << 20), kgo.FetchMaxPartitionBytes(partitionFetch)}
 						if cfg.Ordering != "none" {
 							ahead = newLookahead()
 							opts = append(opts, ahead.options()...)
