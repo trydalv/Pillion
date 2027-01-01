@@ -18,7 +18,7 @@ Written on 1 January 2027, after [a fresh look at the whole project](../evidence
 - [x] **Say which version runs**, in the log and as a metric. [Done](../../deployment/observability/README.md#interpret-the-data)
 - [x] **Name the event** in the error for one that is too large. [Done](../evidence/unfinished-events.md)
 
-## Done since alpha 3
+## Done in alpha 4
 
 A second reviewer read the whole project. [Each finding, and what became of it](../evidence/second-opinion.md).
 

@@ -1,6 +1,6 @@
 # Releasing
 
-[Documentation](../README.md) · [Workflow](../../.github/workflows/release.yaml) · [First release review](../evidence/release-review.md) · [Second](../evidence/release-review-2.md) · [Third](../evidence/release-review-3.md)
+[Documentation](../README.md) · [Workflow](../../.github/workflows/release.yaml) · [First release review](../evidence/release-review.md) · [Second](../evidence/release-review-2.md) · [Third](../evidence/release-review-3.md) · [Fourth](../evidence/release-review-4.md)
 
 A version tag on main starts the release. The image goes to `ghcr.io/trydalv/pillion` and the Kotlin SDK to Maven Central as `io.github.trydalv:pillion-kotlin`.
 

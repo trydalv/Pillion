@@ -1,17 +1,17 @@
 **This is an alpha for evaluation.** It has not run in production, and the API can still change between versions.
 
-## What is new since 0.1.0-alpha.2
+## What is new since 0.1.0-alpha.3
 
-- **An example for the first hour.** One command starts Kafka and Pillion, and the application runs in your editor. [Try it](https://github.com/trydalv/Pillion/blob/v@VERSION@/examples/orders/README.md)
-- **It stops in every case.** An event that never finishes, or cannot go to quarantine, no longer comes back without end. [What changed](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/unfinished-events.md)
-- **An image for ARM**, such as Apple computers with Docker. The same name works everywhere.
-- **Faster on quiet topics.** A pod that takes over partitions starts to read within about a second instead of five. [Results](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/quiet-topics.md)
-- **Easier to find out what is wrong.** The log and a metric say which version runs. The log also says when Kafka cannot be reached and when an application does not come back.
+This version mostly repairs what a second reviewer found. [Each finding, and what became of it](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/second-opinion.md)
+
+- **Every failure counts.** An event that failed shortly before the time limit could come back without end. Now this stops the subscription after three attempts too. [What changed](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/unfinished-events.md#what-alpha-3-still-missed)
+- **No handler starts too early.** The sidecar checks the topics before it delivers the first event, not beside it.
+- **A setting that is there twice is refused** and named. Before, the last one won without a word, which could change the order of a subscription.
+- **A stricter test application** for trying Pillion on your own cluster. Its report only says OK for a complete test, and with a real topic it can read but never write. [How to use it](https://github.com/trydalv/Pillion/blob/v@VERSION@/bench/pilot/README.md)
 
 **Before you upgrade:**
 
-- **A handler that is always too slow now stops the subscription** after three attempts. Look for `poll processing expired` in the log first. If it is there, make the handler faster or adjust the limits.
-- **Check your quarantine topics.** A subscription whose quarantine topic does not exist no longer starts.
+- **Check your configuration files.** The new sidecar does not start with a setting that is there twice. Run the new image with `-action check` and the path of the file to find out.
 - You can update the sidecar and the SDK in any order. [Upgrade notes](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/operations/OPERATIONS.md#replay-upgrades-and-rollback)
 
 ## Install

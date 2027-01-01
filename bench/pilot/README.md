@@ -24,7 +24,7 @@ docker build -f deployment/confluent/Dockerfile -t pillion:local .
 docker build -f sdk/Dockerfile --target pilot -t pillion-pilot:local .
 ```
 
-The second image uses the SDK of your copy of this repository. To use a released SDK from Maven Central instead, add `--build-arg SDK_VERSION=0.1.0-alpha.3`.
+The second image uses the SDK of your copy of this repository. To use a released SDK from Maven Central instead, add `--build-arg SDK_VERSION=0.1.0-alpha.4`.
 
 With kind, also load them into the cluster:
 
