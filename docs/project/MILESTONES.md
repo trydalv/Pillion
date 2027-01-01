@@ -33,11 +33,11 @@ In this order:
 - [x] Give clear errors for missing topics and wrong settings, and log why a subscription ended. [Results](../evidence/clear-errors.md)
 - [x] Let an application call `publish` from more than four places at once. [Results](../evidence/many-publishers.md)
 - [x] Correct the two log alerts, and keep an alert active until its cause is gone. Test that each one fires. [Results](../evidence/alerts.md)
-- [ ] Read Avro topics that other applications write.
+- [x] Read Avro topics that other applications write. [Results](../evidence/foreign-events.md)
 - [x] Allow metrics and traces to be collected from outside the pod. [Results](../evidence/metrics-outside.md)
 - [x] Explain in the guide what [happens when partitions are added](../operations/OPERATIONS.md#adding-partitions).
 - [x] Run two sidecars overnight with order per key, while brokers, sidecars and applications are stopped now and then. [Results](../evidence/overnight.md)
-- [ ] Test handlers on several threads, and measure the delay with evenly spread events.
+- [x] Test handlers on several threads, and measure the delay with evenly spread events. [Results](../evidence/even-traffic.md)
 - [x] Remove the finished fetch experiments from the engine.
 
 ## Planned work environment checks, from January 2027
@@ -47,7 +47,7 @@ The maintainer will run these on a work computer and then in a proper work envir
 - [ ] **Work computer** — Pull `main` and run `.\engine\test.ps1`, `.\engine\recovery.ps1` and `.\sdk\test.ps1`. This confirms the scripts on Windows with Docker Desktop.
 - [ ] **Work computer** — Run `.\bench\perf\load.ps1 -Runs 3` on an otherwise idle machine. Compare memory and broker failure pauses with the cloud sandbox results.
 - [ ] **Work environment** — Run the [preflight job](../../deployment/confluent/README.md#preflight-rollout-and-rollback) against non-production Confluent Cloud. Check sign-in, schema lookup, topic access and group permissions.
-- [ ] **Work environment** — Check a real topic's Avro format, compression ratio, record sizes and required `sidecar.source` and `sidecar.event-id` headers.
+- [ ] **Work environment** — Check a real topic's Avro format, compression ratio, record sizes and schema versions.
 - [ ] **Work environment** — Deploy one replica with approved test data. Measure memory, latency and restart behavior, then rehearse rollback.
 
 ## Follow-up acceptance checks

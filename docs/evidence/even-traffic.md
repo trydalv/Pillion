@@ -1,0 +1,46 @@
+# Delay when events come one by one
+
+1 January 2027 · [Full comparison](benchmark-comparison.md) · [How to run it](../../bench/perf/README.md)
+
+**Result.** When events come evenly spread, `publishAll` adds about **7 ms** to a typical event. Our earlier tests sent them in bursts of 64 and showed 1 to 2 ms.
+
+## Results
+
+Time from publishing until the handler is done, with handlers that do nothing. Typical event, with the 99th percentile in brackets.
+
+| Traffic | Pillion | Pillion, waiting 1 ms | Native client |
+| --- | ---: | ---: | ---: |
+| 1,000 per second, evenly spread | 8.5 to 9.4 ms (15 ms) | 6.3 ms (11 ms) | 2.4 to 2.5 ms (5 ms) |
+| 5,000 per second, evenly spread | 9.2 ms (15 ms) | 7.1 ms (12 ms) | 2.1 to 2.2 ms (5 ms) |
+| 1,000 per second, bursts of 64 | 5.4 ms (9 ms) | Not measured | 4.9 ms (7 ms) |
+| 5,000 per second, bursts of 64 | 5.2 ms (8 ms) | Not measured | 4.2 ms (6 ms) |
+
+## Why
+
+`publishAll` collects events for up to 5 ms before it sends them, and sends the next batch when the receipts for the last one are back. The sidecar then waits up to 3 ms more so that Kafka gets fewer and larger writes. A burst of 64 fills a batch at once, so the first wait never showed.
+
+You can shorten the first wait with `lingerMillis`:
+
+- **1 ms** brought a typical event down by 2 to 3 ms. Publishing as fast as possible did not change much: 14,778 events per second instead of 14,975. At 5,000 evenly spread events per second the application and the sidecar together used 0.44 CPU cores instead of 0.42.
+- **0 sends every event on its own** and waits for its receipt before the next. That is slow, so use at least 1.
+
+`publish` sends one event at once without the first wait. [Publishing from many places](many-publishers.md) has its figures.
+
+## Handlers on several threads
+
+An SDK test runs eight handlers that block their threads at the same moment, and then sends 2,000 events through them. Each event was handled once and had one result. In the [overnight test](overnight.md), one of the two applications ran its handlers on eight threads, and order per key held.
+
+## How it was measured
+
+- Setup as in the [full comparison](benchmark-comparison.md#setup), on one machine with one local broker: 12 partitions, up to 64 events at once, no order
+- Medians of three rounds after a warm-up. The evenly spread tests ran twice, once with each client first, except 1,000 per second with 1 ms. Two values show the two runs where they differ.
+- A separate reader found no event missing, repeated or uncommitted in any round.
+- The native producer also waits up to 3 ms to collect events, like the sidecar.
+
+| Test | Raw results |
+| --- | --- |
+| 1,000 per second, evenly spread | [CSV](data/worker-faf5daa664.csv), [CSV](data/worker-4ca7124a41.csv) |
+| 5,000 per second, evenly spread | [CSV](data/worker-cc9e82aae7.csv), [CSV](data/worker-17d0b39e7c.csv) |
+| Bursts of 64 | [1,000 per second](data/worker-ca227211a6.csv), [5,000 per second](data/worker-d89e55b3e0.csv) |
+| Evenly spread, waiting 1 ms | [1,000 per second](data/worker-3808f55ea6.csv), [5,000 per second](data/worker-0ad302e9a0.csv), [5,000 per second](data/worker-3f0834dee6.csv) |
+| As fast as possible | [waiting 1 ms](data/worker-e77ebf1776.csv), [waiting 5 ms](data/worker-f47691ccd9.csv) |

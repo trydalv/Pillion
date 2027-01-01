@@ -24,7 +24,7 @@ The first check was done by hand. The others run on every code change.
 
 ## Review record
 
-This widens the approved scope of two components, so the maintainer has to approve it under the [dependency policy](../project/DEPENDENCIES.md#review-record).
+This widens the approved scope of two components. The maintainer approved it on 1 January 2027, as the [dependency policy](../project/DEPENDENCIES.md#review-record) requires.
 
 - **Need.** Dashboards and alerts belong in the organization's own systems. A collector in every pod is extra work and memory.
 - **Component.** The approved Prometheus and OpenTelemetry modules in the same versions, and TLS from Go's standard library. No new module.

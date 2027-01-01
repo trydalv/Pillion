@@ -53,7 +53,6 @@ func TestUnsupportedInput(t *testing.T) {
 		wire    []byte
 		headers []kgo.RecordHeader
 	}{
-		{"legacy without identity", v1, nil},
 		{"missing source", v1, []kgo.RecordHeader{id}},
 		{"tombstone missing id", nil, []kgo.RecordHeader{source}},
 		{"null id", v1, []kgo.RecordHeader{source, {Key: id.Key}}},

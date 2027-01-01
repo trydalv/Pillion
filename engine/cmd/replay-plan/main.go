@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/trydalv/kafka-tcp-sidecar/contract/session"
@@ -78,6 +79,10 @@ func preview(s scope, r io.Reader) (int, error) {
 					return 0, invalid
 				}
 			}
+		}
+		// An event from another application has neither header. Its ID ends with its place.
+		if ids == 0 && sources == 0 && e.Source == "kafka" && strings.HasSuffix(e.ID, fmt.Sprintf("/%d/%d", e.Partition, e.Offset)) {
+			ids, sources = 1, 1
 		}
 		if ids != 1 || sources != 1 {
 			return 0, invalid
