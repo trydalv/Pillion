@@ -4,7 +4,8 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -55,31 +56,45 @@ func load(r io.Reader) (Config, error) {
 	if err != nil {
 		return c, wrong("the file cannot be read")
 	}
-	d := json.NewDecoder(bytes.NewReader(b))
-	d.DisallowUnknownFields()
-	if err := d.Decode(&c); err != nil {
+	// This reader refuses a name that is there twice. The letter case does not matter.
+	d := jsontext.NewDecoder(bytes.NewReader(b))
+	if err := json.UnmarshalDecode(d, &c, json.RejectUnknownMembers(true), json.MatchCaseInsensitiveNames(true)); err != nil {
 		return c, wrong("%s", jsonProblem(b, err))
 	}
-	if d.Decode(new(any)) != io.EOF {
+	if _, err := d.ReadToken(); err != io.EOF {
 		return c, wrong("there is more text after the closing brace")
 	}
 	return c, c.validate()
 }
 
+// jsonProblem repeats names and numbers from the file, but no texts.
 func jsonProblem(b []byte, err error) string {
-	var syntax *json.SyntaxError
-	var kind *json.UnmarshalTypeError
+	var syntax *jsontext.SyntacticError
+	var value *json.SemanticError
+	line := func(offset int64) int { return 1 + bytes.Count(b[:min(offset, int64(len(b)))], []byte("\n")) }
+	name := func(p jsontext.Pointer) string { return strings.Join(slices.Collect(p.Tokens()), ".") }
 	switch {
-	case err == io.EOF || err == io.ErrUnexpectedEOF:
+	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
 		return "the file ends too early"
+	case errors.As(err, &syntax) && syntax.Err == jsontext.ErrDuplicateName:
+		return fmt.Sprintf("%s is there twice, the second time on line %d", name(syntax.JSONPointer), line(syntax.ByteOffset))
 	case errors.As(err, &syntax):
-		return fmt.Sprintf("%v, on line %d", syntax, 1+bytes.Count(b[:min(syntax.Offset, int64(len(b)))], []byte("\n")))
-	case errors.As(err, &kind) && kind.Field == "":
+		return fmt.Sprintf("%v, on line %d", syntax.Err, line(syntax.ByteOffset))
+	case !errors.As(err, &value) || value.JSONPointer == "":
 		return "the file must contain one JSON object"
-	case errors.As(err, &kind):
-		return fmt.Sprintf("%s has the wrong type, %s", kind.Field, kind.Value)
+	case value.Err == json.ErrUnknownName:
+		return fmt.Sprintf("unknown field %q, on line %d", name(value.JSONPointer), line(value.ByteOffset))
 	}
-	return strings.TrimPrefix(err.Error(), "json: ")
+	kind := value.JSONKind.String()
+	switch value.JSONKind {
+	case '{':
+		kind = "object"
+	case '[':
+		kind = "array"
+	case '0':
+		kind = strings.TrimSpace("number " + string(value.JSONValue))
+	}
+	return fmt.Sprintf("%s has the wrong type, %s", name(value.JSONPointer), kind)
 }
 
 // validate reports the first problem. Names go in order, so that the same file

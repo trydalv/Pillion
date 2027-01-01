@@ -56,6 +56,9 @@ func (s *server) encode(topic string, e *pb.Event) (*kgo.Record, string) {
 // decode leaves the source and ID empty for an event that another application wrote.
 // foreign fills them in.
 func (s *server) decode(r *kgo.Record) (*pb.Event, error) {
+	if len(r.Value) > session.MaxEvent+5 { // the schema ID takes five bytes
+		return nil, errTooLarge
+	}
 	id, data, err := session.Unframe(r.Value)
 	if err != nil {
 		return nil, errors.New("has no schema ID in front of its value")

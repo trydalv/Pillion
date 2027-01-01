@@ -120,6 +120,8 @@ Canary with synthetic inputs or an isolated group and side-effect-free sink. Nev
 
 **Events that do not finish in time, after 0.1.0-alpha.2.** The older sidecar delivered such an event again without end. The new one stops the subscription after the third time, and the application sees `HandlerFailed`, or `StatusException` with the SDK of alpha.2. Before updating, look for `poll processing expired` in the log. If it is there, make the handler faster, lower `PollRecords` or raise `PageSeconds`. A subscription whose quarantine topic does not exist now stops when it starts, not at the first rejected event.
 
+**A setting that is there twice, after 0.1.0-alpha.3.** The older sidecar used the last one without a word, which can change the order of a subscription. The new one does not start, and names the setting and the line. To check a file before the update, run the new image with `-action check` and the path of the file.
+
 **Switching to order per key.** An application needs a newer SDK than 0.1.0-alpha.1 before its sidecar is set to `key`. That version does not know the value and ends the subscription with `Check failed.` before it handles an event. The sidecar of that version does not start with `key` in its configuration.
 
 1. Deploy the application with the new SDK. If it requires an order, use `requireOrder = EventOrder.KEY`, which accepts both `partition` and `key`. An application that still requires partition order refuses `key`. If the subscription uses `none` today, set `requireOrder` only after step 3, because the SDK refuses `none` when an order is required.

@@ -335,9 +335,12 @@ func TestQuarantineImpossible(t *testing.T) {
 func TestTooLargeEvent(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
+	event := func(size int) []byte { return append([]byte{0, 0, 0, 0, 42}, make([]byte, size)...) }
 	for topic, r := range map[string]*kgo.Record{
-		"leaders-too-large":     {Value: append([]byte{0, 0, 0, 0, 42}, make([]byte, 1<<20)...)},
-		"leaders-too-large-key": {Key: make([]byte, 1024), Value: append([]byte{0, 0, 0, 0, 42}, make([]byte, 1<<20-100)...)},
+		"leaders-too-large":       {Value: event(1 << 20)},
+		"leaders-too-large-by-1":  {Value: event(1<<20 + 1)},
+		"leaders-too-large-twice": {Value: event(2 << 20)},
+		"leaders-too-large-key":   {Key: make([]byte, 1024), Value: event(1<<20 - 100)},
 	} {
 		s, cl := limited(t, ctx, Subscription{Topic: topic, Ordering: "partition"})
 		r.Topic, r.Partition = topic, 1

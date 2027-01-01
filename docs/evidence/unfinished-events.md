@@ -37,10 +37,11 @@ A subscription that is slow but gets further must not stop. Each new round begin
 
 ## What alpha 3 still missed
 
-A second reviewer read the code of 0.1.0-alpha.3 on 1 January 2027 and found two gaps. Version 0.1.0-alpha.4 is the first that closes them.
+A second reviewer read the code of 0.1.0-alpha.3 on 1 January 2027 and found two gaps. We found a third one while we repaired them. Version 0.1.0-alpha.4 is the first that closes them.
 
 - **Forgotten failures.** When the time ran out, the sidecar remembered only the event that had taken the longest. It forgot failures that the application had already reported. So an event could come back without end, or the error could name a healthy one. Now the sidecar remembers every failure as soon as the application reports it.
 - **Events before the check.** The check for the quarantine topic ran beside the first events, so handlers worked on them although the subscription was about to stop. Now the first event waits until the check is over. That costs no time we could measure, because joining the consumer group takes longer.
+- **The wrong reason.** For an event whose value alone is over 1 MiB, the error said that the schema ID was missing. Our test had used exactly 1 MiB, where the message was right.
 
 | Case | 0.1.0-alpha.3 | Now |
 | --- | --- | --- |

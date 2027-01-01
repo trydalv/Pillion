@@ -4,12 +4,14 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"reflect"
 	"strings"
 	"time"
 
@@ -36,6 +38,9 @@ type envelope struct {
 	}
 }
 
+// The sidecar writes a missing key or value as null, and an empty one as "".
+var missingIsNull = json.FormatNilSliceAsNull(true)
+
 var invalid = errors.New("invalid quarantine input, conflicting copies or scope mismatch")
 
 func preview(s scope, r io.Reader) (int, error) {
@@ -47,17 +52,19 @@ func preview(s scope, r io.Reader) (int, error) {
 	if err != nil || len(data) > limit {
 		return 0, invalid
 	}
-	d := json.NewDecoder(bytes.NewReader(data))
-	d.DisallowUnknownFields()
+	d := jsontext.NewDecoder(bytes.NewReader(data))
 	var first []byte
 	copies := 0
 	for {
-		var e envelope
-		err := d.Decode(&e)
+		value, err := d.ReadValue() // refuses a name that is there twice
 		if err == io.EOF {
 			break
 		}
-		if err != nil || e.Version != 1 || e.Subscription != s.subscription || e.Group != s.group || e.Topic != s.topic ||
+		var e envelope
+		if err != nil || json.Unmarshal(value, &e) != nil || !complete(value, e) {
+			return 0, invalid
+		}
+		if e.Version != 1 || e.Subscription != s.subscription || e.Group != s.group || e.Topic != s.topic ||
 			int64(e.Partition) != s.partition || e.Offset != s.offset || e.Catalog != s.catalog || e.ID == "" || e.Source == "" ||
 			e.Reason != "HANDLER_REJECTED" || e.Timestamp.IsZero() || e.Attempts < 1 {
 			return 0, invalid
@@ -89,7 +96,7 @@ func preview(s scope, r io.Reader) (int, error) {
 		}
 		// Attempts can differ across crashes. All original data must agree.
 		e.Attempts = 0
-		canonical, err := json.Marshal(e)
+		canonical, err := json.Marshal(e, missingIsNull)
 		if err != nil || first != nil && !bytes.Equal(first, canonical) {
 			return 0, invalid
 		}
@@ -101,6 +108,15 @@ func preview(s scope, r io.Reader) (int, error) {
 	}
 	return copies, nil
 }
+
+// complete tells whether the input has exactly the fields that the sidecar writes.
+// Otherwise a missing offset would count as offset 0.
+func complete(value jsontext.Value, e envelope) bool {
+	again, err := json.Marshal(e, missingIsNull)
+	var got, want any
+	return err == nil && json.Unmarshal(value, &got) == nil && json.Unmarshal(again, &want) == nil && reflect.DeepEqual(got, want)
+}
+
 func main() {
 	var s scope
 	flag.StringVar(&s.subscription, "subscription", "", "logical subscription")

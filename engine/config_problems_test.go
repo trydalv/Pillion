@@ -46,8 +46,18 @@ func TestConfigProblems(t *testing.T) {
 		{`"PageSeconds":10`, `"PageSeconds":10,"OTLP":"127.0.0.1:4317"`, `OTLP and TraceSample need each other`},
 		{`"PageSeconds":10`, `"PageSeconds":10,"TraceSample":2`, `TraceSample must be between 0 and 1`},
 		{`"PollRecords":500`, `"PollRecords":"500"`, `PollRecords has the wrong type, string`},
+		{`"PollRecords":500`, `"PollRecords":500.5`, `PollRecords has the wrong type, number 500.5`},
+		{`"PollRecords":500`, `"PollRecords":{}`, `PollRecords has the wrong type, object`},
+		{`"PollRecords":500`, `"PollRecords":"hunter2"`, `PollRecords has the wrong type, string`},
+		{`"kafka:29092"`, `true`, `Broker has the wrong type, true`},
 		{`"PollRecords":500,`, `"PollRecords":500`, `on line 19`},
-		{`"Listen"`, `"Listn"`, `unknown field "Listn"`},
+		{`"Listen"`, `"Listn"`, `unknown field "Listn", on line 3`},
+		{`"Group":"local-ledger"`, `"Grup":"local-ledger"`, `unknown field "Subscriptions.ledger.Grup"`},
+		// The last one used to win without a word, so an order could be lost.
+		{partition, partition + "," + none, `Subscriptions.ledger.Ordering is there twice`},
+		{partition, partition + `,"ordering":"none"`, `Subscriptions.ledger.ordering is there twice`},
+		{`"PollRecords":500,`, `"PollRecords":500,` + "\n" + `"PollRecords":1,`, `PollRecords is there twice, the second time on line 19`},
+		{`{"transfers":"m3-transfers"}`, `{"transfers":"m3-transfers","transfers":"hunter2"}`, `Destinations.transfers is there twice`},
 	} {
 		if bytes.Count(raw, []byte(tc.old)) != 1 {
 			t.Fatalf("%s is not in the file once", tc.old)
@@ -56,6 +66,9 @@ func TestConfigProblems(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "hunter2") {
 			t.Errorf("%s: got %v", tc.new, err)
 		}
+	}
+	if _, err := load(strings.NewReader(strings.ToLower(string(raw)))); err != nil {
+		t.Errorf("names in small letters: %v", err)
 	}
 	for text, want := range map[string]string{
 		"":                       "the file ends too early",
