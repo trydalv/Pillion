@@ -134,7 +134,6 @@ These are the limits today, sorted by what happens with them. If you run into on
 | --- | --- |
 | **Proof in production** | It has not run with real users. The Confluent Cloud login, the [Kubernetes template](deployment/confluent/README.md) and [autoscaling](#autoscaling) are built, but not yet tried on a live cluster. |
 | **Events from other applications** | Events need the headers `sidecar.source` and `sidecar.event-id`, which Pillion adds when it publishes. Without them the subscription stops. |
-| **Many publishers at once** | A sidecar takes **4** `publish` calls at a time and refuses the next one. Send many events through one `publishAll` instead. |
 
 | Later | How it is today |
 | --- | --- |
