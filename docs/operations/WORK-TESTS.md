@@ -160,7 +160,7 @@ Compare the two readers in the report. `pilot-native` does the same work with an
 What to expect from our [tests on one machine](../evidence/benchmark-comparison.md):
 
 - **Time per event:** between 1 and 5 ms more than the native client. The way to Confluent Cloud comes on top for both.
-- **CPU:** about twice as much for the application and the sidecar together.
+- **CPU:** [two to three times as much](../evidence/even-traffic.md#processor-use) for the application and the sidecar together.
 - **Catching up** with 5 ms of work per event: close to the native client in any order, and a little slower with order per key.
 - **Memory:** 311 MiB at most in the sidecar, and 395 MiB with [32 publishers of very large events](../evidence/many-publishers.md). The template allows 512 MiB.
 

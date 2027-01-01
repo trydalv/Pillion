@@ -80,10 +80,11 @@ private class LifecyclePeer : EventServiceGrpcKt.EventServiceCoroutineImplBase()
 
     override fun subscribe(requests: Flow<SubscribeRequest>): Flow<SubscribeResponse> = flow {
         val drained = SubscribeResponse.newBuilder().setDrained(Drained.getDefaultInstance()).build()
+        var name = ""
         requests.takeWhile { frame ->
             if (frame.hasOpen()) {
                 val n = opens.incrementAndGet()
-                val name = frame.open.binding.name
+                name = frame.open.binding.name
                 when (name) {
                     "busy" -> throw Status.ALREADY_EXISTS.asException()
                     "offline" -> throw Status.UNAVAILABLE.asException()
@@ -112,7 +113,8 @@ private class LifecyclePeer : EventServiceGrpcKt.EventServiceCoroutineImplBase()
                     return@takeWhile false
                 }
             }
-            if (frame.hasCapacity()) {
+            // The other two wait until the application stops.
+            if (frame.hasCapacity() && name != "restart" && name != "expired") {
                 if (frame.capacity.records > 0 && frame.capacity.bytesLimit > 0) grants.incrementAndGet()
                 emit(SubscribeResponse.newBuilder().setDrain(Drain.getDefaultInstance()).build())
                 emit(drained)
@@ -128,9 +130,12 @@ private class LifecyclePeer : EventServiceGrpcKt.EventServiceCoroutineImplBase()
     }
 }
 
+private fun window(records: Int, bytes: Long) = Window.newBuilder().setRecords(records).setBytesLimit(bytes).build()
+
 /** Sends as many events as the credit allows and records what comes back. */
 private class PrefetchPeer(
-    private val returnsUnstarted: Boolean, private val total: Int, private val retire: Deferred<Unit>? = null
+    private val returnsUnstarted: Boolean, private val total: Int, private val retire: Deferred<Unit>? = null,
+    private val ceiling: Window = window(8192, 16L shl 20)
 ) : EventServiceGrpcKt.EventServiceCoroutineImplBase() {
     val credits = CopyOnWriteArrayList<Int>()
     val frames = CopyOnWriteArrayList<List<ProcessingResult>>()
@@ -156,10 +161,14 @@ private class PrefetchPeer(
                 credits += credit
                 val opened = Subscribed.newBuilder().setStream(session).setOrdering(Ordering.ORDERING_NONE)
                     .setReturnsUnstarted(returnsUnstarted)
+                opened.streamBuilder.limitsBuilder.ceiling = ceiling
                 emit(SubscribeResponse.newBuilder().setOpened(opened).build())
                 fill()
             }
             if (frame.hasCapacity()) {
+                if (frame.capacity.records > ceiling.records || frame.capacity.bytesLimit > ceiling.bytesLimit) {
+                    throw Status.INVALID_ARGUMENT.asException()
+                }
                 credit = frame.capacity.records
                 credits += credit
                 fill()
@@ -541,7 +550,7 @@ class MessagingTest {
                 handled += it.id.toInt()
                 if (handled.size == 200) stop.complete(Unit)
             }
-            assertEquals(listOf(3, 67), peer.credits.toList())
+            assertEquals(listOf(0, 67), peer.credits.toList())
             assertEquals(3, most.get())
             assertEquals((0 until 200).toList(), handled.sorted())
             assertTrue(peer.outcomes().size == 200 && peer.outcomes().values.all { it == Processing.PROCESSING_SUCCESS })
@@ -668,8 +677,32 @@ class MessagingTest {
                 if (handled.incrementAndGet() == 10) stop.complete(Unit)
                 delay(1)
             }
-            assertEquals(listOf(4), peer.credits.toList())
+            assertEquals(listOf(0, 4), peer.credits.toList())
             assertTrue(peer.outcomes().values.all { it == Processing.PROCESSING_SUCCESS })
+        }
+    }
+
+    @Test fun sidecarCanAllowLess() = runBlocking {
+        for (batch in listOf(false, true)) {
+            val peer = PrefetchPeer(returnsUnstarted = true, total = 50, ceiling = window(5, 4096))
+            withClient(peer) { client ->
+                val stop = CompletableDeferred<Unit>()
+                val handled = AtomicInteger()
+                fun handle(events: Int) { if (handled.addAndGet(events) == 50) stop.complete(Unit) }
+                if (batch) client.subscribeBatch("orders", Text, drain = stop) { all ->
+                    handle(all.size)
+                    all.map { Decision.SUCCESS }
+                } else client.subscribe("orders", Text, drain = stop) { handle(1) }
+                assertEquals(50, handled.get())
+                assertEquals(listOf(0, 5), peer.credits.toList())
+            }
+        }
+        // Without credit no event would ever come, and nobody would know why.
+        for (nothing in listOf(window(0, 4096), window(5, 0), window(0, 0))) {
+            withClient(PrefetchPeer(returnsUnstarted = true, total = 1, ceiling = nothing)) { client ->
+                val failure = assertFailsWith<IllegalStateException> { client.subscribe("orders", Text) { fail("unexpected event") } }
+                assertEquals("The sidecar does not allow any events for orders.", failure.message)
+            }
         }
     }
 
@@ -706,7 +739,7 @@ class MessagingTest {
                 if (sizes.sum() == 20) stop.complete(Unit)
                 batch.map { Decision.SUCCESS }
             }
-            assertEquals(listOf(5), peer.credits.toList())
+            assertEquals(listOf(0, 5), peer.credits.toList())
             assertTrue(sizes.all { it <= 5 }, "$sizes")
             assertTrue(peer.outcomes().size == 20 && peer.outcomes().values.all { it == Processing.PROCESSING_SUCCESS })
         }

@@ -18,6 +18,16 @@ Written on 1 January 2027, after [a fresh look at the whole project](../evidence
 - [x] **Say which version runs**, in the log and as a metric. [Done](../../deployment/observability/README.md#interpret-the-data)
 - [x] **Name the event** in the error for one that is too large. [Done](../evidence/unfinished-events.md)
 
+## Done since alpha 3
+
+A second reviewer read the whole project. [Each finding, and what became of it](../evidence/second-opinion.md).
+
+- [x] **Count every failure**, also one that comes shortly before the time limit. [Done](../evidence/unfinished-events.md#what-alpha-3-still-missed)
+- [x] **Check the topics before the first event.** No handler works for a subscription that is about to stop.
+- [x] **Refuse a setting that is there twice**, and name it.
+- [x] **A test application that cannot pass by mistake** and cannot write to a real topic. [Done](../../bench/pilot/README.md)
+- [x] **A first example that never waits for nothing.** [Done](../../examples/orders/README.md)
+
 ## Next: a first pilot
 
 - [ ] The [tests at work](../operations/WORK-TESTS.md), on a Mac and against Confluent Cloud. What they show decides the order of the rest.
@@ -25,6 +35,7 @@ Written on 1 January 2027, after [a fresh look at the whole project](../evidence
 - [ ] **Generated Avro classes** as handler types, without writing a mapping.
 - [ ] **Help with the first application:** a way to test handlers without Kafka, a readiness check to copy, and a guide for moving a running consumer over and back.
 - [ ] **Waiting events per partition** as a metric.
+- [ ] **An alert for a subscription that cannot work.** While Kafka cannot be reached, or when the schemas differ, only the log says so. The signal for a blocked subscription should cover both.
 - [ ] **Slow handlers.** A time limit per event instead of one for up to 500 events together.
 - [ ] **Newer platforms:** Kafka 4 in the regular checks, and the SDK for Java 17.
 - [ ] **Another pair of eyes.** Somebody who did not build Pillion follows the guide alone, and somebody reads the delivery code.

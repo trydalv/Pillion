@@ -263,11 +263,9 @@ class Messaging(
         work: Work<T>
     ) = coroutineScope {
         val tx = Channel<SubscribeRequest>(concurrency + 1)
-        fun window(records: Int) = Window.newBuilder().setRecords(records).setBytesLimit(16L shl 20).build()
-        var credit = concurrency
-        // Zero credit keeps the engine out of the group until it confirms the required ordering.
-        val initial = if (required != null) Window.getDefaultInstance() else window(credit)
-        val open = Subscription.newBuilder().setBinding(binding(name, codec)).setCapacity(initial)
+        var credit = 0
+        // Zero credit keeps the engine out of the group until it has named its ordering and its limits.
+        val open = Subscription.newBuilder().setBinding(binding(name, codec)).setCapacity(Window.getDefaultInstance())
         tx.send(SubscribeRequest.newBuilder().setOpen(open).build())
         var opened = false
         var drained = false
@@ -382,7 +380,10 @@ class Messaging(
                         // exchange carries many and a free handler never waits for one.
                         // Without a way to return them, shutdown would have to handle all.
                         val prefetch = work is Single && reply.opened.returnsUnstarted
-                        if (prefetch) credit += PREFETCH
+                        val limit = reply.opened.stream.limits.ceiling
+                        credit = minOf(if (prefetch) concurrency + PREFETCH else concurrency, limit.records)
+                        val bytes = minOf(16L shl 20, limit.bytesLimit)
+                        check(credit > 0 && bytes > 0) { "The sidecar does not allow any events for $name." }
                         val accepted = when (required) {
                             EventOrder.PARTITION -> ordering == Ordering.ORDERING_PARTITION
                             EventOrder.KEY -> ordering != Ordering.ORDERING_NONE
@@ -395,10 +396,9 @@ class Messaging(
                             "Subscription $name requires $needed ordering, but the sidecar uses $offered. " +
                                 "Change Ordering in the sidecar configuration or the required order."
                         }
-                        if (required != null || prefetch) {
-                            if (drain?.isCompleted != true) {
-                                tx.send(SubscribeRequest.newBuilder().setCapacity(window(credit)).build())
-                            }
+                        if (drain?.isCompleted != true) {
+                            val window = Window.newBuilder().setRecords(credit).setBytesLimit(bytes)
+                            tx.send(SubscribeRequest.newBuilder().setCapacity(window).build())
                         }
                         opened = true
                         transition(name, SubscriptionState.OPEN)
