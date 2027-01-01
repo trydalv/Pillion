@@ -55,18 +55,15 @@ Candidates to assess against the rules include retry topics with delays, transac
 | Stateless sidecar | Kafka retains the durable backlog. No local spool, Redis, extra database or new control plane. |
 | Purpose-built implementation as the working direction | Direct control over small-record batching, ordering and offsets. Dapr is an alternative if the maintenance cost or benchmark results undermine this choice. |
 
-```mermaid
-flowchart TB
-    subgraph Pod
-        A["Application and SDK"] <-->|"gRPC streams"| G["Go sidecar"]
-        G --> P["Shared producer"]
-        C["Subscription consumers"] --> G
-    end
-    P --> K["Confluent Cloud Kafka"]
-    K --> C
-    G <-->|"Cached schema lookup"| R["Schema Registry"]
-    F["ConfigMap and Secret mounts"] -.-> G
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/where-it-runs-dark.svg">
+  <img src="../assets/where-it-runs-light.svg" width="840" alt="Each pod holds your application with the Pillion SDK, and its own Pillion sidecar. They talk over gRPC inside the pod. Only the sidecar holds the Kafka key. It exchanges events with Kafka, compares its schemas with the Schema Registry at start, gets its settings and keys from a ConfigMap and a Secret set by the platform team, and offers metrics, logs and traces to your monitoring.">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/inside-pillion-dark.svg">
+  <img src="../assets/inside-pillion-light.svg" width="840" alt="Inside Pillion, publishing first checks the schema and the size and then uses one producer that all calls share. Each subscription has its own consumer and its own order and retries. A subscription without order can send rejected events to a quarantine topic, if you allow it. Pillion stores nothing itself: Kafka keeps the events and the progress.">
+</picture>
 
 ## Horizontal scaling
 

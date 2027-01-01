@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 474" width="840" height="474" role="img" aria-labelledby="t" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif">
+<title id="t">Where your application, Pillion, Kafka and the Schema Registry run</title>
+<rect x="3" y="3" width="577" height="468" rx="18" fill="#151b23" stroke="#30363d" stroke-width="1.5"/>
+<text x="24" y="26" font-size="12.5" fill="#9da7b3" font-weight="600">Your Kubernetes cluster</text>
+<rect x="40" y="56" width="520" height="246" rx="14" fill="#0d1117" stroke="#30363d" stroke-width="1.5"/>
+<rect x="32" y="48" width="520" height="246" rx="14" fill="#0d1117" stroke="#30363d" stroke-width="1.5"/>
+<rect x="24" y="40" width="520" height="246" rx="14" fill="#0d1117" stroke="#6e7681" stroke-width="1.5"/>
+<text x="44" y="63" font-size="12.5" fill="#9da7b3" font-weight="600">One pod. Every other pod gets its own sidecar too.</text>
+<rect x="44" y="78" width="180" height="188" rx="12" fill="#1b1a3f" stroke="#3f3a9e" stroke-width="1.5"/>
+<path d="M44 124V90a12 12 0 0 1 12 -12H212a12 12 0 0 1 12 12V124Z" fill="#5b54ea"/>
+<text x="134" y="99" font-size="16" fill="#fff" font-weight="600" text-anchor="middle">Your application</text>
+<text x="134" y="115" font-size="11.5" fill="#fff" text-anchor="middle" fill-opacity=".86">any Kotlin service</text>
+<text x="60" y="150" font-size="13" fill="#e6edf3" font-weight="500">Your code</text>
+<text x="60" y="171" font-size="13" fill="#e6edf3" font-weight="500">The Pillion SDK</text>
+<text x="60" y="236" font-size="13" fill="#c7d2fe" font-weight="600">Has no Kafka key</text>
+<rect x="318" y="78" width="206" height="188" rx="12" fill="#0b2a2a" stroke="#14655e" stroke-width="1.5"/>
+<path d="M318 124V90a12 12 0 0 1 12 -12H512a12 12 0 0 1 12 12V124Z" fill="#0f9d90"/>
+<text x="421" y="99" font-size="16" fill="#fff" font-weight="600" text-anchor="middle">Pillion</text>
+<text x="421" y="115" font-size="11.5" fill="#fff" text-anchor="middle" fill-opacity=".86">the sidecar</text>
+<text x="334" y="150" font-size="13" fill="#e6edf3" font-weight="500">Checks the schemas</text>
+<text x="334" y="171" font-size="13" fill="#e6edf3" font-weight="500">Keeps the order</text>
+<text x="334" y="192" font-size="13" fill="#e6edf3" font-weight="500">Tries again</text>
+<text x="334" y="236" font-size="13" fill="#8fe7dc" font-weight="600">Holds the Kafka key</text>
+<path d="M236 172L306 172" fill="none" stroke="#6e7681" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M313.0 172.0L304.2 177.0L304.2 167.0Z" fill="#6e7681" stroke="#6e7681" stroke-width="1" stroke-linejoin="round"/><path d="M229.0 172.0L237.8 167.0L237.8 177.0Z" fill="#6e7681" stroke="#6e7681" stroke-width="1" stroke-linejoin="round"/>
+<text x="271" y="160" font-size="12.5" fill="#e6edf3" font-weight="500" text-anchor="middle">gRPC</text>
+<text x="271" y="192" font-size="12" fill="#9da7b3" text-anchor="middle">stays in</text><text x="271" y="207" font-size="12" fill="#9da7b3" text-anchor="middle">the pod</text>
+<rect x="24" y="350" width="322" height="104" rx="12" fill="#0d1117" stroke="#30363d" stroke-width="1.5"/>
+<text x="40" y="374" font-size="13.5" fill="#e6edf3" font-weight="600">Set by the platform team</text>
+<text x="40" y="398" font-size="13" fill="#e6edf3" font-weight="500">ConfigMap</text><text x="122" y="398" font-size="13" fill="#9da7b3">topics, groups and limits</text>
+<text x="40" y="419" font-size="13" fill="#e6edf3" font-weight="500">Secret</text><text x="122" y="419" font-size="13" fill="#9da7b3">keys for Kafka and the registry</text>
+<text x="40" y="440" font-size="13" fill="#9da7b3">Mounted only into the sidecar.</text>
+<rect x="366" y="350" width="194" height="104" rx="12" fill="#0d1117" stroke="#30363d" stroke-width="1.5"/>
+<text x="382" y="374" font-size="13.5" fill="#e6edf3" font-weight="600">Your monitoring</text>
+<text x="382" y="398" font-size="13" fill="#e6edf3" font-weight="500">Prometheus metrics</text>
+<text x="382" y="419" font-size="13" fill="#e6edf3" font-weight="500">Logs</text>
+<text x="382" y="440" font-size="13" fill="#e6edf3" font-weight="500">Traces</text>
+<path d="M332 346L332 278" fill="none" stroke="#6e7681" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 5"/><path d="M332.0 271.0L337.0 279.8L327.0 279.8Z" fill="#6e7681" stroke="#6e7681" stroke-width="1" stroke-linejoin="round"/>
+<path d="M460 271L460 339" fill="none" stroke="#6e7681" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 5"/><path d="M460.0 346.0L455.0 337.2L465.0 337.2Z" fill="#6e7681" stroke="#6e7681" stroke-width="1" stroke-linejoin="round"/>
+<rect x="656" y="78" width="180" height="104" rx="12" fill="#1c2430" stroke="#3b475a" stroke-width="1.5"/>
+<path d="M656 124V90a12 12 0 0 1 12 -12H824a12 12 0 0 1 12 12V124Z" fill="#526079"/>
+<text x="746" y="99" font-size="16" fill="#fff" font-weight="600" text-anchor="middle">Kafka</text>
+<text x="746" y="115" font-size="11.5" fill="#fff" text-anchor="middle" fill-opacity=".86">topics and partitions</text>
+<text x="672" y="148" font-size="13" fill="#e6edf3" font-weight="500">Events</text>
+<text x="672" y="169" font-size="13" fill="#e6edf3" font-weight="500">Saved progress</text>
+<rect x="656" y="206" width="180" height="80" rx="12" fill="#1c2430" stroke="#3b475a" stroke-width="1.5"/>
+<path d="M656 238V218a12 12 0 0 1 12 -12H824a12 12 0 0 1 12 12V238Z" fill="#526079"/>
+<text x="746" y="227" font-size="15" fill="#fff" font-weight="600" text-anchor="middle">Schema Registry</text>
+<text x="672" y="264" font-size="13" fill="#e6edf3" font-weight="500">Avro schemas</text>
+<path d="M536 130L644 130" fill="none" stroke="#6e7681" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M651.0 130.0L642.2 135.0L642.2 125.0Z" fill="#6e7681" stroke="#6e7681" stroke-width="1" stroke-linejoin="round"/><path d="M529.0 130.0L537.8 125.0L537.8 135.0Z" fill="#6e7681" stroke="#6e7681" stroke-width="1" stroke-linejoin="round"/>
+<text x="618" y="118" font-size="12.5" fill="#e6edf3" font-weight="500" text-anchor="middle">events</text>
+<path d="M529 238L644 238" fill="none" stroke="#6e7681" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 5"/><path d="M651.0 238.0L642.2 243.0L642.2 233.0Z" fill="#6e7681" stroke="#6e7681" stroke-width="1" stroke-linejoin="round"/>
+<text x="618" y="226" font-size="12.5" fill="#e6edf3" font-weight="500" text-anchor="middle">at start</text>
+</svg>
