@@ -158,6 +158,15 @@ suspend fun runLifecycle(codec: Codec<Transfer>, broken: Codec<Transfer>) = with
             }
             checkpoint(137, 135)
             println("HANDLER_FAILURE_OK attempts=${tried.size} message=${stopped.message}")
+
+            // A web service publishes from every request.
+            Messaging("transfers-v1").use { publisher ->
+                val receipts = withTimeout(30000) {
+                    List(200) { async { publisher.publish("transfers", codec, Outgoing("many-$it", Transfer(1, 200, "EUR"))) } }.awaitAll()
+                }
+                check(receipts.all { it.outcome == Outcome.PUBLISHED }) { "$receipts" }
+            }
+            println("MANY_PUBLISHERS_OK calls=200")
             println("LIFECYCLE_OK subscriptions=2 effects=6 replay_attempts=2 forced_ms=$forcedMillis")
         }
     } finally {
