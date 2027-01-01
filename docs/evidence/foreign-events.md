@@ -21,7 +21,7 @@
 The test runs on simulated Kafka on every code change, and on real Kafka with `engine/test.ps1`. It checks:
 
 - the same ID after a second delivery
-- another ID for the same offset after the topic is deleted and created again
+- another ID for the same offset after the topic is deleted and created again, and no failed attempts left from the old topic
 - key, headers and an event without a value (a tombstone)
 - events with and without Pillion's headers in one topic
 - a clear error for a schema that is not configured

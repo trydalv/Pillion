@@ -146,13 +146,13 @@ func TestOutageHidesNoTopic(t *testing.T) {
 	defer func(d time.Duration) { topicWait = d }(topicWait)
 	topicWait = 50 * time.Millisecond
 	answers := []error{kerr.UnknownTopicOrPartition, errors.New("connection refused"), kerr.UnknownTopicOrPartition, nil}
-	err := awaitTopic(t.Context(), "ledger", "orders", func() error {
+	id, err := awaitTopic(t.Context(), "ledger", "orders", func() ([16]byte, error) {
 		answer := answers[0]
 		answers = answers[1:]
-		return answer
+		return [16]byte{1}, answer
 	})
-	if err != nil || len(answers) != 0 {
-		t.Fatal(err, len(answers))
+	if err != nil || len(answers) != 0 || id != [16]byte{1} {
+		t.Fatal(err, len(answers), id)
 	}
 }
 
@@ -165,14 +165,33 @@ func TestUnreachableKafkaIsLogged(t *testing.T) {
 	log.SetOutput(&out)
 	defer log.SetOutput(previous)
 	asked := 0
-	check(t, awaitTopic(t.Context(), "ledger", "orders", func() error {
+	_, err := awaitTopic(t.Context(), "ledger", "orders", func() (id [16]byte, err error) {
 		if asked++; asked == 10 {
-			return nil
+			return id, nil
 		}
-		return errors.New("dial tcp 10.1.2.3:9092: connection refused")
-	}))
+		return id, errors.New("dial tcp 10.1.2.3:9092: connection refused")
+	})
+	check(t, err)
 	if got := out.String(); strings.Count(got, `event=kafka_unreachable subscription="ledger" reason=CONNECTION seconds=0`) != 1 || strings.Contains(got, "10.1.2.3") {
 		t.Fatalf("want one line without an address:\n%s", got)
+	}
+}
+
+// An open stream proves nothing while Kafka cannot be reached.
+func TestSignalStaysWithoutKafka(t *testing.T) {
+	defer func(d time.Duration) { steadyAfter = d }(steadyAfter)
+	steadyAfter = 50 * time.Millisecond
+	cfg := config(t)
+	cfg.Broker = "127.0.0.1:1" // nobody answers there
+	s, cl := serveLeader(t, cfg, t.Context().Done())
+	state := &recoveryState{}
+	state.block(s.metrics, "ledger", time.Now())
+	s.recovery.Store("ledger", state)
+	_, _, err := reopen(t, t.Context(), cl, 1)
+	check(t, err)
+	time.Sleep(10 * steadyAfter)
+	if !blocked(s.metrics, "ledger") {
+		t.Fatal("the signal cleared without Kafka")
 	}
 }
 
@@ -182,10 +201,23 @@ func TestLateTopic(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
 	s, cl := access(t, ctx, "admin", "admin", topic, topic)
+	defer func(d time.Duration) { steadyAfter = d }(steadyAfter)
+	steadyAfter = 1500 * time.Millisecond // longer than the pause between two checks
+	state := &recoveryState{}
+	state.block(s.metrics, "ledger", time.Now())
+	s.recovery.Store("ledger", state)
 	sub := subscribe(t, ctx, cl, "ledger", 64)
 	_, err := sub.Recv()
 	check(t, err)
 	time.Sleep(2 * time.Second)
+	began := time.Now()
+	worked := make(chan time.Duration, 1)
+	go func() {
+		for blocked(s.metrics, "ledger") && ctx.Err() == nil {
+			time.Sleep(10 * time.Millisecond)
+		}
+		worked <- time.Since(began)
+	}()
 	req := kmsg.NewPtrCreateTopicsRequest()
 	req.Topics = []kmsg.CreateTopicsRequestTopic{{Topic: topic, NumPartitions: 1, ReplicationFactor: 1}}
 	created, err := req.RequestWith(ctx, s.producer)
@@ -195,6 +227,10 @@ func TestLateTopic(t *testing.T) {
 		t.Fatal(r)
 	}
 	ack(t, sub, m6Receive(t, sub, "first").Token, pb.Processing_PROCESSING_SUCCESS)
+	// The time before the topic existed proves nothing.
+	if got := <-worked; got < steadyAfter || ctx.Err() != nil {
+		t.Fatalf("the signal cleared %v after the topic was created", got)
+	}
 	drain(t, sub)
 	finish(t, sub)
 }

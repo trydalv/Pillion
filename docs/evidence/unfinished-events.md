@@ -37,14 +37,16 @@ A subscription that is slow but gets further must not stop. Each new round begin
 
 ## What alpha 3 still missed
 
-A second reviewer read the code of 0.1.0-alpha.3 on 1 January 2027 and found a gap. When the time ran out, the sidecar remembered only the event that had taken the longest. It forgot failures that the application had already reported. So an event could come back without end, or the error could name a healthy one.
+A second reviewer read the code of 0.1.0-alpha.3 on 1 January 2027 and found two gaps. Version 0.1.0-alpha.4 is the first that closes them.
 
-The sidecar now remembers every failure as soon as the application reports it. Version 0.1.0-alpha.4 is the first with this.
+- **Forgotten failures.** When the time ran out, the sidecar remembered only the event that had taken the longest. It forgot failures that the application had already reported. So an event could come back without end, or the error could name a healthy one. Now the sidecar remembers every failure as soon as the application reports it.
+- **Events before the check.** The check for the quarantine topic ran beside the first events, so handlers worked on them although the subscription was about to stop. Now the first event waits until the check is over. That costs no time we could measure, because joining the consumer group takes longer.
 
 | Case | 0.1.0-alpha.3 | Now |
 | --- | --- | --- |
 | A handler that gives up after 9.96 seconds, with a limit of 10. Real Kafka, this SDK. | Attempts 1, 2, 2 and 2 in 56 seconds, without a stop or a signal | Attempts 1, 2 and 3. `HandlerFailed` came after 40.7 seconds, and the blocked signal was set. |
 | One event always fails. The 20 behind it take 400 ms each, two at a time, with a limit of one second. Simulated Kafka, 12 different times until the failure. | The error named a healthy event in 6 of the 12 | It named the right event in all 12 |
+| 300 events wait, and the quarantine topic does not exist. Simulated Kafka. | Handlers finished all 300 before the subscription stopped | No handler got an event |
 
 ## Safety checks
 
@@ -52,6 +54,7 @@ The sidecar now remembers every failure as soon as the application reports it. V
 - `TestFailedQuarantine` covers the missing confirmation, and `TestUnreachableKafkaIsLogged` the log line without an address in it.
 - The SDK's `eventThatTakesTooLongIsNamed` covers single events and batches.
 - `TestEveryFailureCounts` covers the two cases that alpha 3 missed, and `TestSuccessForgetsFailures` that the count ends with a success. We broke six rules around them on purpose. The tests noticed five at first, and the second of these tests closes the gap that the sixth showed.
+- `TestQuarantineImpossible` also checks that no event comes before the check is over, and `TestForeignEvents` that a new topic with an old name starts with attempt 1. `TestSignalStaysWithoutKafka` and `TestLateTopic` check that the blocked signal clears only after a minute of reading the topic. We broke six rules around them on purpose, and the tests noticed each one.
 - We broke nine of the new rules on purpose, one at a time, and the tests noticed each one. A tenth change, an extra size check, made no difference, so we removed it.
 
 ## Limits

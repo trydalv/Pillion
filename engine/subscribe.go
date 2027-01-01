@@ -164,7 +164,7 @@ func (s *server) fetch(ctx context.Context, c *kgo.Client, w *session.Window, na
 			return nil, unusable(r, err)
 		}
 		if e.Id == "" {
-			if err := state.identify(ctx, c, e, r); err != nil {
+			if err := state.identify(e, r); err != nil {
 				return nil, err
 			}
 		}
@@ -268,10 +268,8 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) (err error) {
 	if state.absent != nil {
 		state.absent.Stop()
 	}
-	if now := time.Now(); now.Before(state.waitUntil) {
+	if time.Now().Before(state.waitUntil) {
 		return waiting
-	} else if !state.blockedAt.IsZero() {
-		state.blockedAt = now // this stream has to prove that it recovered
 	}
 	var missing atomic.Bool
 	checkOffsets := func(_ context.Context, _ *kgo.Client, response *kmsg.OffsetFetchResponse) error {
@@ -282,7 +280,7 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) (err error) {
 		return nil
 	}
 	var c *kgo.Client
-	var topic chan error // why the subscription can never start
+	var check chan topicCheck // runs before the first event
 	var ahead *lookahead
 	var p *poll
 	broken := false // a failed or stalled send may still run, and another must not overlap
@@ -326,13 +324,8 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) (err error) {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		state.recovered(s.metrics, name, time.Now())
-		select {
-		case err := <-topic:
-			if err != nil {
-				return err
-			}
-		default:
+		if c != nil && check == nil {
+			state.recovered(s.metrics, name, time.Now())
 		}
 		if p != nil {
 			if time.Now().After(p.deadline) {
@@ -382,7 +375,7 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) (err error) {
 			continue
 		case in = <-ch:
 		default:
-			if !owner.closing.Load() && capacity.Records > 0 && capacity.BytesLimit > 0 {
+			if check == nil && !owner.closing.Load() && capacity.Records > 0 && capacity.BytesLimit > 0 {
 				if p == nil {
 					// Opening with no credit must not join a group or block shutdown on Kafka.
 					if c == nil {
@@ -403,20 +396,10 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) (err error) {
 						if err != nil {
 							return status.Error(codes.Internal, "consumer configuration")
 						}
-						state.topicID = [16]byte{} // the topic may be a new one with the same name
-						topic = make(chan error, 1)
-						go func() {
-							exists := func(topic string) error {
-								return awaitTopic(ctx, name, topic, func() error { return topicError(ctx, s.producer, topic) })
-							}
-							err := exists(cfg.Topic)
-							if err == nil && cfg.QuarantineTopic != "" {
-								if err = exists(cfg.QuarantineTopic); err != nil {
-									err = status.Errorf(status.Code(err), "the quarantine topic cannot be used: %s", status.Convert(err).Message())
-								}
-							}
-							topic <- err
-						}()
+						// Joining the group takes longer, so it does not wait for this.
+						check = make(chan topicCheck, 1)
+						go func() { check <- s.findTopics(ctx, name, cfg) }()
+						continue
 					}
 					p, err = s.fetch(ctx, c, w, name, state, ahead)
 					if missing.Load() {
@@ -478,6 +461,13 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) (err error) {
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
+			case found := <-check:
+				if found.err != nil {
+					return found.err
+				}
+				state.started(found.id, time.Now())
+				check = nil
+				continue
 			case in = <-ch:
 			case <-ticker.C:
 				continue
