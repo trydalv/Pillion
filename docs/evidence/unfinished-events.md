@@ -33,7 +33,7 @@ A subscription that is slow but gets further must not stop. Each new round begin
 | A handler that never returns. Real Kafka, this SDK. | `subscription_missing` in the log, and the blocked signal was set |
 | A port where no Kafka answers | `kafka_unreachable` with the reason `CONNECTION` after 10 seconds |
 | One event of 40 never finishes. Simulated Kafka, order per key, limit of one second. | The other 39 finished as attempt 1. The one came three times, and then the subscription stopped. After the repair it started again as attempt 1. |
-| Ten events that need 3 seconds together, with a limit of one second. Simulated Kafka. | All finished in three rounds, without a stop |
+| Ten events that need 3 seconds together, with a limit of one second. Simulated Kafka. | All finished in three or four rounds, without a stop |
 
 ## Safety checks
 
