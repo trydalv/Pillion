@@ -2,7 +2,7 @@
 
 [![Sidecar checks](https://github.com/trydalv/Pillion/actions/workflows/sidecar.yaml/badge.svg?branch=main)](https://github.com/trydalv/Pillion/actions/workflows/sidecar.yaml?query=branch%3Amain)
 [![Weekly vulnerability scan](https://github.com/trydalv/Pillion/actions/workflows/scan.yaml/badge.svg?branch=main)](https://github.com/trydalv/Pillion/actions/workflows/scan.yaml)
-[![Version 0.1.0-alpha.2](docs/assets/version.svg)](https://github.com/trydalv/Pillion/releases/tag/v0.1.0-alpha.2)
+[![Version 0.1.0-alpha.3](docs/assets/version.svg)](https://github.com/trydalv/Pillion/releases/tag/v0.1.0-alpha.3)
 [![License Apache 2.0](docs/assets/license.svg)](LICENSE)
 
 **Publish to Kafka and process events safely and in order, without putting a Kafka client in your application.**
@@ -79,7 +79,7 @@ It works only with Kafka. That keeps partitions, offsets, ordering and replay vi
 
 Automated tests on local Kafka cover everything in the table and the list below. In the [benchmarks](docs/evidence/benchmark-comparison.md#setup), a separate reader also checked about 15 million events and found none missing or repeated.
 
-Each number comes from a test on a single machine between 29 December 2026 and 1 January 2027, not from production. The numbers describe version 0.1.0-alpha.2 and will change as the project does.
+Each number comes from a test on a single machine between 29 December 2026 and 1 January 2027, not from production. Most of them were measured with version 0.1.0-alpha.2, and they will change as the project does.
 
 | It can… | How we know |
 | --- | --- |
@@ -205,21 +205,21 @@ Use the same version of both parts.
 
 ```kotlin
 dependencies {
-    implementation("io.github.trydalv:pillion-kotlin:0.1.0-alpha.2")
+    implementation("io.github.trydalv:pillion-kotlin:0.1.0-alpha.3")
 }
 ```
 
-**The sidecar image** is on GitHub's container registry. It runs on Linux x86-64, and from version 0.1.0-alpha.3 also on ARM, such as Apple computers with Docker.
+**The sidecar image** is on GitHub's container registry. It runs on Linux, on x86-64 and ARM processors. Docker picks the right one.
 
 ```bash
-docker pull ghcr.io/trydalv/pillion:0.1.0-alpha.2
+docker pull ghcr.io/trydalv/pillion:0.1.0-alpha.3
 ```
 
-The sidecar needs a configuration that names your topics, consumer groups and schemas. Start from the [Kubernetes template](deployment/confluent/README.md) and pin the image by the digest in the [release notes](https://github.com/trydalv/Pillion/releases/tag/v0.1.0-alpha.2).
+The sidecar needs a configuration that names your topics, consumer groups and schemas. Start from the [Kubernetes template](deployment/confluent/README.md) and pin the image by the digest in the [release notes](https://github.com/trydalv/Pillion/releases/tag/v0.1.0-alpha.3).
 
 ## Try it
 
-The [orders example](examples/orders/README.md) publishes three events and handles them. One command starts Kafka and Pillion in Docker, and the application runs in your editor. It also shows what happens when a handler fails and when Kafka is gone. It needs version 0.1.0-alpha.3.
+The [orders example](examples/orders/README.md) publishes three events and handles them. One command starts Kafka and Pillion in Docker, and the application runs in your editor. It also shows what happens when a handler fails and when Kafka is gone.
 
 Continue with the [Kotlin quick start](sdk/README.md) or the [engine guide](engine/README.md).
 
