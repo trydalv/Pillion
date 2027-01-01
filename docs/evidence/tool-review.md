@@ -24,6 +24,7 @@ These tools build, test or measure Pillion. None is part of the image or the SDK
 | Benchmarks | 57 findings, now none |
 | Kafka and Schema Registry 7.8.0, Prometheus and Buf images | Pinned by digest, not scanned. They run in disposable test networks or offline. |
 | Loki 3.5.0 image, added on 1 January 2027 | Pinned by digest, not scanned. [Review](#loki) |
+| kind 0.33.0, added on 1 January 2027 | Pinned by version. Its Kubernetes image is pinned by digest inside kind, and was not scanned. [Review](#kind) |
 
 **Exposure was low.** The benchmarks talk only to a local test broker, and nobody downloads them.
 
@@ -67,3 +68,14 @@ The maintainer approved this test tool on 1 January 2027.
 - **License.** AGPL 3.0. The test runs the unmodified image and ships nothing from it.
 - **Exposure.** It listens on the local machine only, gets made-up log lines and no credentials, and is removed after the test. Its usage reports to Grafana are turned off.
 - **If it goes away.** Remove the test. The alerts and Pillion do not depend on it.
+
+## kind
+
+The maintainer approved this test tool on 1 January 2027.
+
+- **Identity.** `sigs.k8s.io/kind` 0.33.0, from the Kubernetes project. It starts a small Kubernetes cluster in a Docker container.
+- **Need.** Pillion is meant to run next to an application in a pod. Nothing tested that automatically, and the [first run](kubernetes.md) found mistakes that Docker alone did not show.
+- **Integrity.** Go builds it from source and compares that with its public checksum database.
+- **License.** Apache 2.0. Nothing from it is shipped.
+- **Exposure.** Its container has full rights on the machine that runs it, as Kubernetes needs. In the automatic checks, that machine is thrown away afterwards. The `kubernetes` job gets no credentials and uploads nothing, so it cannot change what is shipped. The cluster contains made-up events only.
+- **If it goes away.** Any other local cluster can run the same files.

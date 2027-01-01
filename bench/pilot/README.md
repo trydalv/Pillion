@@ -59,6 +59,12 @@ curl -u YOUR_REGISTRY_KEY -H 'Content-Type: application/vnd.schemaregistry.v1+js
 
 `MissingOffset` is `stop` there, so the first start ends with `the group has no saved position`. That is test B5. Set it to `earliest` for the first run.
 
+**Let a script do it.** This builds the images, makes a cluster of its own with [kind](https://kind.sigs.k8s.io), runs the most important failures and deletes the cluster again. It takes a few minutes and ends with `REHEARSAL_OK`. The automatic checks run it for every change to the code.
+
+```bash
+bench/pilot/rehearse.sh
+```
+
 ## Use it
 
 Open a connection to the publisher in a second terminal, and leave it open. Start it again if that pod was restarted.

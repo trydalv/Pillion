@@ -39,4 +39,4 @@ A Schema Registry returned both schemas of the test application exactly as they 
 - Everything ran on one machine, so the times say little about a real cluster.
 - Freezing Kafka is not the same as losing the network.
 - Each test ran once.
-- The tests were started by hand with the commands in the guide. The automatic checks build the test application and render its files, but do not start a cluster.
+- The tests were started by hand with the commands in the guide. Since then, the automatic checks repeat the most important ones in a [short rehearsal](../../bench/pilot/rehearse.sh) for every change to the code.
