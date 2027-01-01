@@ -18,7 +18,7 @@ ARG VERSION=dev
 LABEL org.opencontainers.image.source="https://github.com/trydalv/Pillion" org.opencontainers.image.licenses="Apache-2.0" org.opencontainers.image.version="$VERSION"
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=builder /sidecar /sidecar
-COPY LICENSE /LICENSE
+COPY LICENSE NOTICE /
 COPY --from=builder /THIRD-PARTY-NOTICES /THIRD-PARTY-NOTICES
 USER 10001:10001
 ENTRYPOINT ["/sidecar"]

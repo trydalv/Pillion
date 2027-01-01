@@ -319,4 +319,6 @@ The [documentation index](docs/README.md) lists everything, including test evide
 
 [Apache License 2.0](LICENSE)
 
+If you share your own version of Pillion, pass on the credits in [NOTICE](NOTICE) with it.
+
 Apache Kafka is a trademark of the Apache Software Foundation. Pillion is an independent project and is not affiliated with or endorsed by the foundation.
