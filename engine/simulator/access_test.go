@@ -30,7 +30,7 @@ func TestAccess(t *testing.T) {
 	defer c.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "go", "test", "-race", "-count=1", "-v", "-run", "^(TestMissingTopic|TestLateTopic|TestAccessDenied|TestPreflightTopics)$", ".")
+	cmd := exec.CommandContext(ctx, "go", "test", "-race", "-count=1", "-v", "-run", "^(TestMissingTopic|TestLateTopic|TestAccessDenied|TestPreflightTopics|TestForeignEvents)$", ".")
 	cmd.Dir = ".."
 	cmd.Env = append(os.Environ(), "ACCESS_SIMULATOR="+c.ListenAddrs()[0])
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr

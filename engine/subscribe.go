@@ -154,6 +154,11 @@ func (s *server) fetch(ctx context.Context, c *kgo.Client, w *session.Window, na
 		if err != nil {
 			return nil, status.Errorf(codes.FailedPrecondition, "the event at partition %d offset %d %v", r.Partition, r.Offset, err)
 		}
+		if e.Id == "" {
+			if err := state.identify(ctx, c, e, r); err != nil {
+				return nil, err
+			}
+		}
 		p.events = append(p.events, e)
 		items = append(items, delivery.Item{Partition: r.Partition, Offset: r.Offset, Size: uint64(proto.Size(e))})
 	}
@@ -371,6 +376,7 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) (err error) {
 						if err != nil {
 							return status.Error(codes.Internal, "consumer configuration")
 						}
+						state.topicID = [16]byte{} // the topic may be a new one with the same name
 						topic = make(chan error, 1)
 						go func() {
 							topic <- awaitTopic(ctx, cfg.Topic, func() error { return topicError(ctx, s.producer, cfg.Topic) })

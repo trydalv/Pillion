@@ -107,6 +107,7 @@ It also:
 - lets a subscription [wait and try again](docs/operations/RECOVERY.md#operating-policy) instead of stopping, if you prefer that
 - sets rejected events aside in an approved topic when order does not matter, with a [reviewed way to replay them](docs/operations/RECOVERY.md)
 - delivers only committed events from transactional topics
+- reads [Avro events that other applications wrote](sdk/README.md#read-topics-from-other-applications) ([tests](docs/evidence/foreign-events.md#safety-checks))
 - works in any Kotlin application, without Spring or another framework
 - offers Prometheus metrics, OpenTelemetry traces and logs
 
@@ -133,12 +134,12 @@ These are the limits today, sorted by what happens with them. If you run into on
 | Next, before a first pilot | How it is today |
 | --- | --- |
 | **Proof in production** | It has not run with real users. The Confluent Cloud login, the [Kubernetes template](deployment/confluent/README.md) and [autoscaling](#autoscaling) are built, but not yet tried on a live cluster. |
-| **Events from other applications** | Events need the headers `sidecar.source` and `sidecar.event-id`, which Pillion adds when it publishes. Without them the subscription stops. |
 | **Metrics outside the pod** | A collector has to run in the same pod. |
 
 | Later | How it is today |
 | --- | --- |
 | **Other formats** | Only Avro works, without schema references on Confluent. |
+| **New schemas without a rollout** | Every schema has to be configured before anyone uses it. An event with an unknown one stops the subscription. |
 | **Other languages** | Kotlin has the only SDK. Others can use the [gRPC contract](docs/design/PROTOCOL.md) directly, which is tested from Go. |
 
 | Nothing decided yet | How it is today |

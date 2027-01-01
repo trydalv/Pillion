@@ -53,6 +53,8 @@ Example from `engine/` using an approved export in a secure directory outside Gi
 go run ./cmd/replay-plan -subscription analytics -group example.analytics -topic orders -partition 0 -offset 7 -catalog orders-v1 -target orders.analytics.recovery < /secure/approved-values.jsonl
 ```
 
+An event from [another application](../evidence/foreign-events.md) gets its ID from its place. In a recovery topic it therefore has a new one, unless you add the headers `sidecar.source` and `sidecar.event-id` with the values from the envelope.
+
 ### Duplicate effects and unknown publications
 
 A crash between durable quarantine and source commit can create two quarantine copies. A crash after the handler's effect but before the source commit can redeliver an already applied event. Use an atomic inbox entry keyed by `(source, event ID)` in the same transaction as the business change, or the receiving system's idempotency mechanism. Deduplicating quarantine copies by position addresses a different problem from deduplicating business events.
