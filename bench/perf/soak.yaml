@@ -1,0 +1,59 @@
+# Use with engine/recovery.yaml, which defines the three disposable brokers.
+x-broker: &broker
+  networks:
+    default:
+      aliases: [kafka]
+# Like a Kubernetes pod, this keeps the network while its containers restart.
+x-pod: &pod
+  image: ${M6_RUN_ID:?use soak.ps1}-worker
+  entrypoint: ["sleep","infinity"]
+  init: true
+# Limits match deployment/confluent/worker.yaml.
+x-sidecar: &sidecar
+  image: ${M6_RUN_ID}-worker
+  restart: always
+  cpus: 1
+  mem_limit: 512m
+  memswap_limit: 512m
+  environment:
+    GOMEMLIMIT: 400MiB
+  volumes:
+    - ../bench/perf/soak.json:/soak.json:ro
+  entrypoint: ["./sidecar","/soak.json"]
+x-app: &app
+  image: ${M6_RUN_ID}-worker
+  restart: always
+  cpus: 1
+  mem_limit: 512m
+  volumes:
+    - ../bench/perf/build/${M6_RUN_ID}:/results
+services:
+  broker1: *broker
+  broker2: *broker
+  broker3: *broker
+  # Only built. Compose names the image after the project and this service.
+  worker:
+    build:
+      context: ..
+      dockerfile: sdk/Dockerfile
+      target: load
+  pod1: *pod
+  pod2: *pod
+  sidecar1:
+    <<: *sidecar
+    network_mode: "service:pod1"
+  sidecar2:
+    <<: *sidecar
+    network_mode: "service:pod2"
+  app1:
+    <<: *app
+    network_mode: "service:pod1"
+    entrypoint: ["java","-Xmx256m","-Dorg.slf4j.simpleLogger.defaultLogLevel=error","-cp","lib/*","perf.soak.SoakKt","app1","1"]
+  app2:
+    <<: *app
+    network_mode: "service:pod2"
+    entrypoint: ["java","-Xmx256m","-Dorg.slf4j.simpleLogger.defaultLogLevel=error","-cp","lib/*","perf.soak.SoakKt","app2","8"]
+  control:
+    <<: *app
+    restart: "no"
+    entrypoint: ["java","-Xmx384m","-Dorg.slf4j.simpleLogger.defaultLogLevel=error","-cp","lib/*","perf.soak.SoakKt","control"]
