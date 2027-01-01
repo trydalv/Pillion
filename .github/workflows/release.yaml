@@ -46,7 +46,9 @@ jobs:
         run: |
           gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n sidecar-image
           docker load -i sidecar.tar.gz
-          [ "$(docker image inspect sidecar:ci --format '{{index .Config.Labels "org.opencontainers.image.version"}}')" = "$VERSION" ]
+          for arch in amd64 arm64; do
+            [ "$(docker image inspect sidecar:$arch --format '{{.Architecture}} {{index .Config.Labels "org.opencontainers.image.version"}}')" = "$arch $VERSION" ]
+          done
       - name: Build and sign the SDK
         env:
           ORG_GRADLE_PROJECT_signingKey: ${{ secrets.SIGNING_KEY }}
@@ -65,13 +67,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          image="ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker tag sidecar:ci "$image"
-          docker push "$image"
-          # The loaded image can also carry a digest under its local name.
-          pushed=$(docker image inspect "$image" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep -m1 "^${image%:*}@")
-          echo "IMAGE=$pushed" >> "$GITHUB_ENV"
+          bash tools/release/image.sh "ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION"
       - name: Draft the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

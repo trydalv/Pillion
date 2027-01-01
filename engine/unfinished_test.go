@@ -37,14 +37,22 @@ func raw(t *testing.T, ctx context.Context, s *server, records ...*kgo.Record) {
 // An event that no stream finishes in time fails like any other. The attempts count
 // across streams, and the events in other partitions do not hide it.
 func TestUnfinishedEvent(t *testing.T) {
-	const topic = "leaders-unfinished"
+	t.Run("one page", func(t *testing.T) { testUnfinished(t, "leaders-unfinished", 500) })
+	// Here some events come only after the repair, because a page has to finish first.
+	t.Run("several pages", func(t *testing.T) { testUnfinished(t, "leaders-unfinished-pages", 20) })
+}
+
+func testUnfinished(t *testing.T, topic string, page int) {
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
 	var out bytes.Buffer
 	previous := log.Writer()
 	log.SetOutput(&out)
 	defer log.SetOutput(previous)
-	s, cl := limited(t, ctx, Subscription{Topic: topic, Ordering: "key"})
+	s, _ := limited(t, ctx, Subscription{Topic: topic, Ordering: "key"})
+	cfg := s.cfg
+	cfg.PollRecords = page
+	s, cl := serveLeader(t, cfg, ctx.Done())
 	fill(t, ctx, s, topic)
 	done := map[string]int{}
 	for attempt := uint32(1); attempt <= 3; attempt++ {
@@ -86,15 +94,22 @@ func TestUnfinishedEvent(t *testing.T) {
 			t.Errorf("want one %q in:\n%s", want, out.String())
 		}
 	}
-	if len(done) != 39 {
-		t.Fatal("the others did not finish", len(done))
+	for i := range 10 {
+		if id := fmt.Sprintf("2-%d", i); i != 3 && done[id] == 0 {
+			t.Fatal("an event in the same page did not finish", id)
+		}
 	}
 	// After a repair it has three attempts again. The six behind it in the partition
 	// had finished, but could not be committed.
-	seen, err := handle(t, ctx, cl, 7, func(string) bool { return false })
+	seen, err := handle(t, ctx, cl, 7+39-len(done), func(string) bool { return false })
 	check(t, err)
-	if len(seen) == 0 || seen[0].id != "2-3" || seen[0].n != 1 {
-		t.Fatal("wrong start after the repair", seen)
+	repaired := false
+	for _, a := range seen {
+		done[a.id]++
+		repaired = repaired || a.id == "2-3" && a.n == 1
+	}
+	if !repaired || len(done) != 40 {
+		t.Fatal("wrong start after the repair", len(done), seen)
 	}
 }
 

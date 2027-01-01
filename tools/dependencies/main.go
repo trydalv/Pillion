@@ -134,13 +134,8 @@ func run() error {
 		lines, err = p.checkSDK(*sdk)
 	} else {
 		for _, project := range []struct{ scope, dir string }{{"engine", "../../engine"}, {"contract", "../../contract/go"}} {
-			var graph []pkg
-			graph, err = listPackages(project.dir)
-			if err != nil {
-				break
-			}
 			var entries []string
-			entries, err = p.checkGo(project.scope, graph)
+			entries, err = p.checkBuilds(project.scope, project.dir)
 			if err != nil {
 				break
 			}
