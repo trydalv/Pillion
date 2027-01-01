@@ -1,6 +1,7 @@
 # Build a local image, run tests and validate a read-only template. No cluster access.
 $ErrorActionPreference = 'Stop'
-$cli = Get-Command docker.exe -ErrorAction SilentlyContinue
+$cliName = if ($env:OS -eq 'Windows_NT') { 'docker.exe' } else { 'docker' }
+$cli = Get-Command $cliName -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 $docker = if ($cli) { $cli.Source } else {
     Join-Path $HOME 'AppData\Local\Programs\DockerDesktop\resources\bin\docker.exe'
 }

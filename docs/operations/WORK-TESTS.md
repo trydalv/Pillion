@@ -1,0 +1,290 @@
+# Testing Pillion at work
+
+[Documentation](../README.md) · [Kubernetes template](../../deployment/confluent/README.md) · [Error messages](../../sdk/README.md#when-a-subscription-cannot-run) · [Milestones](../project/MILESTONES.md#planned-work-environment-checks-from-january-2027)
+
+This guide tests Pillion in a local Kubernetes cluster on a Mac, connected to a development cluster in Confluent Cloud. It covers what the tests in this repository cannot: real sign-in, a real network, real schemas and Kubernetes itself. It also works with a shared Kubernetes cluster.
+
+Every test has a number, so you can say "C4 failed" and everyone knows what that means. **Must** marks the tests that have to pass before a pilot. The others tell you how well it works.
+
+| Part | What it answers | Time, roughly |
+| --- | --- | --- |
+| [Prepare](#prepare) | Is everything there? | Depends on who grants access |
+| [A. Work computer](#a-work-computer) | Do the repository's own tests pass here? | Half a day, mostly waiting |
+| [B. Connection](#b-connection) | Can it sign in and find everything? | 1 to 2 hours |
+| [C. Correct results](#c-correct-results) | Does every event arrive, in the right order? | Half a day |
+| [D. Failures](#d-failures) | What happens when something breaks? | Half a day |
+| [E. Speed and memory](#e-speed-and-memory) | What does it cost compared with a native client? | Half a day |
+| [F. Operation](#f-operation) | Can you see problems, upgrade and go back with Argo CD? | Half a day |
+| [G. A real topic](#g-a-real-topic) | Does it read what your applications write today? | 1 to 2 hours |
+
+If you have only one day, do B, C1 to C4, D1, D2 and G1.
+
+## Rules
+
+- **Only non-production.** Use topics and consumer groups made for this test.
+- **Only made-up data**, except in part G. Part G reads a real topic and changes nothing outside its own consumer group.
+- **Never use the consumer group of a real application.** Pillion would take partitions away from it.
+- **Never put credentials in Git, in a chat or in the configuration file.** They belong in Kubernetes Secrets.
+- **This repository is public.** Bring back numbers, versions and error texts. Leave out the names of topics, groups, hosts and people, and the contents of events.
+
+**Stop and find out why** if an event is missing, events of a key arrive in the wrong order, credentials or event contents show up in a log, or another application is affected.
+
+## Prepare
+
+### What this setup can show
+
+| | On the Mac | Still to check in a shared cluster |
+| --- | --- | --- |
+| Sign-in, schemas, permissions | Yes, against Confluent Cloud | |
+| Correct results, crashes, restarts | Yes | |
+| Loss of connection | Yes | |
+| Argo CD, metrics and alerts | Yes, with a local Argo CD and Prometheus | That alerts reach the people on call |
+| Speed and memory | Compared with a native client on the same Mac | The real numbers, because the Mac is farther from Kafka than a cluster in the cloud |
+| Rules for images, pods and networks | No | Yes |
+
+So this is enough to decide whether Pillion is worth a pilot. Before the pilot itself, repeat the [short list for the shared cluster](#before-a-pilot-in-a-shared-cluster).
+
+### Ask for
+
+- [ ] In the development cluster, two topics with the same settings as a normal topic of yours: `pillion-test` with 6 partitions, and `pillion-test-quarantine` with 1
+- [ ] A Kafka account that can read and write these two topics and use consumer groups that begin with `pillion-test`
+- [ ] A second Kafka account without access to them, for B3
+- [ ] A Schema Registry account that can read the schemas. Registering them can be somebody else's job.
+- [ ] Permission to connect to Confluent Cloud from your Mac. Some companies allow only certain networks.
+- [ ] Somebody who can answer questions about Confluent Cloud that day
+
+These names are examples. Follow your own naming rules.
+
+### Set up the Mac
+
+1. Install Docker with at least 8 GB of memory for it, Git, `kubectl` and [PowerShell](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-macos). The test scripts need PowerShell, also on a Mac.
+2. Start a local cluster with Kubernetes 1.29 or later, because Pillion is a [native sidecar](https://kubernetes.io/docs/concepts/workloads/pods/sidecar-containers/). Make a namespace called `pillion-test`.
+3. Install Argo CD and Prometheus in the cluster, for part F. Parts B to E work without them.
+4. Get the sidecar image, as described below.
+5. Create the two Kubernetes Secrets from the [template](../../deployment/confluent/README.md#replace-at-work) with `kubectl create secret`, and keep them out of Git and Argo CD. Use `--from-file`, so that the values do not end up in your shell history.
+
+Use `0.1.0-alpha.2` or later for both the SDK and the sidecar. The first alpha lacks order per key, the clear error messages and much of what is tested here.
+
+**On a Mac with an Apple chip, build the image yourself.** The published one is for x86-64. On an Apple chip it runs only in an emulator, if at all, and the numbers in part E would mean nothing. Check out the tag of the version you test, and run:
+
+```bash
+docker build -f deployment/confluent/Dockerfile -t pillion:local .
+```
+
+Use `pillion:local` with `imagePullPolicy: IfNotPresent` in the pod and in the preflight job. Some local clusters need one more step to see the image, such as `kind load docker-image pillion:local`. This build has not been tried on an Apple chip yet, only compiled for it, so the first try is a test too.
+
+**On a Mac with an Intel chip,** use the published image by its digest.
+
+### The test application
+
+Parts C to F need a small Kotlin application with the [SDK](../../sdk/README.md) next to the sidecar. It should:
+
+1. Publish a given number of events at a given rate. Each has an ID that is never used twice, a key and a counter that goes up by one within its key.
+2. Save every receipt: ID and outcome.
+3. Consume the events and save the source, ID, key, counter and time of each. Save them **outside the pod**, such as in a small database, so that they survive a crash. Use the source and ID as the unique key, and count repeats.
+4. Be able to fail on purpose for one chosen event, and to take a given time per event.
+5. Compare at the end: what was confirmed, what arrived, what came twice and what came in the wrong order.
+
+Use [subscription states](../../sdk/README.md#supervise-a-worker) for its readiness check. Use Avro with a schema registered in your registry, with a few fields of different types.
+
+## A. Work computer
+
+No Kafka account is needed for this part. Everything runs against Kafka in Docker and is removed afterwards. Start PowerShell with `pwsh`, and run the commands from the root of the repository, one at a time.
+
+They work on Windows too. Make a new copy with `git clone` there. In a copy from before January 2027, Git for Windows may have changed the line endings, and the shell scripts then fail inside the containers.
+
+| | Do | Passes when |
+| --- | --- | --- |
+| **A1**<br>**Must** | `./engine/test.ps1` | It ends without an error. |
+| **A2**<br>**Must** | `./sdk/test.ps1` | It ends without an error, and `M4_SDK_OK` appears. |
+| **A3**<br>**Must** | `./engine/recovery.ps1` | It ends without an error. It kills a broker, the application and the sidecar. |
+| **A4**<br>**Must** | `./deployment/confluent/check.ps1` | `M5_TEMPLATE_OK` appears. |
+| **A5** | `./bench/perf/load.ps1 -Runs 1`, with nothing else running. It takes about 20 minutes, plus the time to build. | It ends without an error. Compare with the [earlier results](../evidence/coordinator-loss.md#results-with-both-changes). |
+
+If the computer refuses to run the scripts, or a download fails, a company rule is the usual cause. Ask whoever runs your computers instead of working around it. Note which address was refused, because that list is useful to others. The error `certificate signed by unknown authority` means that the company's network checks the traffic with its own certificate, which the build inside Docker does not know. The easiest way around it is a network without that check, if you are allowed to use one.
+
+## B. Connection
+
+Fill in the [template](../../deployment/confluent/README.md#replace-at-work) and render it with `kubectl kustomize` before you apply anything. Then run the preflight job. It signs in and looks for the topics and schemas. It reads and writes no events.
+
+| | Do | Passes when |
+| --- | --- | --- |
+| **B1**<br>**Must** | Run the preflight job with the right settings. | The log says `registry pins and broker connectivity verified`. |
+| **B2**<br>**Must** | Run it with a wrong Kafka secret. | It fails with `Kafka does not accept the credentials`. The secret is not in the log. |
+| **B3**<br>**Must** | Run it with the account that has no access. | It fails and names the topics that cannot be used. |
+| **B4**<br>**Must** | Change one character in a schema's `SHA256`. | It fails before it connects to Kafka. |
+| **B5**<br>**Must** | Start one pod with `MissingOffset` set to `stop` and a new consumer group. | The subscription stops with `the group has no saved position`. |
+| **B6**<br>**Must** | Set it to `earliest`, and publish and consume 10 events. | All 10 are `PUBLISHED` and arrive once. |
+
+The preflight job cannot tell whether the account may use the consumer group or write to the topic. B6 is the first test of that. Set `MissingOffset` back to `stop` when every partition has a saved position.
+
+## C. Correct results
+
+| | Do | Passes when |
+| --- | --- | --- |
+| **C1**<br>**Must** | Publish 100,000 events with 1,000 different keys at 500 per second. Consume them at the same time with order per key. | Every confirmed event arrived. Every key is in order. Count the repeats: without a restart there should be none. |
+| **C2**<br>**Must** | Repeat C1 with `"Ordering":"partition"`. | The same, and every partition is in order. |
+| **C3**<br>**Must** | Read the same topic with a normal Java or Kotlin consumer and your usual Avro deserializer. | It can read every event, and the contents are right. |
+| **C4**<br>**Must** | Publish 1,000 events with your usual producer and consume them with Pillion. | All arrive with the right contents. Events with the same key are in the same partition, whichever of the two wrote them. |
+| **C5**<br>**Must** | Publish with a second version of the schema. Configure both versions first. | Old and new events are both read. |
+| **C6**<br>**Must** | Publish with a schema version that is not configured, using your usual producer. Then add it and restart. | The subscription stops and names the schema ID. After the restart it continues with that event, and nothing is missing. |
+| **C7** | Publish an event of just under 1 MiB and one of just over. | The first arrives. The second is `REJECTED` with `EVENT_TOO_LARGE`. |
+| **C8** | Publish a tombstone, which is an event with a key and no value. | It arrives with `null` as its value. |
+
+C4 can fail if your producer uses its own way to choose a partition. Then the two must not write to the same topic when order matters.
+
+C6 uses an event that stays in the topic. Do it last, or use a topic of its own.
+
+## D. Failures
+
+Publish and consume 200 events per second the whole time, with order per key. After each test, compare as in C1.
+
+In every test here, **an event may come twice, but none may go missing** and no key may end up in the wrong order. When an event comes again, those after it with the same key can come again too. Judge the order by the first time each event arrives.
+
+| | Do | Passes when |
+| --- | --- | --- |
+| **D1**<br>**Must** | Delete the pod normally, with `kubectl delete pod`. | It ends within the 60 seconds it has. The new pod continues. |
+| **D2**<br>**Must** | Delete it with `--grace-period=0 --force`. | The new pod continues, usually within a minute. |
+| **D3**<br>**Must** | Let the handler fail for one event. Then repair it and restart. | The handler gets the event three times. Then the subscription stops with `HandlerFailed`. The log has `handler_failed` and `record_blocked`. After the restart, that event comes first in its partition. |
+| **D4**<br>**Must** | Cut the connection to Kafka for 10 seconds. | Everything continues without a restart. |
+| **D5**<br>**Must** | Cut it for 2 minutes. | Some receipts are `UNKNOWN`. None that says `PUBLISHED` is missing. It continues without help when the connection is back. |
+| **D6**<br>**Must** | Run two pods, then three, then two again. | The partitions move, and every key stays in order. |
+| **D7** | Set `OnFailure` to `wait` and repeat D3, but repair the handler without a restart. | It tries again every 30 seconds, and continues after the repair. |
+| **D8** | Set `Ordering` to `none`, configure `QuarantineTopic` and reject one event with `RejectEvent`. | That event is in the quarantine topic, and the others continue. |
+| **D9** | Take away the account's right to read the topic while it runs. | The log has `subscription_stopped` with a clear reason. |
+| **D10** | Leave it running overnight at a low rate. | The next morning nothing is missing, and the memory has not kept growing. |
+
+For D4 and D5, turn off the Mac's network. That also cuts connections that are already open, which a network policy does not always do. The application and the sidecar still reach each other.
+
+Keep the Mac awake for D10, for example with `caffeinate -s` while it is plugged in. If it sleeps, the events stop and the test says nothing.
+
+You cannot stop a broker in Confluent Cloud. D4, D5 and the [local broker tests](../evidence/coordinator-loss.md) cover that case as well as possible. Confluent also restarts brokers during its own updates, so D10 may include one.
+
+## E. Speed and memory
+
+Run a native Kafka client in the same cluster, with the same events, the same topic settings and the same CPU and memory. Without it, a number says more about your network than about Pillion. Run each test three times and change which client goes first. Close other heavy programs, and keep the Mac plugged in.
+
+| | Do | Write down |
+| --- | --- | --- |
+| **E1** | Publish and consume at your normal rate for 10 minutes. | Time from publishing to processed: typical (median) and 99%. CPU and highest memory of the application and the sidecar. |
+| **E2** | The same at three times your normal rate. | The same |
+| **E3** | Stop the consumer, collect 200,000 events and start it again. Let each handler take 5 ms. | Events per second until the backlog is gone |
+| **E4**<br>**Must** | Repeat E3 with the largest events you have at work. | The sidecar's highest memory. It must not be restarted for lack of memory. |
+| **E5** | Publish as fast as possible for a minute. | Events per second and the share of `PUBLISHED` |
+
+What to expect from our [tests on one machine](../evidence/benchmark-comparison.md):
+
+- **Time per event:** between 1 and 5 ms more than the native client. The way to Confluent Cloud comes on top for both.
+- **CPU:** about twice as much for the application and the sidecar together.
+- **Catching up** with 5 ms of work per event: close to the native client in any order, and a little slower with order per key.
+- **Memory:** 311 MiB at most in the sidecar. The template allows 512 MiB.
+
+Large differences from this are worth reporting, in both directions.
+
+## F. Operation
+
+| | Do | Passes when |
+| --- | --- | --- |
+| **F1**<br>**Must** | Collect the [metrics](../../deployment/observability/README.md) with the [settings below](#prometheus-in-the-same-cluster). | Prometheus shows `sidecar_streams` for each pod, with its namespace, workload and pod name. |
+| **F2**<br>**Must** | Load the [alert rules](../../deployment/observability/rules.yaml) and repeat D3. | `SidecarSubscriptionBlocked` fires in Prometheus. It ends after the repair, once the subscription has been open for a minute. |
+| **F3**<br>**Must** | Search all logs from the tests for a key, for a field value and for the Kafka secret. | Nothing is found. |
+| **F4**<br>**Must** | Deploy with Argo CD from a private Git repository. Then change the configuration in Git while events flow. | Argo CD shows the worker as healthy and in sync. Nothing is missing, and every key is in order. |
+| **F5**<br>**Must** | Go back to the previous version in Git while events flow. | The same. Keep the consumer group, and never reset its position. |
+| **F6**<br>**Must** | Replace the Kafka credentials: add the new ones, roll out, then remove the old ones. | Nothing stops. |
+| **F7** | Let somebody who does not know Pillion solve D3 with only the [operations guide](OPERATIONS.md#diagnostics-and-response). | They can. Write down where they got stuck. |
+| **F8** | Stop Prometheus for five minutes while events flow. | The events are not affected. |
+
+Start from the [Argo CD example](../../deployment/confluent/application.example.yaml). Put only the manifests in the private repository, never the Secrets. [Autoscaling](../../deployment/scaled/README.md) can wait until after the first pilot.
+
+### Prometheus in the same cluster
+
+Set `"MetricsListen":"0.0.0.0:9464"` in the sidecar configuration. On the `pillion` container, add `ports: [{name: metrics, containerPort: 9464}]`. Then give Prometheus this job:
+
+```yaml
+scrape_configs:
+  - job_name: pillion
+    scrape_interval: 15s
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces: {names: [pillion-test]}
+    relabel_configs:
+      - {source_labels: [__meta_kubernetes_pod_container_port_name], regex: metrics, action: keep}
+      - {source_labels: [__meta_kubernetes_namespace], target_label: namespace}
+      - {source_labels: [__meta_kubernetes_pod_name], target_label: pod}
+      - {source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name], target_label: workload}
+```
+
+Prometheus needs permission to list the pods in that namespace. The usual installations have it. If yours uses the Prometheus Operator, add the job under `additionalScrapeConfigs`.
+
+## G. A real topic
+
+Ask the topic's owner first. Use a new consumer group and a handler that only counts and saves nothing. Do not configure a publisher or a quarantine topic.
+
+Choose a small topic. With `earliest`, Pillion reads everything that the topic still holds.
+
+| | Do | Passes when |
+| --- | --- | --- |
+| **G1**<br>**Must** | List every schema version that the topic contains, configure them and read the whole topic. | It reaches the end without stopping. The number of events matches that of a native consumer with `isolation.level=read_committed`. |
+| **G2**<br>**Must** | Compare 100 events field by field with a native consumer, inside the cluster. | They are equal. |
+| **G3** | Write down the typical and the largest event size, and events per second at a busy time. | Nothing is over 1 MiB. The sidecar's memory stays below its limit. |
+
+If G1 stops at an unknown schema, that is the intended behavior. Add the version and go on. Topics with JSON, Protobuf or Avro schemas that refer to other schemas do not work yet.
+
+## When something fails
+
+1. Write down the test's number, the time and the version or image digest.
+2. Save the sidecar's log from five minutes before to five minutes after. Save the application's exception too.
+3. Look for `subscription_stopped`, `handler_failed`, `consumer_lost` and `publish_refused`, and compare them with the [failure table](RECOVERY.md#failure-handling).
+4. Save the configuration without hosts and names.
+5. Run the test once more. "Fails every time" and "failed one time in five" are different problems.
+
+Remove names and contents before anything leaves work. Then open an [issue](https://github.com/trydalv/Pillion/issues), or start a session in this repository with the test's number and what you saw.
+
+## Results
+
+Copy this and fill it in.
+
+```text
+Date:
+Pillion version and image digest:
+Mac (chip and memory), and memory for Docker:
+Kubernetes version:
+Confluent Cloud cluster type and region:
+Partitions, and normal events per second:
+
+Test  Result (passed, failed, skipped)  Notes
+A1
+A2
+B1
+
+E tests               Native client    Pillion
+Time, typical (ms)
+Time, 99% (ms)
+CPU (cores)
+Memory, highest (MiB)
+Backlog (events/s)
+```
+
+## Before a pilot in a shared cluster
+
+Repeat these there. They depend on that cluster's rules and network:
+
+- **B1 and B6**, to check sign-in, permissions and the way to Confluent Cloud. Use the published image, or a copy of it in your own registry.
+- **C1**, as a quick check of the whole path
+- **D1 and D2**, because that cluster may stop pods differently
+- **E1 and E4**, for real times and memory use
+- **F2**, to see that an alert reaches the people on call
+- **F4 and F5**, with your usual way to deploy
+
+## Is it ready for a pilot?
+
+Start one when all **Must** tests and the list above have passed, and somebody at work has agreed to these four points:
+
+- It is an alpha, and the contract can still change.
+- The handlers of the pilot service recognize repeated events.
+- You know how to go back to the native client, and F5 worked.
+- The service can be down for an hour without serious harm.
+
+Begin with one service, one topic and one or two pods. Choose one that matters enough for you to notice a problem, and not so much that a problem hurts.
+
+Afterwards, clean up: the pods, the Secrets, the test topics, the consumer groups and the Kafka accounts.

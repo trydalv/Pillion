@@ -126,7 +126,7 @@ try {
                 session_s=$(if ($case.Session) { $case.Session } else { 12 })
                 rss_peak_mib=''; container_peak_mib=''; lost_broker=$lost }
             if ($state -eq 'true false') {
-                $peak = & $docker exec $sidecar sh -c 'sed -n "s/^VmHWM:[^0-9]*\([0-9]*\).*/\1/p" /proc/1/status; cat /sys/fs/cgroup/memory.peak 2>/dev/null || cat /sys/fs/cgroup/memory/memory.max_usage_in_bytes'
+                $peak = & $docker exec $sidecar sh -c 'echo $(grep VmHWM /proc/1/status | tr -dc 0-9); cat /sys/fs/cgroup/memory.peak 2>/dev/null || cat /sys/fs/cgroup/memory/memory.max_usage_in_bytes'
                 $row.rss_peak_mib = [int]([long]$peak[0] / 1024)
                 $row.container_peak_mib = [int]([long]$peak[1] / 1MB)
             }
