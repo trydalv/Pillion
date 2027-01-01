@@ -19,6 +19,8 @@ Keeping the consumer was not enough. franz-go 1.18.1 caches the group's coordina
 
 ## Results with both changes
 
+A later change [shortened these pauses](leader-change.md).
+
 Same setup as the [pod limit tests](pod-limits.md), three runs per case, 512 MiB and 1 CPU.
 
 | Case | Result |
