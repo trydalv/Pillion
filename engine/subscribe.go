@@ -106,6 +106,12 @@ func (s *server) pollRecords(ctx, wait context.Context, c *kgo.Client, name stri
 	return f.Records(), nil
 }
 
+var errTooLarge = errors.New("is larger than the limit of 1 MiB")
+
+func unusable(r *kgo.Record, err error) error {
+	return status.Errorf(codes.FailedPrecondition, "the event at partition %d offset %d %v", r.Partition, r.Offset, err)
+}
+
 // fetch returns the next page, or nil without records. A page with records blocks
 // rebalances until the caller allows them. Ordered subscriptions read ahead.
 func (s *server) fetch(ctx context.Context, c *kgo.Client, w *session.Window, name string, state *recoveryState, ahead *lookahead) (*poll, error) {
@@ -152,15 +158,19 @@ func (s *server) fetch(ctx context.Context, c *kgo.Client, w *session.Window, na
 	for _, r := range p.records {
 		e, err := s.decode(r)
 		if err != nil {
-			return nil, status.Errorf(codes.FailedPrecondition, "the event at partition %d offset %d %v", r.Partition, r.Offset, err)
+			return nil, unusable(r, err)
 		}
 		if e.Id == "" {
 			if err := state.identify(ctx, c, e, r); err != nil {
 				return nil, err
 			}
 		}
+		size := uint64(proto.Size(e))
+		if size > session.MaxEvent {
+			return nil, unusable(r, errTooLarge)
+		}
 		p.events = append(p.events, e)
-		items = append(items, delivery.Item{Partition: r.Partition, Offset: r.Offset, Size: uint64(proto.Size(e))})
+		items = append(items, delivery.Item{Partition: r.Partition, Offset: r.Offset, Size: size})
 	}
 	var page *delivery.Page
 	if s.cfg.Subscriptions[name].Ordering == "key" {
@@ -174,6 +184,14 @@ func (s *server) fetch(ctx context.Context, c *kgo.Client, w *session.Window, na
 	}
 	if err != nil {
 		return nil, status.Error(codes.ResourceExhausted, "invalid poll")
+	}
+	for i, r := range p.records {
+		if len(state.tried) == 0 {
+			break
+		}
+		if tries := state.tried[position(r)]; tries > 0 {
+			page.Tried(i, tries)
+		}
 	}
 	p.Page = page
 	return p, nil
@@ -244,6 +262,9 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) (err error) {
 	defer pending.Set(0)
 	value, _ := s.recovery.LoadOrStore(name, &recoveryState{})
 	state := value.(*recoveryState)
+	if state.absent != nil {
+		state.absent.Stop()
+	}
 	if now := time.Now(); now.Before(state.waitUntil) {
 		return waiting
 	} else if !state.blockedAt.IsZero() {
@@ -274,6 +295,9 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) (err error) {
 		}
 		if c != nil {
 			c.CloseAllowingRebalance()
+		}
+		if interrupted(err) && stream.Context().Err() == nil {
+			s.expect(name, state)
 		}
 	}()
 	defer w.Invalidate()
@@ -316,7 +340,7 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) (err error) {
 					// A slow handler must not turn a failure into a reconnect.
 					return s.giveUp(ctx, name, cfg, state, p.failure)
 				}
-				return status.Error(codes.DeadlineExceeded, "poll processing expired")
+				return s.expired(ctx, name, cfg, state, p)
 			}
 			if !time.Now().Before(p.retryAt) && (p.retrying() || p.Done() || p.Stalled() || w.Drained() || time.Since(p.lastCommit) >= 250*time.Millisecond) {
 				// Shutdown and blocked partitions keep their prompt outcome.
@@ -379,7 +403,16 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) (err error) {
 						state.topicID = [16]byte{} // the topic may be a new one with the same name
 						topic = make(chan error, 1)
 						go func() {
-							topic <- awaitTopic(ctx, cfg.Topic, func() error { return topicError(ctx, s.producer, cfg.Topic) })
+							exists := func(topic string) error {
+								return awaitTopic(ctx, name, topic, func() error { return topicError(ctx, s.producer, topic) })
+							}
+							err := exists(cfg.Topic)
+							if err == nil && cfg.QuarantineTopic != "" {
+								if err = exists(cfg.QuarantineTopic); err != nil {
+									err = status.Errorf(status.Code(err), "the quarantine topic cannot be used: %s", status.Convert(err).Message())
+								}
+							}
+							topic <- err
 						}()
 					}
 					p, err = s.fetch(ctx, c, w, name, state, ahead)

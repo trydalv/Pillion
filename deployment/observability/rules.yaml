@@ -14,7 +14,7 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: "{{ $labels.binding }} has stopped or waits. Look for subscription_stopped or subscription_waiting in the log"
+          summary: "{{ $labels.binding }} has stopped or waits. Look for subscription_stopped, subscription_waiting or subscription_missing in the log"
       - alert: SidecarDeliveryStalled
         expr: |
           (min_over_time(sidecar_inflight_records[2m]) > 0)

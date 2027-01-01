@@ -11,6 +11,7 @@ import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Semaphore
 import sidecar.v1.*
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.random.Random
 import kotlinx.coroutines.sync.Mutex
@@ -286,6 +287,7 @@ class Messaging(
         }
         val failures = Failures()
         fun result(delivery: Delivery, outcome: Processing, failure: Exception? = null): ProcessingResult {
+            failures.running.remove(delivery.token)
             if (outcome == Processing.PROCESSING_RETRY || outcome == Processing.PROCESSING_REJECT) {
                 failures.add(delivery, outcome, failure)
             }
@@ -334,6 +336,7 @@ class Messaging(
                             result(delivery, Processing.PROCESSING_NOT_STARTED)
                         } else handling {
                             val event = delivery.event.read(codec, delivery.attempt)
+                            failures.running[delivery.token] = delivery.event.id
                             val failure = failure { work.handle(event) }
                             result(delivery, when (failure) {
                                 null -> Processing.PROCESSING_SUCCESS
@@ -417,6 +420,7 @@ class Messaging(
                                     try {
                                         handling {
                                             val events = deliveries.map { it.event.read(codec, it.attempt) }
+                                            deliveries.forEach { failures.running[it.token] = it.event.id }
                                             var decisions = events.map { Decision.RETRY }
                                             val failure = failure { decisions = work.handle(events) }
                                             check(decisions.size == deliveries.size) { "One decision required per event" }
@@ -456,6 +460,9 @@ private class Failures {
     private class Failure(val id: String, val cause: Throwable?)
     @Volatile var limit = 0
 
+    /** The IDs of the events in the handlers. One that takes too long has no exception. */
+    val running = ConcurrentHashMap<ByteString, String>()
+
     // Rejected events can go to quarantine without ending the subscription. The one
     // that ends it is among the last 500, because the sidecar takes no more at a time.
     private val last = object : LinkedHashMap<ByteString, Failure>() {
@@ -469,8 +476,8 @@ private class Failures {
     }
 
     @Synchronized fun explain(name: String, status: Throwable): Throwable {
-        val token = Status.trailersFromThrowable(status)?.get(failedToken) ?: return status
-        val failure = last[ByteString.copyFrom(token)] ?: return status
+        val token = ByteString.copyFrom(Status.trailersFromThrowable(status)?.get(failedToken) ?: return status)
+        val failure = last[token] ?: running[token]?.let { Failure(it, null) } ?: return status
         val reason = Status.fromThrowable(status).description
         return HandlerFailed("Subscription $name stopped: $reason", failure.id, failure.cause).apply { addSuppressed(status) }
     }

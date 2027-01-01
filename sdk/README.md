@@ -154,8 +154,11 @@ A handler gets an event at most three times, with pauses of 50–99 ms and 100�
 | The handler | What happens |
 | --- | --- |
 | Throws an exception, `RetryEvent`, or runs into its own `withTimeout` | One failed attempt |
-| Throws `RejectEvent` | No more attempts. The event goes to quarantine if [that is configured](../docs/operations/RECOVERY.md#operating-policy). Otherwise the subscription stops with `HandlerFailed`. |
+| Does not finish in time | One failed attempt, and the event comes again after a short reconnect. The limit is 10 seconds for everything the sidecar delivered together, up to 500 events. [`PageSeconds`](../engine/README.md#run-a-local-process) raises it to at most 15. After the third time `subscribe` throws `HandlerFailed` without a cause. |
+| Throws `RejectEvent` | No more attempts. The event goes to quarantine if [that is configured](../docs/operations/RECOVERY.md#operating-policy). Otherwise, or if Kafka refuses the quarantine record, the subscription stops with `HandlerFailed`. |
 | Throws an `Error`, such as `OutOfMemoryError` or `NotImplementedError` | The subscription stops at once with that error. An event that the codec cannot read does the same. |
+
+**A handler must return.** The SDK cancels a handler that is out of time, but cancelling only works in code that suspends. It cannot interrupt a blocking call, and it waits for running handlers before it reconnects. A handler that blocks forever therefore stops everything without an exception. Give each blocking call its own time limit. The sidecar logs `subscription_missing` after 30 seconds and sets the signal for a blocked subscription.
 
 `event.attempt` tells the handler which attempt this is. The sidecar logs each failed attempt as `handler_failed`, with the partition, the offset, the attempt and the type of the exception. It never logs the exception's message, because that can contain customer data. Log it in the handler if you need every attempt. The SDK does not log.
 
@@ -163,7 +166,7 @@ With `subscribeBatch`, an exception is a failed attempt for every event in the b
 
 **Waiting instead of stopping.** Some services prefer to wait until a database or another service is back. Set `OnFailure` to `wait` for the subscription in the [sidecar configuration](../docs/operations/RECOVERY.md#operating-policy). After three failed attempts the subscription then pauses for 30 seconds and tries again, for as long as it takes. The application gets no exception and sees RECONNECTING meanwhile.
 
-This needs version 0.1.0-alpha.2 or later of both the SDK and the sidecar. With an older sidecar, only `RetryEvent` gives another attempt, and any other exception ends the subscription at once.
+This needs version 0.1.0-alpha.2 or later of both the SDK and the sidecar. Counting events that do not finish in time needs version 0.1.0-alpha.3 of the sidecar. The SDK of alpha.2 then ends with a `StatusException` instead of `HandlerFailed`. With a sidecar older than alpha.2, only `RetryEvent` gives another attempt, and any other exception ends the subscription at once.
 
 ### When a subscription cannot run
 
@@ -177,6 +180,8 @@ Trying again does not help against a wrong setting. In the cases below `subscrib
 | `the sidecar has no subscription named "ledger"` | The name in the application or in the sidecar configuration |
 | `catalog mismatch` | The schemas. The application and the sidecar need the same files and the same writer names. |
 | `the event at partition 0 offset 12 has schema ID 57, which is not configured` | Add that schema to the application and the sidecar. An event with only one of the headers `sidecar.source` and `sidecar.event-id` is reported in the same way. |
+| `the event at partition 0 offset 12 is larger than the limit of 1 MiB` | The publisher of that event. The sidecar cannot read it or skip it. |
+| `the quarantine topic cannot be used: …` | The name in `QuarantineTopic`, or create the topic |
 | `the group has no saved position` | Nothing, if the group is new or somebody [added partitions](../docs/operations/OPERATIONS.md#adding-partitions). [`MissingOffset`](../docs/operations/RECOVERY.md#operating-policy) decides whether it may start with the oldest event. |
 
 If Kafka cannot be reached, the SDK keeps reconnecting instead.

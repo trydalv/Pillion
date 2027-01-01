@@ -15,7 +15,7 @@ groups:
       - alert: KafkaSidecarProcessingBlocked
         expr: |
           sum by (namespace, pod) (
-            count_over_time({container="pillion"} |~ "event=(record_blocked|handler_outage|quarantine_uncertain|subscription_stopped|subscription_waiting|publish_refused) " [5m])
+            count_over_time({container="pillion"} |~ "event=(record_blocked|handler_outage|quarantine_uncertain|quarantine_refused|subscription_stopped|subscription_waiting|subscription_missing|publish_refused|kafka_unreachable) " [5m])
           ) > 0
         labels:
           severity: warning
