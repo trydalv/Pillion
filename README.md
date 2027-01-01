@@ -67,7 +67,7 @@ When the handler returns, the work counts as done and its offset can be committe
 
 ## Architecture
 
-**Where it runs.** Every pod gets its own sidecar, so one application's load or failure stays in its own pods.
+**Where it runs.** Every pod gets its own sidecar, so applications never share a sidecar, its keys or its limits.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/where-it-runs-dark.svg">
