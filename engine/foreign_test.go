@@ -119,8 +119,15 @@ func TestForeignEvents(t *testing.T) {
 		t.Fatal("the event lost its own ID", d.Event)
 	}
 	ack(t, sub, d.Token, pb.Processing_PROCESSING_SUCCESS)
-	drain(t, sub)
-	finish(t, sub)
+	// The last one, at offset 3, fails and stays unfinished.
+	write(&kgo.Record{Value: avro})
+	ack(t, sub, next(sub).Token, pb.Processing_PROCESSING_RETRY)
+	check(t, sub.CloseSend())
+	for {
+		if _, err := sub.Recv(); err != nil {
+			break
+		}
+	}
 
 	// The same offset in a new topic of the same name is another event.
 	remove := kmsg.NewPtrDeleteTopicsRequest()
@@ -132,21 +139,26 @@ func TestForeignEvents(t *testing.T) {
 	check(t, err)
 	check(t, kerr.ErrorForCode(removed.Topics[0].ErrorCode))
 	again := create()
-	write(&kgo.Record{Value: avro})
+	write(&kgo.Record{Value: avro}, &kgo.Record{Value: avro}, &kgo.Record{Value: avro}, &kgo.Record{Value: avro})
 	name := s.cfg.Subscriptions["ledger"]
 	name.Group += "-again"
 	s.cfg.Subscriptions["ledger"] = name
 	sub = open()
-	d = next(sub)
-	if again == id || d.Event.Id != again+"/0/0" {
-		t.Fatal("two events share an ID", d.Event.Id, id, again)
+	for offset := range 4 {
+		d = next(sub)
+		if again == id || d.Event.Id != fmt.Sprintf("%s/0/%d", again, offset) {
+			t.Fatal("two events share an ID", d.Event.Id, id, again)
+		}
+		if d.Attempt != 1 {
+			t.Fatal("the event pays for a failure in the old topic", d)
+		}
+		ack(t, sub, d.Token, pb.Processing_PROCESSING_SUCCESS)
 	}
-	ack(t, sub, d.Token, pb.Processing_PROCESSING_SUCCESS)
 
 	// A schema that is not configured stops the subscription and names the event.
 	write(&kgo.Record{Value: []byte{0, 0, 0, 0, 57, 14}})
-	if _, err := sub.Recv(); status.Code(err) != codes.FailedPrecondition || !strings.Contains(err.Error(), "partition 0 offset 1 has schema ID 57, which is not configured") {
+	if _, err := sub.Recv(); status.Code(err) != codes.FailedPrecondition || !strings.Contains(err.Error(), "partition 0 offset 4 has schema ID 57, which is not configured") {
 		t.Fatal(err)
 	}
-	t.Log("FOREIGN_OK events=5")
+	t.Log("FOREIGN_OK events=9")
 }

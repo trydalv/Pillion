@@ -170,7 +170,7 @@ Large differences from this are worth reporting, in both directions.
 | | Do | Passes when |
 | --- | --- | --- |
 | **F1**<br>**Must** | Collect the [metrics](../../deployment/observability/README.md) with the [settings below](#prometheus-in-the-same-cluster). | Prometheus shows `sidecar_streams` for each pod, with its namespace, workload and pod name. |
-| **F2**<br>**Must** | Load the [alert rules](../../deployment/observability/rules.yaml) and repeat D3. | `SidecarSubscriptionBlocked` fires in Prometheus. It ends after the repair, once the subscription has been open for a minute. |
+| **F2**<br>**Must** | Load the [alert rules](../../deployment/observability/rules.yaml) and repeat D3. | `SidecarSubscriptionBlocked` fires in Prometheus. It ends after the repair, once the subscription has read its topic for a minute. |
 | **F3**<br>**Must** | Search all logs of the sidecar for `key-`, `ordinary text` and the Kafka secret. | Nothing is found. |
 | **F4**<br>**Must** | Deploy with Argo CD from a private Git repository. Then change the configuration in Git while events flow. | Argo CD shows the worker as healthy and in sync. Nothing is missing, and every key is in order. |
 | **F5**<br>**Must** | Go back to the previous version in Git while events flow. | The same. Keep the consumer group, and never reset its position. |

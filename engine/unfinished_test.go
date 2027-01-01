@@ -322,8 +322,10 @@ func TestQuarantineImpossible(t *testing.T) {
 	_, cl = limited(t, ctx, Subscription{Topic: topic, Ordering: "none", QuarantineTopic: "leaders-no-quarantine"})
 	sub, _, err = reopen(t, ctx, cl, 1)
 	check(t, err)
-	m6Receive(t, sub, "1")
-	err = ended(t, sub)
+	m, err := sub.Recv()
+	if err == nil {
+		t.Fatal("an event came before the check was over", m)
+	}
 	if status.Code(err) != codes.FailedPrecondition || status.Convert(err).Message() != `the quarantine topic cannot be used: Kafka has no topic "leaders-no-quarantine"` {
 		t.Fatal(err)
 	}

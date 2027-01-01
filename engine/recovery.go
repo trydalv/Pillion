@@ -30,7 +30,7 @@ type recoveryState struct {
 	lastFailure string
 	// Set while an event that failed for the last time holds the subscription.
 	blockedAt time.Time
-	// The topic that this stream reads, for events that other applications wrote.
+	// The topic that this stream reads. A new topic can have the name of a deleted one.
 	topicID [16]byte
 	// No new consumer before this time, with OnFailure "wait".
 	waitUntil time.Time
@@ -48,7 +48,7 @@ type recoveryState struct {
 var (
 	// How long a waiting subscription pauses before it tries the event again.
 	failureWait = 30 * time.Second
-	// How long a stream has to work before the blocked signal clears.
+	// How long a stream has to read its topic before the blocked signal clears.
 	steadyAfter = time.Minute
 	// How long the application has to open an interrupted subscription again. The SDK
 	// waits up to five seconds between its attempts.
@@ -221,33 +221,64 @@ func refused(err error) error {
 	return nil
 }
 
+type topicCheck struct {
+	id  [16]byte
+	err error // why the subscription can never start
+}
+
+// findTopics waits until Kafka has the topic and the quarantine topic. Without the
+// second one, handlers would work on events that the subscription cannot finish.
+func (s *server) findTopics(ctx context.Context, name string, cfg Subscription) topicCheck {
+	var found topicCheck
+	exists := func(topic string) ([16]byte, error) {
+		return awaitTopic(ctx, name, topic, func() ([16]byte, error) { return topicID(ctx, s.producer, topic) })
+	}
+	if found.id, found.err = exists(cfg.Topic); found.err != nil || cfg.QuarantineTopic == "" {
+		return found
+	}
+	if _, err := exists(cfg.QuarantineTopic); err != nil {
+		found.err = status.Errorf(status.Code(err), "the quarantine topic cannot be used: %s", status.Convert(err).Message())
+	}
+	return found
+}
+
+// started notes which topic the stream reads. Attempts belong to events of that topic.
+func (r *recoveryState) started(id [16]byte, now time.Time) {
+	if r.topicID != id {
+		r.topicID, r.tried = id, nil
+	}
+	if !r.blockedAt.IsZero() {
+		r.blockedAt = now // from here on, the stream has to prove that it recovered
+	}
+}
+
 // How long Kafka has to call a topic unknown before the subscription stops. A broker
 // that has just started, or a topic that is brand new, can need a moment.
 var topicWait = 10 * time.Second
 
-// awaitTopic returns why a subscription can never start, or nil if the topic exists.
+// awaitTopic returns the ID of a topic, or why a subscription can never start.
 // The Kafka client would wait for a missing topic without a word. It also hides that
 // it cannot reach Kafka, so the log says that once a minute.
-func awaitTopic(ctx context.Context, name, topic string, ask func() error) error {
+func awaitTopic(ctx context.Context, name, topic string, ask func() ([16]byte, error)) (id [16]byte, err error) {
 	var since, silence, logged time.Time
 	for {
 		asked := time.Now()
-		err := ask()
+		id, err = ask()
 		switch {
 		case err == nil:
-			return nil
+			return id, nil
 		case errors.Is(err, kerr.UnknownTopicOrPartition):
 			silence = time.Time{}
 			if since.IsZero() {
 				since = time.Now()
 			}
 			if time.Since(since) >= topicWait {
-				return status.Errorf(codes.FailedPrecondition, "Kafka has no topic %q", topic)
+				return id, status.Errorf(codes.FailedPrecondition, "Kafka has no topic %q", topic)
 			}
 		case errors.Is(err, kerr.InvalidTopicException):
-			return status.Errorf(codes.FailedPrecondition, "Kafka does not accept %q as the name of a topic", topic)
+			return id, status.Errorf(codes.FailedPrecondition, "Kafka does not accept %q as the name of a topic", topic)
 		case refused(err) != nil:
-			return refused(err)
+			return id, refused(err)
 		default:
 			since = time.Time{} // an outage says nothing about the topic
 			if silence.IsZero() {
@@ -261,25 +292,16 @@ func awaitTopic(ctx context.Context, name, topic string, ask func() error) error
 		}
 		select {
 		case <-ctx.Done():
-			return nil
+			return id, ctx.Err()
 		case <-time.After(min(time.Second, topicWait)):
 		}
 	}
 }
 
 // identify names an event that another application wrote.
-func (r *recoveryState) identify(ctx context.Context, c *kgo.Client, e *pb.Event, record *kgo.Record) error {
+func (r *recoveryState) identify(e *pb.Event, record *kgo.Record) error {
 	if r.topicID == [16]byte{} {
-		wait, cancel := context.WithTimeout(ctx, 3*time.Second)
-		defer cancel()
-		id, err := topicID(wait, c, record.Topic)
-		if err != nil {
-			return status.Error(codes.Unavailable, "Kafka did not answer with the ID of the topic")
-		}
-		if id == [16]byte{} {
-			return status.Error(codes.FailedPrecondition, "Kafka gives the topic no ID, so events without the headers "+idHeader+" and "+sourceHeader+" cannot be told apart")
-		}
-		r.topicID = id
+		return status.Error(codes.FailedPrecondition, "Kafka gives the topic no ID, so events without the headers "+idHeader+" and "+sourceHeader+" cannot be told apart")
 	}
 	foreign(e, r.topicID, record)
 	return nil
