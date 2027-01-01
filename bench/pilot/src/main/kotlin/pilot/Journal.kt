@@ -15,15 +15,19 @@ class Journal(directory: File, name: String) : AutoCloseable {
     override fun close() = out.close()
 
     companion object {
-        fun read(file: File, line: (List<String>) -> Unit) = file.bufferedReader().use { reader ->
+        fun read(file: File, line: (List<String>) -> Unit) = file.reader().use { reader ->
+            val part = CharArray(65536)
             val text = StringBuilder()
             while (true) {
-                val c = reader.read()
-                if (c < 0) break // Without a line end, the line is not complete.
-                if (c == '\n'.code) {
-                    line(text.split('\t'))
+                val length = reader.read(part)
+                if (length < 0) break // Without a line end, the line is not complete.
+                var start = 0
+                for (i in 0 until length) if (part[i] == '\n') {
+                    line(text.append(part, start, i - start).split('\t'))
                     text.clear()
-                } else text.append(c.toChar())
+                    start = i + 1
+                }
+                text.append(part, start, length - start)
             }
         }
     }

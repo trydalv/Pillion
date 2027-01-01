@@ -72,30 +72,29 @@ kubectl apply -k bench/pilot/k8s/local
 ready() { for name in kafka pilot-publisher pilot-consumer pilot-native; do k rollout status "deployment/$name" --timeout=240s; done; }
 ready
 
-# The publisher is never restarted here, so one connection is enough.
-k port-forward deployment/pilot-publisher :8080 > "$work/forward" &
-forward=$!
-for _ in $(seq 30); do
-  port=$(sed -n 's/^Forwarding from 127.0.0.1:\([0-9]*\) .*/\1/p' "$work/forward")
-  if [ -n "$port" ]; then break; fi
-  sleep 1
-done
-if [ -z "$port" ]; then echo "No connection to the publisher" >&2; exit 1; fi
+connect() {
+  if [ -n "$forward" ]; then kill "$forward"; fi
+  : > "$work/$1"
+  kubectl -n pillion-test port-forward "deployment/$1" :8080 > "$work/$1" &
+  forward=$!
+  for _ in $(seq 30); do
+    port=$(sed -n 's/^Forwarding from 127.0.0.1:\([0-9]*\) .*/\1/p' "$work/$1")
+    if [ -n "$port" ]; then return; fi
+    sleep 1
+  done
+  echo "No connection to $1" >&2
+  return 1
+}
+connect pilot-publisher # It is never restarted here, so one connection is enough.
 api() { curl --silent --show-error --fail-with-body --noproxy '*' --max-time 60 "$@"; }
 post() { api -X POST "localhost:$port/$1"; }
 
-# Waits until both readers have everything and the report finds nothing wrong.
-# With a number, that many events must have been sent in the last run.
+# Waits until the report, for example "report?run=abc", finds nothing wrong.
 passes() {
-  local report="" last=""
+  local report=""
   for _ in $(seq 60); do
-    report=$(api "localhost:$port/report")
-    last=$(sed -n "/^Run $run/,\$p" <<< "$report")
-    if [[ "$report" == *"RESULT OK"* && "$last" == *"Reader pillion"* && "$last" == *"Reader native"* &&
-      "$last" == *"Sent ${1:-}"* ]]; then
-      echo "$report"
-      return
-    fi
+    report=$(api "localhost:$port/$1")
+    if [[ "$report" == *"RESULT OK"* ]]; then echo "$report"; return; fi
     sleep 3
   done
   echo "$report"
@@ -127,7 +126,7 @@ docker exec "$cluster-control-plane" sh -c \
 sleep 20
 ready
 post stop
-passes
+passes "report?run=$run"
 
 say "Let the handler fail for one event"
 post 'handler?fail=500'
@@ -138,7 +137,30 @@ for _ in $(seq 60); do
 done
 if [ "${blocked:-false}" != true ]; then echo "The sidecar did not report a blocked event" >&2; exit 1; fi
 # This also proves that the report notices a missing event.
-if api "localhost:$port/report" | grep -q '^RESULT OK'; then echo "The report missed the blocked event" >&2; exit 1; fi
+report=$(api "localhost:$port/report")
+if [[ "$report" == *"RESULT OK"* ]]; then echo "The report missed the blocked event" >&2; exit 1; fi
 post handler
-passes 1000:
+passes report
+
+say "Read the same topic again, like a real one"
+k scale deployment pilot-consumer pilot-native --replicas=0
+for _ in $(seq 90); do
+  if [ -z "$(k get pods -l 'app.kubernetes.io/name in (pilot-consumer,pilot-native)' -o name)" ]; then break; fi
+  sleep 1
+done
+k create configmap real-topic --from-literal=sidecar.json="$(sed 's/pillion-test-pillion/real-pillion/' bench/pilot/k8s/local/sidecar.json)"
+k patch deployment pilot-consumer -p '{"spec":{"replicas":1,"template":{"spec":{
+  "volumes":[{"name":"config","configMap":{"name":"real-topic"}}],
+  "containers":[{"name":"application","env":[{"name":"COUNT_ONLY","value":"true"}]}]}}}}'
+k patch deployment pilot-native -p '{"spec":{"replicas":1,"template":{"spec":{
+  "containers":[{"name":"application","env":[{"name":"COUNT_ONLY","value":"true"},{"name":"GROUP","value":"real-native"}]}]}}}}'
+ready
+for name in pilot-consumer pilot-native; do
+  connect "$name"
+  for path in publish stop handler; do
+    status=$(curl --silent --noproxy '*' --max-time 60 -o /dev/null -w '%{http_code}' -X POST "localhost:$port/$path")
+    if [ "$status" != 404 ]; then echo "$name answers $status to /$path, although it should only read" >&2; exit 1; fi
+  done
+done
+passes report
 say "REHEARSAL_OK"

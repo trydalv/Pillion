@@ -88,22 +88,24 @@ class NativeClient(
             while (!drain.isCompleted) {
                 val page = consumer.poll(Duration.ofMillis(200))
                 joined = consumer.assignment().isNotEmpty()
-                if (page.isEmpty) continue
-                // Events of one lane run after each other, and the lanes run at the same time.
-                val lanes = page.groupBy { r ->
-                    when {
-                        order == "partition" -> r.partition()
-                        order == "key" && r.key() != null -> r.partition() to ByteBuffer.wrap(r.key())
-                        else -> r.partition() to r.offset()
+                if (!page.isEmpty) {
+                    // Events of one lane run after each other, and the lanes run at the same time.
+                    val lanes = page.groupBy { r ->
+                        when {
+                            order == "partition" -> r.partition()
+                            order == "key" && r.key() != null -> r.partition() to ByteBuffer.wrap(r.key())
+                            else -> r.partition() to r.offset()
+                        }
                     }
+                    coroutineScope {
+                        for (lane in lanes.values) launch { for (record in lane) limit.withPermit {
+                            // There is no quarantine here. Skip the event, so that both readers miss the same one.
+                            try { handle(record, handler) } catch (_: RejectEvent) {}
+                        } }
+                    }
+                    consumer.commitSync()
                 }
-                coroutineScope {
-                    for (lane in lanes.values) launch { for (record in lane) limit.withPermit {
-                        // There is no quarantine here. Skip the event, so that both readers miss the same one.
-                        try { handle(record, handler) } catch (_: RejectEvent) {}
-                    } }
-                }
-                consumer.commitSync()
+                if (joined && consumer.assignment().all { consumer.currentLag(it).orElse(1) == 0L }) handler.caughtUp()
             }
         }
         joined = false
@@ -111,15 +113,16 @@ class NativeClient(
 
     private suspend fun handle(record: ConsumerRecord<ByteArray?, ByteArray?>, handler: Handler) {
         val value = record.value()?.let(::decode)
-        if (handler.counts) {
-            // The same name that Pillion gives the event: its own ID if Pillion published it, otherwise its place.
+        if (handler.countOnly) {
+            // Its own ID if Pillion published it, otherwise its place. PillionClient names it in the same way.
             fun header(name: String) = record.headers().lastHeader(name)?.value()?.decodeToString()
             val id = header("sidecar.event-id")
-            val place = if (id == null) "${record.partition()}/${record.offset()}" else "${header("sidecar.source")} $id"
-            return handler.count(place, record.key(), value)
+            val name = if (id == null) "${record.partition()}/${record.offset()}" else Handler.name("${header("sidecar.source")}", id)
+            return handler.count(name, record.key(), value)
         }
         val id = checkNotNull(record.headers().lastHeader(TestId.HEADER)) { "Not written by the test application" }
-        handler.test(TestId.parse(id.value().decodeToString()), value?.let(PilotEvent::from), record.partition(), record.offset())
+        val version = record.value()?.let { bytes -> ids.entries.single { it.value == ByteBuffer.wrap(bytes).getInt(1) }.key }
+        handler.test(TestId.parse(id.value().decodeToString()), record.key(), value?.let(PilotEvent::from), version, record.partition(), record.offset())
     }
 
     override fun ready() = joined
