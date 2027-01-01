@@ -1,0 +1,16 @@
+{
+  "Mode": "local",
+  "Listen": "0.0.0.0:7070",
+  "OpenToNetwork": true,
+  "Broker": "kafka:29092",
+  "Source": "urn:shop:orders",
+  "Catalog": "shop-v1",
+  "Writers": { "order/1": 1 },
+  "WriterSHA256": { "order/1": "478b6f293710699b2f1943f4aa315eb6453c21c47c7361266f87ca2dc37b40ea" },
+  "Destinations": { "orders": "shop-orders" },
+  "Subscriptions": {
+    "billing": { "Topic": "shop-orders", "Group": "billing", "Ordering": "key" }
+  },
+  "PollRecords": 500,
+  "PageSeconds": 10
+}

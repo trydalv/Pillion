@@ -122,6 +122,25 @@ jobs:
           path: sidecar.tar.gz
           if-no-files-found: error
           retention-days: 7
+  # What a newcomer runs first, with the image and the SDK of this commit.
+  example:
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read # to fetch the image
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch the image of this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n sidecar-image
+          docker load -i sidecar.tar.gz
+      - run: examples/test.sh sidecar:ci
   # Runs the sidecar and the test application as pods in a disposable cluster.
   kubernetes:
     runs-on: ubuntu-latest
