@@ -11,7 +11,7 @@ Written on 1 January 2027, after [a fresh look at the whole project](../evidence
 ## Now: the next alpha, before the tests at work
 
 - [x] **Stop in every case.** [Done](../evidence/unfinished-events.md). Count an event that is never finished in time, and one that cannot be moved to quarantine, as a failed attempt. After three, stop and say why. A subscription that makes progress must not stop, even if it is slow.
-- [ ] **Start faster on quiet topics.** Shorten the longest wait for new events from 5 seconds to 500 ms.
+- [x] **Start faster on quiet topics.** [Done](../evidence/quiet-topics.md). Shorten the longest wait for new events from 5 seconds to 500 ms.
 - [ ] **Start from an editor.** Let an application on a laptop reach a sidecar in Docker, only in `local` mode and only when asked for.
 - [ ] **A first hour that works.** One small example with the published image and SDK, one command to start Kafka and the sidecar, and no script from this repository.
 - [ ] **An image for ARM**, for Apple computers and ARM servers.

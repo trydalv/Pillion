@@ -47,7 +47,7 @@ func serveLeader(t *testing.T, cfg Config, stop <-chan struct{}) (*server, pb.Ev
 }
 
 // Only broker 0 has data. The other leaders hold their Fetch until the broker
-// wait expires, five seconds by default. They must not delay broker 0.
+// wait expires. They must not delay broker 0.
 func TestIdleLeaders(t *testing.T) {
 	const topic, count = "leaders-idle", 20
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
@@ -81,6 +81,44 @@ func TestIdleLeaders(t *testing.T) {
 		t.Fatalf("idle leaders delayed a delivery by %v", slowest)
 	}
 	t.Logf("IDLE_LEADERS_OK records=%d slowest_ms=%d", count, slowest.Milliseconds())
+}
+
+// Another pod takes over quiet partitions. Its requests to the same brokers are
+// already under way, and it must not wait long before it asks for the new ones.
+func TestQuietHandover(t *testing.T) {
+	const topic = "leaders-quiet-handover"
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	s, first := leaderServer(t, ctx, topic)
+	_, second := serveLeader(t, s.cfg, ctx.Done())
+	open := func(cl pb.EventServiceClient) pb.EventService_SubscribeClient {
+		sub := subscribe(t, ctx, cl, "ledger", 64)
+		_, err := sub.Recv()
+		check(t, err)
+		return sub
+	}
+	leaves := open(first)
+	stays := open(second)
+	time.Sleep(5 * time.Second) // both have joined, and every partition is quiet
+	drain(t, leaves)
+	finish(t, leaves)
+	began := time.Now()
+	fill(t, ctx, s, topic)
+	for left := 40; left > 0; {
+		m, err := stays.Recv()
+		check(t, err)
+		for _, d := range m.GetBatch().GetRecords() {
+			ack(t, stays, d.Token, pb.Processing_PROCESSING_SUCCESS)
+			left--
+		}
+	}
+	took := time.Since(began)
+	drain(t, stays)
+	finish(t, stays)
+	if took > 4500*time.Millisecond {
+		t.Fatalf("the events of the other pod took %v", took)
+	}
+	t.Logf("QUIET_HANDOVER_OK ms=%d", took.Milliseconds())
 }
 
 // Every leader can now have a full response buffered at once. A poll across

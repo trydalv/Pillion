@@ -10,7 +10,7 @@ import (
 	"github.com/twmb/franz-go/pkg/kfake"
 )
 
-var leaderTopics = []string{"leaders-idle", "leaders-large", "leaders-handover", "leaders-keyed-handover", "leaders-mixed-handover", "leaders-failed-key", "leaders-stopped-key", "leaders-return", "leaders-shutdown", "leaders-outage", "leaders-one-failure", "leaders-stop-failure", "leaders-slow-failure", "leaders-wait", "leaders-publishers", "leaders-unfinished", "leaders-progress", "leaders-missing-app", "leaders-large-reject", "leaders-quarantine", "leaders-too-large", "leaders-too-large-key"}
+var leaderTopics = []string{"leaders-idle", "leaders-quiet-handover", "leaders-large", "leaders-handover", "leaders-keyed-handover", "leaders-mixed-handover", "leaders-failed-key", "leaders-stopped-key", "leaders-return", "leaders-shutdown", "leaders-outage", "leaders-one-failure", "leaders-stop-failure", "leaders-slow-failure", "leaders-wait", "leaders-publishers", "leaders-unfinished", "leaders-progress", "leaders-missing-app", "leaders-large-reject", "leaders-quarantine", "leaders-too-large", "leaders-too-large-key"}
 
 // Eight brokers with two partitions each, using the regular engine build.
 func TestLeaders(t *testing.T) {
@@ -30,7 +30,7 @@ func TestLeaders(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "go", "test", "-race", "-count=1", "-v", "-run", "^(TestIdleLeaders|TestLargeLeaders|TestOrderedHandover|TestKeyedHandover|TestMixedHandover|TestFailedKey|TestStoppedKey|TestReturnUnstarted|TestShutdownReturn|TestOutageStops|TestOneFailureCommitsTheRest|TestStopDuringFailure|TestSlowHandlerDuringFailure|TestFailureWaits|TestAddedPartitions|TestManyPublishers|TestPublisherLimit|TestUnfinishedEvent|TestSlowProgress|TestMissingApplication|TestQuarantineImpossible|TestTooLargeEvent)$", ".")
+	cmd := exec.CommandContext(ctx, "go", "test", "-race", "-count=1", "-v", "-run", "^(TestIdleLeaders|TestQuietHandover|TestLargeLeaders|TestOrderedHandover|TestKeyedHandover|TestMixedHandover|TestFailedKey|TestStoppedKey|TestReturnUnstarted|TestShutdownReturn|TestOutageStops|TestOneFailureCommitsTheRest|TestStopDuringFailure|TestSlowHandlerDuringFailure|TestFailureWaits|TestAddedPartitions|TestManyPublishers|TestPublisherLimit|TestUnfinishedEvent|TestSlowProgress|TestMissingApplication|TestQuarantineImpossible|TestTooLargeEvent)$", ".")
 	cmd.Dir = ".."
 	cmd.Env = append(os.Environ(), "LEADER_SIMULATOR="+c.ListenAddrs()[0])
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
