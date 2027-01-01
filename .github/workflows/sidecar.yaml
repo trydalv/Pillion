@@ -103,13 +103,17 @@ jobs:
         with:
           persist-credentials: false
       - run: go -C engine/simulator test -count=1 -v -run '^(TestLeaders|TestAccess|TestLeaderChange|TestSilentLeader)$' .
+      # The sidecar says which version it is. A release has the number from its tag.
       - run: |
-          docker build -f deployment/confluent/Dockerfile -t sidecar:ci .
+          [ "$GITHUB_REF_TYPE" = tag ] && version=${GITHUB_REF_NAME#v} || version=dev-${GITHUB_SHA::12}
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - run: |
+          docker build -f deployment/confluent/Dockerfile --build-arg VERSION -t sidecar:ci .
           docker save sidecar:ci | gzip > sidecar.tar.gz
       - name: Rebuild the sidecar outside the image and compare
         run: |
           docker cp "$(docker create sidecar:ci):/sidecar" "$RUNNER_TEMP/image"
-          CGO_ENABLED=0 go -C engine build -trimpath -buildvcs=false -o "$RUNNER_TEMP/runner" .
+          CGO_ENABLED=0 go -C engine build -trimpath -buildvcs=false -ldflags "-X main.version=$VERSION" -o "$RUNNER_TEMP/runner" .
           sha256sum "$RUNNER_TEMP/image" "$RUNNER_TEMP/runner"
           cmp "$RUNNER_TEMP/image" "$RUNNER_TEMP/runner"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

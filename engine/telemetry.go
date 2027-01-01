@@ -52,7 +52,9 @@ func newTelemetry() *telemetry {
 		seconds:  prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "sidecar_operation_seconds", Help: "Elapsed time per batch or commit.", Buckets: []float64{.001, .005, .01, .025, .05, .1, .25, .5, 1, 3, 10, 30}}, []string{"binding", "operation"}),
 		age:      prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "sidecar_oldest_fetch_age_seconds", Help: "Age of the oldest timestamp in each nonempty fetch.", Buckets: []float64{1, 10, 60, 300, 1800, 3600, 21600, 86400, 604800}}, []string{"binding"}),
 	}
-	m.registry.MustRegister(m.counts, m.active, m.inflight, m.blocked, m.seconds, m.age, collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
+	build := prometheus.NewGauge(prometheus.GaugeOpts{Name: "sidecar_build_info", Help: "Always 1. The label has the version of the sidecar.", ConstLabels: prometheus.Labels{"version": version}})
+	build.Set(1)
+	m.registry.MustRegister(build, m.counts, m.active, m.inflight, m.blocked, m.seconds, m.age, collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	return m
 }
 func (m *telemetry) count(binding, operation, result string, n int) {

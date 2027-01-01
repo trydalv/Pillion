@@ -17,6 +17,12 @@ On 1 January 2027, both parts were rebuilt from the release tag on another machi
 
 The Gradle module file differed in one line, which names the Gradle version. The rebuild used 8.14.9 instead of the project's 8.13. The Maven description, the `.pom` file, was not compared, because Maven Central limited the downloads.
 
+After this version the program also contains its own version number. To get the same file, build it with Go 1.27.5 and that number:
+
+```bash
+CGO_ENABLED=0 go -C engine build -trimpath -buildvcs=false -ldflags "-X main.version=VERSION" -o sidecar .
+```
+
 ## Published 0.1.0-alpha.1
 
 The SDK was rebuilt from the release tag and compared with the files on Maven Central.
