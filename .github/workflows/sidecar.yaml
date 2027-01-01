@@ -108,24 +108,36 @@ jobs:
           [ "$GITHUB_REF_TYPE" = tag ] && version=${GITHUB_REF_NAME#v} || version=dev-${GITHUB_SHA::12}
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - run: |
-          docker build -f deployment/confluent/Dockerfile --build-arg VERSION -t sidecar:ci .
-          docker save sidecar:ci | gzip > sidecar.tar.gz
+          for arch in amd64 arm64; do
+            docker build --platform linux/$arch -f deployment/confluent/Dockerfile --build-arg VERSION -t sidecar:$arch .
+          done
+          docker save sidecar:amd64 sidecar:arm64 | gzip > sidecar.tar.gz
       - name: Rebuild the sidecar outside the image and compare
         run: |
-          docker cp "$(docker create sidecar:ci):/sidecar" "$RUNNER_TEMP/image"
-          CGO_ENABLED=0 go -C engine build -trimpath -buildvcs=false -ldflags "-X main.version=$VERSION" -o "$RUNNER_TEMP/runner" .
-          sha256sum "$RUNNER_TEMP/image" "$RUNNER_TEMP/runner"
-          cmp "$RUNNER_TEMP/image" "$RUNNER_TEMP/runner"
+          for arch in amd64 arm64; do
+            [ "$(docker image inspect sidecar:$arch --format '{{.Architecture}}')" = "$arch" ]
+            docker cp "$(docker create --platform linux/$arch sidecar:$arch):/sidecar" "$RUNNER_TEMP/image-$arch"
+            CGO_ENABLED=0 GOARCH=$arch go -C engine build -trimpath -buildvcs=false -ldflags "-X main.version=$VERSION" -o "$RUNNER_TEMP/runner-$arch" .
+            sha256sum "$RUNNER_TEMP/image-$arch" "$RUNNER_TEMP/runner-$arch"
+            cmp "$RUNNER_TEMP/image-$arch" "$RUNNER_TEMP/runner-$arch"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sidecar-image
           path: sidecar.tar.gz
           if-no-files-found: error
           retention-days: 7
-  # What a newcomer runs first, with the image and the SDK of this commit.
+  # What a newcomer runs first, with the image and the SDK of this commit. The second
+  # machine has an ARM processor, like Apple computers.
   example:
     needs: image
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-latest, arch: amd64 }
+          - { runner: ubuntu-24.04-arm, arch: arm64 }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     permissions:
       actions: read # to fetch the image
@@ -140,7 +152,7 @@ jobs:
         run: |
           gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n sidecar-image
           docker load -i sidecar.tar.gz
-      - run: examples/test.sh sidecar:ci
+      - run: examples/test.sh sidecar:${{ matrix.arch }}
   # Runs the sidecar and the test application as pods in a disposable cluster.
   kubernetes:
     runs-on: ubuntu-latest

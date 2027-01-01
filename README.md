@@ -132,7 +132,6 @@ These are the limits today, sorted by what happens with them. If you run into on
 
 | Next, before a first pilot | How it is today |
 | --- | --- |
-| **ARM processors** | The image is for Linux x86-64. |
 | **Proof in production** | It has not run with real users. It has run [on a small Kubernetes cluster](docs/evidence/kubernetes.md), but the Confluent Cloud login, its [template](deployment/confluent/README.md) and [autoscaling](#autoscaling) have not been tried on a live one. |
 
 | Later | How it is today |
@@ -210,7 +209,7 @@ dependencies {
 }
 ```
 
-**The sidecar image** is on GitHub's container registry. It runs on Linux x86-64.
+**The sidecar image** is on GitHub's container registry. It runs on Linux x86-64, and from version 0.1.0-alpha.3 also on ARM, such as Apple computers with Docker.
 
 ```bash
 docker pull ghcr.io/trydalv/pillion:0.1.0-alpha.2

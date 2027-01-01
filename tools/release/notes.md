@@ -23,7 +23,7 @@
 implementation("io.github.trydalv:pillion-kotlin:@VERSION@")
 ```
 
-**Sidecar image**, for Linux x86-64:
+**Sidecar image**, for Linux on x86-64 and ARM:
 
 ```bash
 docker pull ghcr.io/trydalv/pillion:@VERSION@

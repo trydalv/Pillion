@@ -63,17 +63,7 @@ These names are examples. Follow your own naming rules.
 4. Get the sidecar image, as described below.
 5. Create the two Kubernetes Secrets from the [template](../../deployment/confluent/README.md#replace-at-work) with `kubectl create secret`, and keep them out of Git and Argo CD. Use `--from-file`, so that the values do not end up in your shell history.
 
-Use `0.1.0-alpha.2` or later for both the SDK and the sidecar. The first alpha lacks order per key, the clear error messages and much of what is tested here.
-
-**On a Mac with an Apple chip, build the image yourself.** The published one is for x86-64. On an Apple chip it runs only in an emulator, if at all, and the numbers in part E would mean nothing. Check out the tag of the version you test, and run:
-
-```bash
-docker build -f deployment/confluent/Dockerfile -t pillion:local .
-```
-
-Use `pillion:local` with `imagePullPolicy: IfNotPresent` in the pod and in the preflight job. Some local clusters need one more step to see the image, such as `kind load docker-image pillion:local`. This build has not been tried on an Apple chip yet, only compiled for it, so the first try is a test too.
-
-**On a Mac with an Intel chip,** use the published image by its digest.
+Use `0.1.0-alpha.3` or later for both the SDK and the sidecar, and use the published image by its digest. It runs on Macs with an Apple chip and with an Intel chip. In the second alpha, a handler that is always too slow gets the same event again without end, and the image does not run on an Apple chip without an emulator.
 
 ### The test application
 

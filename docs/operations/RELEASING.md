@@ -24,7 +24,7 @@ Published Maven versions can never be changed or removed. Test first and use a n
 6. Review the draft on the GitHub releases page and publish it. The [layout](../../tools/release/notes.md) is filled in for you. Shorten the list of changes if it is long.
 7. Put the new version in the [README](../../README.md) and its [version badge](../assets/version.svg). Search for the old number, and keep it where the text is about that version.
 
-The workflow uploads the SDK first because an upload can still be dropped. If Maven Central rejects it, nothing else is published. The published image is the one the checks built and tested. It supports Linux on x86-64 only.
+The workflow uploads the SDK first because an upload can still be dropped. If Maven Central rejects it, nothing else is published. The published images are the ones the checks built and tested, one for x86-64 and one for ARM. Docker picks the right one for the version. The tags that end in `-amd64` and `-arm64` are its two parts.
 
 If a step after the SDK upload fails, drop the deployment in the portal before running the job again.
 

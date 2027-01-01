@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -27,14 +28,14 @@ type pkg struct {
 	Module        *module
 }
 
-func listPackages(dir string) ([]pkg, error) {
+func listPackages(dir, arch string) ([]pkg, error) {
 	cmd := exec.Command("go", "list", "-mod=readonly", "-deps", "-json=ImportPath,Standard,Module,Imports,Deps", "./...")
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GOWORK=off", "GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0")
+	cmd.Env = append(os.Environ(), "GOWORK=off", "GOOS=linux", "GOARCH="+arch, "CGO_ENABLED=0")
 	cmd.Stderr = os.Stderr
 	data, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("go list %s: %w", dir, err)
+		return nil, fmt.Errorf("go list %s for %s: %w", dir, arch, err)
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
 	var graph []pkg
@@ -46,6 +47,29 @@ func listPackages(dir string) ([]pkg, error) {
 		graph = append(graph, v)
 	}
 	return graph, nil
+}
+
+// checkBuilds reads the packages for both processors of the image. They have to use the
+// same modules, so that one inventory is enough.
+func (p policy) checkBuilds(scope, dir string) ([]string, error) {
+	var first []string
+	for _, arch := range []string{"amd64", "arm64"} {
+		graph, err := listPackages(dir, arch)
+		if err != nil {
+			return nil, err
+		}
+		entries, err := p.checkGo(scope, graph)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", arch, err)
+		}
+		slices.Sort(entries)
+		if first == nil {
+			first = entries
+		} else if !slices.Equal(first, entries) {
+			return nil, fmt.Errorf("%s: the builds for amd64 and arm64 use different modules", scope)
+		}
+	}
+	return first, nil
 }
 
 func (p policy) checkGo(scope string, graph []pkg) ([]string, error) {
