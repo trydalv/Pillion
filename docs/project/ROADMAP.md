@@ -4,11 +4,11 @@
 
 Written on 1 January 2027, after [a fresh look at the whole project](../evidence/fresh-look.md). These are plans without dates, not promises. The order matters more than the speed.
 
-**Where Pillion is.** The core does what it promises on local Kafka and on a small Kubernetes cluster: nothing was lost in any test, order holds and it keeps up with a native client when handlers do real work. Two alphas are published. It has not been used by anyone outside the project, run against Confluent Cloud or handled a real workload.
+**Where Pillion is.** The core does what it promises on local Kafka and on a small Kubernetes cluster: nothing was lost in any test, order holds and it keeps up with a native client when handlers do real work. Three alphas are published. It has not been used by anyone outside the project, run against Confluent Cloud or handled a real workload.
 
 **What it should be known for.** A receipt for every event you publish, order per key, a clear stop when something is wrong, and the same behavior in every service. Raw speed is not the goal. An easy start is.
 
-## Now: the next alpha, before the tests at work
+## Done in alpha 3
 
 - [x] **Stop in every case.** [Done](../evidence/unfinished-events.md). Count an event that is never finished in time, and one that cannot be moved to quarantine, as a failed attempt. After three, stop and say why. A subscription that makes progress must not stop, even if it is slow.
 - [x] **Start faster on quiet topics.** [Done](../evidence/quiet-topics.md). Shorten the longest wait for new events from 5 seconds to 500 ms.
