@@ -85,6 +85,10 @@ func (s *server) open(o *pb.Open, kind, topic string) (*pb.Opened, error) {
 	}
 	return &pb.Opened{Session: id, Limits: &pb.Limits{MaxFrameBytes: session.MaxFrame, MaxEventBytes: session.MaxEvent, MaxBatchRecords: session.MaxBatch, Ceiling: &pb.Window{Records: session.MaxRecords, BytesLimit: session.MaxBytes}}}, nil
 }
+
+// The build of the image sets this. See deployment/confluent/Dockerfile.
+var version = "dev"
+
 func main() {
 	action := flag.String("action", "serve", "serve, check, preflight, or probe")
 	requireCloud := flag.Bool("require-cloud", false, "reject local mode")
@@ -149,7 +153,7 @@ func main() {
 			cancel()
 		}
 	}()
-	slog.Info("serving", "listen", listener.Addr().String(), "metrics", c.MetricsListen, "tracing", c.OTLP != "")
+	slog.Info("serving", "version", version, "listen", listener.Addr().String(), "metrics", c.MetricsListen, "tracing", c.OTLP != "")
 	<-ctx.Done()
 	s.shutdown(g, 15*time.Second)
 }

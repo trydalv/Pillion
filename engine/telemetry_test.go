@@ -77,7 +77,7 @@ func TestTelemetry(t *testing.T) {
 	}
 	w := httptest.NewRecorder()
 	m.handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
-	if w.Code != 200 || strings.Contains(w.Body.String(), "private") || !strings.Contains(w.Body.String(), `sidecar_events_total{binding="ledger",operation="deliver",result="sent"} 1`) {
+	if w.Code != 200 || strings.Contains(w.Body.String(), "private") || !strings.Contains(w.Body.String(), `sidecar_events_total{binding="ledger",operation="deliver",result="sent"} 1`) || !strings.Contains(w.Body.String(), `sidecar_build_info{version="dev"} 1`) {
 		t.Fatal("metrics")
 	}
 	g.Stop()
