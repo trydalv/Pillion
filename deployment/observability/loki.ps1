@@ -5,7 +5,7 @@ $ProgressPreference = 'SilentlyContinue'
 # A new event in the sidecar belongs in one of these lists.
 $alerts = [ordered]@{
     KafkaSidecarRetentionRisk = 'offset_missing','offset_out_of_range','retention_risk'
-    KafkaSidecarProcessingBlocked = 'handler_outage','publish_refused','quarantine_uncertain','record_blocked','subscription_stopped','subscription_waiting'
+    KafkaSidecarProcessingBlocked = 'handler_outage','kafka_unreachable','publish_refused','quarantine_refused','quarantine_uncertain','record_blocked','subscription_missing','subscription_stopped','subscription_waiting'
     KafkaSidecarQuarantined = @('quarantine_confirmed')
 }
 $silent = 'consumer_lost','consumer_resumed','handler_failed','handler_failed_more','subscription_closed','subscription_interrupted'

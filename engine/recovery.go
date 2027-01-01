@@ -39,6 +39,10 @@ type recoveryState struct {
 	// The last reason why a stream ended that the SDK opens again by itself.
 	lastEnd   string
 	endLogged time.Time
+	// Attempts at events that no stream has finished yet, for the next one.
+	tried map[delivery.Position]int
+	// Runs out if the application never opens the subscription again.
+	absent *time.Timer
 }
 
 var (
@@ -46,6 +50,9 @@ var (
 	failureWait = 30 * time.Second
 	// How long a stream has to work before the blocked signal clears.
 	steadyAfter = time.Minute
+	// How long the application has to open an interrupted subscription again. The SDK
+	// waits up to five seconds between its attempts.
+	absentAfter = 30 * time.Second
 )
 
 var waiting = status.Error(codes.Unavailable, "waiting after failed attempts")
@@ -63,6 +70,19 @@ func (r *recoveryState) recovered(m *telemetry, name string, now time.Time) {
 		r.blockedAt = time.Time{}
 		m.block(name, 0)
 	}
+}
+
+// carry remembers the attempts at an event for the next stream. Without that, an
+// event that no stream can finish would start from the beginning each time.
+func (r *recoveryState) carry(record *kgo.Record, tries int) {
+	if r.tried == nil || len(r.tried) >= 1000 { // other pods may finish some of them
+		r.tried = map[delivery.Position]int{}
+	}
+	r.tried[position(record)] = tries
+}
+
+func position(r *kgo.Record) delivery.Position {
+	return delivery.Position{Partition: r.Partition, Offset: r.Offset}
 }
 
 // failed logs an attempt. In an outage every event fails, so there is a limit.
@@ -110,6 +130,60 @@ func (s *server) giveUp(ctx context.Context, name string, cfg Subscription, stat
 	return status.Error(codes.Aborted, f.reason)
 }
 
+// expired ends a page that ran out of time. The event that the application has had
+// for the longest counts as failed, and the last attempt ends the subscription.
+// Events behind it may not have started, so they keep their attempts.
+func (s *server) expired(ctx context.Context, name string, cfg Subscription, state *recoveryState, p *poll) error {
+	oldest, ok := p.Oldest()
+	if !ok {
+		return status.Error(codes.DeadlineExceeded, "poll processing expired")
+	}
+	r, now := p.records[oldest.Index], time.Now()
+	s.metrics.count(name, "handler", "timeout", 1)
+	state.failed(name, r, decision{tries: oldest.Attempt, reason: "TIMEOUT"}, now)
+	if oldest.Attempt < delivery.MaxAttempts {
+		state.carry(r, oldest.Attempt)
+		return status.Error(codes.DeadlineExceeded, "poll processing expired")
+	}
+	s.blockEvent(name, state, r, oldest.Attempt, now)
+	return s.giveUp(ctx, name, cfg, state, &failure{fmt.Sprintf("the event at partition %d offset %d was not finished within %d seconds, %d times",
+		r.Partition, r.Offset, s.cfg.PageSeconds, oldest.Attempt), oldest.Token})
+}
+
+// blockEvent records that an event had its last attempt.
+func (s *server) blockEvent(name string, state *recoveryState, r *kgo.Record, tries int, now time.Time) {
+	delete(state.tried, position(r)) // it starts from the beginning after a repair
+	s.metrics.count(name, "recovery", "blocked", 1)
+	log.Printf("event=record_blocked subscription=%q partition=%d offset=%d attempts=%d", name, r.Partition, r.Offset, tries)
+	state.block(s.metrics, name, now)
+}
+
+// expect watches for the application after an interruption. A handler that never
+// returns keeps the SDK from opening the subscription again, and nobody would notice.
+func (s *server) expect(name string, state *recoveryState) {
+	state.absent = time.AfterFunc(absentAfter, func() {
+		owner := &subscriptionOwner{ctx: context.Background()}
+		owner.closing.Store(true) // the SDK tries again if it comes just now
+		if _, busy := s.active.LoadOrStore(name, owner); busy {
+			return
+		}
+		defer s.active.Delete(name)
+		select {
+		case <-s.stop:
+			return
+		default:
+		}
+		log.Printf("event=subscription_missing subscription=%q seconds=%d", name, int(absentAfter/time.Second))
+		state.block(s.metrics, name, time.Now())
+	})
+}
+
+// interrupted tells whether the SDK opens the subscription again by itself.
+func interrupted(err error) bool {
+	code := status.Code(err)
+	return err != waiting && (code == codes.Unavailable || code == codes.DeadlineExceeded)
+}
+
 // ended says why a stream is over. After some errors the SDK opens the next one by
 // itself, so the same reason comes only once a minute. Any other error needs
 // somebody to act, and the signal stays until the subscription works again.
@@ -122,7 +196,7 @@ func (r *recoveryState) ended(m *telemetry, name string, err error, left bool, n
 		log.Printf("event=subscription_closed subscription=%q reason=drained", name)
 	case err == waiting:
 		// Already in the log as subscription_waiting.
-	case code == codes.Unavailable || code == codes.DeadlineExceeded:
+	case interrupted(err):
 		if reason.Message() != r.lastEnd || now.Sub(r.endLogged) >= time.Minute {
 			r.lastEnd, r.endLogged = reason.Message(), now
 			log.Printf("event=subscription_interrupted subscription=%q reason=%q", name, reason.Message())
@@ -152,15 +226,18 @@ func refused(err error) error {
 var topicWait = 10 * time.Second
 
 // awaitTopic returns why a subscription can never start, or nil if the topic exists.
-// The Kafka client would wait for a missing topic without a word.
-func awaitTopic(ctx context.Context, topic string, ask func() error) error {
-	var since time.Time
+// The Kafka client would wait for a missing topic without a word. It also hides that
+// it cannot reach Kafka, so the log says that once a minute.
+func awaitTopic(ctx context.Context, name, topic string, ask func() error) error {
+	var since, silence, logged time.Time
 	for {
+		asked := time.Now()
 		err := ask()
 		switch {
 		case err == nil:
 			return nil
 		case errors.Is(err, kerr.UnknownTopicOrPartition):
+			silence = time.Time{}
 			if since.IsZero() {
 				since = time.Now()
 			}
@@ -173,6 +250,14 @@ func awaitTopic(ctx context.Context, topic string, ask func() error) error {
 			return refused(err)
 		default:
 			since = time.Time{} // an outage says nothing about the topic
+			if silence.IsZero() {
+				silence = asked
+			}
+			now := time.Now()
+			if ctx.Err() == nil && now.Sub(silence) >= topicWait && now.Sub(logged) >= time.Minute {
+				logged = now
+				log.Printf("event=kafka_unreachable subscription=%q reason=%s seconds=%d", name, failureReason(err), int(now.Sub(silence)/time.Second))
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -345,8 +430,8 @@ func (s *server) quarantine(ctx context.Context, name string, cfg Subscription, 
 		Timestamp: r.Timestamp, Source: e.Source, ID: e.Id, Writer: e.Writer, Catalog: s.cfg.Catalog, Reason: "HANDLER_REJECTED",
 		Attempts: attempts, Key: r.Key, Value: r.Value, Headers: r.Headers}
 	value, err := json.Marshal(q)
-	if err != nil || len(value) > 2<<20 {
-		return status.Error(codes.ResourceExhausted, "quarantine envelope too large")
+	if err != nil {
+		return err
 	}
 	record := &kgo.Record{Topic: cfg.QuarantineTopic, Key: q.identity(), Value: value}
 	wait, cancel := context.WithDeadline(ctx, p.deadline)
@@ -358,14 +443,32 @@ func (s *server) quarantine(ctx context.Context, name string, cfg Subscription, 
 	case <-wait.Done():
 		err = wait.Err()
 	}
+	if problem := quarantineProblem(err); problem != "" {
+		s.metrics.count(name, "quarantine", "refused", 1)
+		log.Printf("event=quarantine_refused subscription=%q partition=%d offset=%d reason=%q", name, r.Partition, r.Offset, problem)
+		return err
+	}
 	if err != nil {
 		s.metrics.count(name, "quarantine", "uncertain", 1)
 		log.Printf("event=quarantine_uncertain subscription=%q partition=%d offset=%d", name, r.Partition, r.Offset)
-		return status.Error(codes.Unavailable, "quarantine unconfirmed")
+		return err
 	}
 	s.metrics.count(name, "quarantine", "confirmed", 1)
 	log.Printf("event=quarantine_confirmed subscription=%q partition=%d offset=%d", name, r.Partition, r.Offset)
 	return nil
+}
+
+// quarantineProblem recognizes answers that another attempt cannot change.
+func quarantineProblem(err error) string {
+	switch {
+	case errors.Is(err, kerr.MessageTooLarge):
+		return "it is too large for quarantine"
+	case errors.Is(err, kerr.UnknownTopicOrPartition), errors.Is(err, kerr.UnknownTopicID):
+		return "Kafka does not have the quarantine topic"
+	case errors.Is(err, kerr.TopicAuthorizationFailed):
+		return "Kafka does not allow the sidecar to write to the quarantine topic"
+	}
+	return ""
 }
 
 type decision struct {
@@ -440,7 +543,7 @@ func (s *server) resolve(ctx context.Context, name string, cfg Subscription, sta
 		}
 		r := p.records[d.index]
 		state.failed(name, r, d, now)
-		if d.result == delivery.Reject && quarantines && state.breaker.Fail(delivery.Position{Partition: r.Partition, Offset: r.Offset}, now) {
+		if d.result == delivery.Reject && quarantines && state.breaker.Fail(position(r), now) {
 			outage = &failure{"five events were rejected within ten seconds", d.token}
 		}
 	}
@@ -451,27 +554,35 @@ func (s *server) resolve(ctx context.Context, name string, cfg Subscription, sta
 		return s.giveUp(ctx, name, cfg, state, outage)
 	}
 	for _, d := range work {
+		r, problem := p.records[d.index], ""
 		if d.result == delivery.Reject && quarantines {
-			if err := s.quarantine(ctx, name, cfg, p, d.index, d.tries); err != nil {
-				return err
+			if err := s.quarantine(ctx, name, cfg, p, d.index, d.tries); err == nil {
+				d.result = delivery.Success
+			} else if problem = quarantineProblem(err); problem == "" {
+				if ctx.Err() != nil || d.tries < delivery.MaxAttempts {
+					state.carry(r, d.tries)
+					return status.Error(codes.Unavailable, "quarantine unconfirmed")
+				}
+				problem = fmt.Sprintf("Kafka did not confirm it in quarantine, %d times", d.tries)
 			}
-			d.result = delivery.Success
 		}
 		if err := p.Resolve(d.token, d.result, now); errors.Is(err, delivery.ErrBlocked) {
-			r := p.records[d.index]
-			s.metrics.count(name, "recovery", "blocked", 1)
-			log.Printf("event=record_blocked subscription=%q partition=%d offset=%d attempts=%d", name, r.Partition, r.Offset, d.tries)
-			state.block(s.metrics, name, now)
+			s.blockEvent(name, state, r, d.tries, now)
 			if p.failure == nil {
 				reason := fmt.Sprintf("the event at partition %d offset %d failed %d times", r.Partition, r.Offset, d.tries)
 				if d.result == delivery.Reject {
 					reason = fmt.Sprintf("the event at partition %d offset %d was rejected", r.Partition, r.Offset)
+				}
+				if problem != "" {
+					reason += ", and " + problem
 				}
 				p.failure = &failure{reason, d.token}
 			}
 			p.Block(d.token)
 		} else if err != nil {
 			return fmt.Errorf("delivery result: %w", err)
+		} else if d.result == delivery.Success {
+			delete(state.tried, position(r))
 		}
 	}
 	return nil

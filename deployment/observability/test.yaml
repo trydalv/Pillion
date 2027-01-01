@@ -30,7 +30,7 @@ tests:
         exp_alerts: &blocked
           - exp_labels: {namespace: dev, workload: worker, binding: orders, severity: critical}
             exp_annotations:
-              summary: orders has stopped or waits. Look for subscription_stopped or subscription_waiting in the log
+              summary: orders has stopped or waits. Look for subscription_stopped, subscription_waiting or subscription_missing in the log
       - eval_time: 5m
         alertname: SidecarSubscriptionBlocked
         exp_alerts: *blocked

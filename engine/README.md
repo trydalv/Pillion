@@ -32,7 +32,7 @@ Run `go run . local.json` from this directory with a reachable development broke
 | Destinations | Logical publisher names mapped to pre-existing Kafka topics |
 | Subscriptions | Up to eight local bindings with topic, unique group and explicit [`partition`, `key` or `none`](../docs/design/ARCHITECTURE.md#order-and-throughput) ordering |
 | PollRecords | Records per page, at most 500. Reduce for large events or slow ordered handlers |
-| PageSeconds | Processing budget of 1–15 seconds per poll including retries and commits |
+| PageSeconds | Processing budget of 1–15 seconds per poll including retries and commits. An event that is not finished in time [counts as a failed attempt](../docs/operations/RECOVERY.md#failure-handling). |
 
 ## Delivery policy
 

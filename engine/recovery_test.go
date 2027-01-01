@@ -139,6 +139,24 @@ func TestFailedQuarantine(t *testing.T) {
 		t.Fatal("unconfirmed quarantine advanced", err)
 	}
 	p.Commit(func([]int) error { t.Fatal("committed failed quarantine"); return nil })
+	// Each stream gets one try, and the third one is the last.
+	s.metrics = newTelemetry()
+	state := &recoveryState{}
+	for attempt := 1; attempt <= 3; attempt++ {
+		p, b := failingPage(t, 1)
+		if tries := state.tried[position(p.records[0])]; tries != attempt-1 {
+			t.Fatal("attempts forgotten", tries)
+		}
+		p.Tried(0, attempt)
+		err = s.resolve(context.Background(), "example", Subscription{Ordering: "none", QuarantineTopic: "quarantine"}, state, p, b)
+		if attempt < 3 && status.Code(err) != codes.Unavailable {
+			t.Fatal(attempt, err)
+		}
+		if attempt == 3 && (err != nil || !p.Stalled() || p.failure.reason != "the event at partition 0 offset 0 was rejected, and Kafka did not confirm it in quarantine, 3 times" || len(state.tried) != 0) {
+			t.Fatal("never stops", err, p.failure)
+		}
+		p.Commit(func([]int) error { t.Fatal("committed failed quarantine"); return nil })
+	}
 }
 func TestInvalidResultBatch(t *testing.T) {
 	p, b := failingPage(t, 2)

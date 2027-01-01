@@ -88,7 +88,7 @@ Each number comes from a test on a single machine between 29 December 2026 and 1
 | **Tell you what happened to every event:** published, rejected or unknown | A separate reader compared the receipts with Kafka in [**21 test runs**](docs/evidence/publish-limits.md#after-the-change) and found no difference |
 | **Keep the order you choose:** [strict, per key or none](#choose-an-order) | [**19,200 events**](docs/evidence/order-per-key.md#safety-checks) stayed in order while partitions moved between two sidecars, on simulated Kafka |
 | **Keep events safe in a crash.** Unfinished events are delivered again. | Every code change is tested by killing a broker, the application and the sidecar. One run accounted for [**all 14,400**](docs/evidence/M6-local.md#repeat-with-m7-changes) events. |
-| **Stop early when a handler keeps failing**, and [tell you why](sdk/README.md#when-a-handler-fails) | With every event failing, a subscription stopped after [**0.2 to 0.4 seconds**](docs/evidence/handler-failures.md#results) in 24 runs on simulated Kafka, and nothing was lost. |
+| **Stop early when a handler keeps failing or never finishes**, and [tell you why](sdk/README.md#when-a-handler-fails) | With every event failing, a subscription stopped after [**0.2 to 0.4 seconds**](docs/evidence/handler-failures.md#results) in 24 runs on simulated Kafka, and nothing was lost. |
 | **Carry on after a broker failure** | [**5 to 14 seconds**](docs/evidence/leader-change.md#with-the-whole-sidecar) of pause in 9 runs with a killed broker, and nothing missing or repeated |
 | **Publish what any Kafka client can read** | A Java client read every event, and [**127 of 127**](docs/evidence/compatibility.md#local-result) events with a key were in the same partition as its own |
 | **Fit into a small pod** | The sidecar peaked at [**163 MiB**](docs/evidence/order-per-key.md#memory-and-broker-failures) with typical events and 311 MiB with extremely compressible ones. The template allows 512 MiB. |
@@ -132,7 +132,6 @@ These are the limits today, sorted by what happens with them. If you run into on
 
 | Next, before a first pilot | How it is today |
 | --- | --- |
-| **Stop in every case** | A handler that always needs more than 10 seconds [gets the same event again without end](docs/evidence/fresh-look.md#what-did-not-hold-up), without a clear error. So does one that rejects an event which cannot be set aside, because the quarantine topic is missing or the event is very large. |
 | **Start from your editor** | The sidecar accepts connections only from inside its own container or pod. An application that runs directly on your computer cannot reach it in Docker. |
 | **ARM processors** | The image is for Linux x86-64. |
 | **Proof in production** | It has not run with real users. It has run [on a small Kubernetes cluster](docs/evidence/kubernetes.md), but the Confluent Cloud login, its [template](deployment/confluent/README.md) and [autoscaling](#autoscaling) have not been tried on a live one. |
@@ -145,7 +144,7 @@ These are the limits today, sorted by what happens with them. If you run into on
 
 | Nothing decided yet | How it is today |
 | --- | --- |
-| **Slow events** | The sidecar takes up to **500 events** at a time and finishes them before it takes more. After **10 seconds**, or 15 if you set it, unfinished events are delivered again. |
+| **Slow events** | The sidecar takes up to **500 events** at a time and finishes them before it takes more. After **10 seconds**, or 15 if you set it, unfinished events are delivered again. One that is not finished [three times](docs/evidence/unfinished-events.md) stops the subscription. |
 | **Publishing speed** | It reaches [**77%**](docs/evidence/benchmark-comparison.md#as-fast-as-possible) of a native client's rate. Each stream waits until one batch is confirmed before it sends the next. |
 | **Long Kafka outages** | After about **15 seconds** without Kafka, receipts can be unknown. After about **25 seconds**, events can be delivered again. |
 

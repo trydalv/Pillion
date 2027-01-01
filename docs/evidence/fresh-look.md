@@ -2,7 +2,7 @@
 
 1 January 2027 · Version 0.1.0-alpha.2 · [Roadmap](../project/ROADMAP.md)
 
-All code, guides and plans were read again, and everything that looked wrong was tried out. This page has what the trials showed. The faults are still there. The fixes come with regular tests.
+All code, guides and plans were read again, and everything that looked wrong was tried out. This page has what the trials showed on that version. The [roadmap](../project/ROADMAP.md) shows what has been fixed since.
 
 ## What did not hold up
 

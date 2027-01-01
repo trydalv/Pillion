@@ -26,6 +26,7 @@ type entry struct {
 	lane  int // an ordered page has at most one unfinished record per lane
 	done  bool
 	token string
+	sent  int // the order in which the application got them
 	tries int
 	ready time.Time
 }
@@ -42,6 +43,7 @@ type Page struct {
 	seen      []int // the last round that reached each lane
 	round     int
 	active    map[string]int
+	sent      int
 	window    *session.Window
 	ordered   bool
 	remaining int
@@ -126,7 +128,8 @@ func (p *Page) Next(now time.Time, limit int) ([]Dispatch, error) {
 		}
 		bytes += e.Size + 64
 		e.tries++
-		e.token = token
+		p.sent++
+		e.token, e.sent = token, p.sent
 		p.active[token] = i
 		out = append(out, Dispatch{i, token, e.tries})
 	}
@@ -169,6 +172,22 @@ func (p *Page) Resolve(token string, result Outcome, now time.Time) error {
 	}
 	return nil
 }
+
+// Tried carries over attempts that an earlier page could not finish.
+func (p *Page) Tried(index, tries int) { p.entries[index].tries = tries }
+
+// Oldest is the unfinished event that the application has had for the longest. It
+// starts events in the order in which it gets them, so this one has surely started.
+func (p *Page) Oldest() (oldest Dispatch, ok bool) {
+	first := 0
+	for token, i := range p.active {
+		if e := p.entries[i]; first == 0 || e.sent < first {
+			first, oldest = e.sent, Dispatch{i, token, e.tries}
+		}
+	}
+	return oldest, first > 0
+}
+
 func (p *Page) Done() bool   { return p.remaining == 0 }
 func (p *Page) Pending() int { return len(p.active) }
 

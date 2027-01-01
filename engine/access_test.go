@@ -146,13 +146,33 @@ func TestOutageHidesNoTopic(t *testing.T) {
 	defer func(d time.Duration) { topicWait = d }(topicWait)
 	topicWait = 50 * time.Millisecond
 	answers := []error{kerr.UnknownTopicOrPartition, errors.New("connection refused"), kerr.UnknownTopicOrPartition, nil}
-	err := awaitTopic(t.Context(), "orders", func() error {
+	err := awaitTopic(t.Context(), "ledger", "orders", func() error {
 		answer := answers[0]
 		answers = answers[1:]
 		return answer
 	})
 	if err != nil || len(answers) != 0 {
 		t.Fatal(err, len(answers))
+	}
+}
+
+// The Kafka client never says that it cannot reach Kafka.
+func TestUnreachableKafkaIsLogged(t *testing.T) {
+	defer func(d time.Duration) { topicWait = d }(topicWait)
+	topicWait = 20 * time.Millisecond
+	var out bytes.Buffer
+	previous := log.Writer()
+	log.SetOutput(&out)
+	defer log.SetOutput(previous)
+	asked := 0
+	check(t, awaitTopic(t.Context(), "ledger", "orders", func() error {
+		if asked++; asked == 10 {
+			return nil
+		}
+		return errors.New("dial tcp 10.1.2.3:9092: connection refused")
+	}))
+	if got := out.String(); strings.Count(got, `event=kafka_unreachable subscription="ledger" reason=CONNECTION seconds=0`) != 1 || strings.Contains(got, "10.1.2.3") {
+		t.Fatalf("want one line without an address:\n%s", got)
 	}
 }
 

@@ -188,17 +188,17 @@ private class PrefetchPeer(
 }
 
 /** Follows the sidecar's rule: an event that fails three times or is rejected ends the stream. "skipped" goes to quarantine. */
-private class FailurePeer(private vararg val ids: String) : EventServiceGrpcKt.EventServiceCoroutineImplBase() {
+private class FailurePeer(private vararg val ids: String, private val expired: Deferred<Unit>? = null) : EventServiceGrpcKt.EventServiceCoroutineImplBase() {
     val reasons = CopyOnWriteArrayList<String>()
 
     private fun delivery(id: String, attempt: Int) = Delivery.newBuilder().setAttempt(attempt)
         .setToken(ByteString.copyFromUtf8("$id/$attempt"))
         .setEvent(Event.newBuilder().setId(id).setSource("test").setWriter("text").setPayload(ByteString.EMPTY)).build()
 
-    private fun ended(result: ProcessingResult, what: String) = Status.ABORTED
+    private fun ended(token: ByteString, what: String) = Status.ABORTED
         .withDescription("the event at partition 3 offset 17 $what")
         .asException(Metadata().apply {
-            put(Metadata.Key.of("sidecar-token-bin", Metadata.BINARY_BYTE_MARSHALLER), result.token.toByteArray())
+            put(Metadata.Key.of("sidecar-token-bin", Metadata.BINARY_BYTE_MARSHALLER), token.toByteArray())
         })
 
     override fun subscribe(requests: Flow<SubscribeRequest>): Flow<SubscribeResponse> = flow {
@@ -215,6 +215,11 @@ private class FailurePeer(private vararg val ids: String) : EventServiceGrpcKt.E
                     .setReturnsUnstarted(true).setMaxAttempts(3)
                 emit(SubscribeResponse.newBuilder().setOpened(opened).build())
                 deliver(ids.map { delivery(it, 1) })
+                expired?.let {
+                    it.await()
+                    emit(SubscribeResponse.newBuilder().setDrain(Drain.getDefaultInstance()).build())
+                    throw ended(open.keys.first(), "was not finished within 10 seconds, 3 times")
+                }
             }
             if (frame.hasResults()) {
                 deliver(frame.results.recordsList.mapNotNull { result ->
@@ -223,9 +228,9 @@ private class FailurePeer(private vararg val ids: String) : EventServiceGrpcKt.E
                     reasons += result.reason
                     if (result.outcome == Processing.PROCESSING_REJECT) {
                         if (sent.event.id == "skipped") return@mapNotNull null
-                        throw ended(result, "was rejected")
+                        throw ended(result.token, "was rejected")
                     }
-                    if (sent.attempt == 3) throw ended(result, "failed 3 times")
+                    if (sent.attempt == 3) throw ended(result.token, "failed 3 times")
                     delivery(sent.event.id, sent.attempt + 1)
                 })
             }
@@ -410,6 +415,27 @@ class MessagingTest {
             }
             assertEquals(List(2) { "TimeoutCancellationException" }, peer.reasons.toList())
             assertEquals(SubscriptionState.STOPPED, sdk.subscriptionStates.value["orders"])
+        }
+    }
+
+    @Test fun eventThatTakesTooLongIsNamed() = runBlocking {
+        for (batch in listOf(false, true)) {
+            val started = CompletableDeferred<Unit>()
+            withClient(FailurePeer("stuck", "waiting", expired = started)) { sdk ->
+                val failure = assertFailsWith<HandlerFailed> {
+                    suspend fun handle(id: String) {
+                        if (id != "stuck") return
+                        started.complete(Unit)
+                        awaitCancellation()
+                    }
+                    if (batch) sdk.subscribeBatch("orders", Text) { events -> events.map { handle(it.id); Decision.SUCCESS } }
+                    else sdk.subscribe("orders", Text, concurrency = 1) { handle(it.id) }
+                }
+                assertEquals("stuck", failure.eventId)
+                assertEquals("Subscription orders stopped: the event at partition 3 offset 17 was not finished within 10 seconds, 3 times", failure.message)
+                assertEquals(null, failure.cause)
+                assertEquals(SubscriptionState.FAILED, sdk.subscriptionStates.value["orders"])
+            }
         }
     }
 
