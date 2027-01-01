@@ -81,6 +81,8 @@ suspend fun <T : Any> send(
 ): Receipt = messaging.publish("transfers", codec, Outgoing(id, value))
 ```
 
+Call `publish` from as many places as you like, for example from every request of a web service. The sidecar works on 32 calls at a time, and the others wait for their turn. After ten seconds of waiting, a call fails with `RESOURCE_EXHAUSTED`.
+
 For sustained traffic collect `publishAll(name, codec, events)` once, where `events` is a Flow of Outgoing records. It is cold. Collecting twice publishes twice. A stream batches at most 64 events by default with a 5 ms linger, observes negotiated limits and waits for receipts before submitting the next batch. A null value is a tombstone. A null key or header value is distinct from an empty byte array. Do not mutate input arrays while the SDK uses them.
 
 | Receipt | Application action |

@@ -19,6 +19,7 @@ Look for **Verified both workers**. Keep the matching log and CSV under `bench/p
 .\bench\perf\test.ps1 -Count 65536 -Rate 5000 -Partitions 12 -Ordering partition -HotKey
 .\bench\perf\test.ps1 -Count 65536 -Rate 5000 -Partitions 12 -Ordering key
 .\bench\perf\test.ps1 -Count 65536 -Rate 5000 -Partitions 12 -SlowEvery 500 -SlowMs 25
+.\bench\perf\test.ps1 -Count 8192 -Partitions 12 -Callers 32
 ```
 
 Choose rates from pilot measurements. Reverse client order to check for broker warm-up effects. Use 3-10 measured runs and 64-262144 records in multiples of 64. A positive rate schedules bursts of 64 against a monotonic clock. Pacing waits run on the IO dispatcher so the receipt loop can continue. Late submissions retain their original due time. This bounded producer can fall behind. Inspect schedule delay and achieved rate before comparing latencies. A zero rate timestamps individual submissions as the producer accepts work, so it cannot reveal a growing upstream queue.
@@ -61,24 +62,7 @@ For duplex, `undelayed_p99_us` measures actual admission through handler complet
 
 ## Ordered fetch comparison
 
-Run the [poll investigation](../../docs/evidence/ordered-recovery.md) in two stages. From the repository root, the first command starts isolated loopback brokers with the existing Go simulator. It exercises the engine's pinned Kafka client, delivery scheduler and a Go gRPC peer. Allow a few minutes for a cold build.
-
-```powershell
-go -C engine/simulator test -count=1 -v -run '^TestPollMix$' .
-```
-
-Check recovery under live traffic on one broker, then on three with idle brokers and a hot partition. Allow about 75 seconds and four minutes. `FETCH_SLOTS` (0 to 3, zero for one per broker) and `FETCH_WAIT_MS` exist only in the `pollbench` build. A case that cannot finish in 30 seconds logs `complete=false` and still passes, so read the `CATCH` lines.
-
-```powershell
-go -C engine/simulator test -count=1 -v -run '^TestLiveCatchUp$' .
-go -C engine/simulator test -count=1 -v -run '^TestBrokerCatchUp$' .
-```
-
-Compare fetch policies on three real Kafka brokers. Each run takes about eight minutes plus image builds. Results go to `engine/build/<project>/fetch-policy.csv`. The script removes its brokers and image on exit.
-
-```powershell
-.\engine\fetch-policy.ps1 -Runs 2
-```
+The [poll investigation](../../docs/evidence/ordered-recovery.md) is finished and links its test code. The comparison below remains.
 
 Use Docker for the actual Kotlin SDK comparison. Keep the native client's configuration constant. The only treatment is the Go consumer's per-partition fetch target in KiB.
 

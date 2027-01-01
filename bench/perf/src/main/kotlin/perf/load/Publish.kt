@@ -11,8 +11,8 @@ import java.time.Duration
 import java.util.BitSet
 import java.util.concurrent.atomic.AtomicInteger
 
-// The sidecar accepts four publishing streams. Each key stays on one stream.
-private const val streams = 4
+// Each key stays on one stream. The sidecar works on 32 of them at a time.
+private val streams = System.getenv("STREAMS")?.toInt() ?: 4
 private const val published = 1.toByte()
 private const val unknown = 2.toByte()
 

@@ -48,7 +48,7 @@ func start(c Config, stop <-chan struct{}) (*server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &server{cfg: c, metrics: newTelemetry(), commit: (*kgo.Client).CommitRecords, catalog: cat, kafka: opts, producer: producer, stop: stop, publishers: make(chan struct{}, 4)}, nil
+	return &server{cfg: c, metrics: newTelemetry(), commit: (*kgo.Client).CommitRecords, catalog: cat, kafka: opts, producer: producer, stop: stop, publishers: make(chan struct{}, publishStreams)}, nil
 }
 
 func newProducer(base []kgo.Opt) (*kgo.Client, error) {
@@ -57,7 +57,9 @@ func newProducer(base []kgo.Opt) (*kgo.Client, error) {
 	return newKafka(base, kgo.RequiredAcks(kgo.AllISRAcks()), kgo.ProducerLinger(3*time.Millisecond), kgo.RecordDeliveryTimeout(15*time.Second), kgo.MaxBufferedRecords(session.MaxRecords), kgo.MaxBufferedBytes(session.MaxBytes), kgo.ProducerBatchMaxBytes(1<<20))
 }
 func (s *server) rpc() *grpc.Server {
-	g := grpc.NewServer(grpc.MaxRecvMsgSize(session.MaxFrame), grpc.MaxSendMsgSize(session.MaxFrame), grpc.MaxConcurrentStreams(32))
+	// Far more than there are publish streams, so that a subscription can open while
+	// many publishers wait for their turn. The client keeps back what exceeds this.
+	g := grpc.NewServer(grpc.MaxRecvMsgSize(session.MaxFrame), grpc.MaxSendMsgSize(session.MaxFrame), grpc.MaxConcurrentStreams(256))
 	pb.RegisterEventServiceServer(g, s)
 	s.health = health.NewServer()
 	healthpb.RegisterHealthServer(g, s.health)

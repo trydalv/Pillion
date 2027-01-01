@@ -232,6 +232,7 @@ func m6Seed(t *testing.T, ctx context.Context, cl pb.EventServiceClient) int {
 		if total == 500 {
 			check(t, os.WriteFile(filepath.Join(m6Markers(), "busy"), []byte("ready"), 0600))
 		}
+		sent := time.Now()
 		check(t, pub.Send(&pb.PublishRequest{Frame: &pb.PublishRequest_Batch{Batch: batch}}))
 		reply, err := pub.Recv()
 		check(t, err)
@@ -240,7 +241,7 @@ func m6Seed(t *testing.T, ctx context.Context, cl pb.EventServiceClient) int {
 		}
 		for j, r := range reply.GetReceipts().Records {
 			if r.Attempt != uint64(total+j+1) || r.Outcome != pb.Publication_PUBLICATION_PUBLISHED {
-				t.Fatalf("unconfirmed attempt %d outcome %s", r.Attempt, r.Outcome)
+				t.Fatalf("unconfirmed attempt %d outcome %s reason %s after %v, %v into the run", r.Attempt, r.Outcome, r.Reason, time.Since(sent), time.Since(start))
 			}
 		}
 		total += 100

@@ -34,6 +34,8 @@ private val keyed = ordering == "key"
 private val slowEvery = System.getenv("SLOW_EVERY").toInt()
 private val slowMillis = System.getenv("SLOW_MS").toLong()
 private fun delayed(i: Int) = slowEvery > 0 && (i + 1) % slowEvery == 0
+// Places that publish one event at a time and wait for its receipt, or 0 for batches.
+private val callers = System.getenv("CALLERS")?.toInt() ?: 0
 private val concurrency = System.getenv("CONCURRENCY").toInt()
 private val partitionFetchKiB = System.getenv("PARTITION_FETCH_KIB").toInt()
 private fun now() = System.nanoTime()
@@ -127,7 +129,7 @@ private class Trial(val base: Int, val size: Int) {
     var commitTime = 0L
 
     suspend fun admit(i: Int): Int {
-        if (i == 0) start = now()
+        if (start == 0L) start = now()
         val planned = if (rate == 0L) now() else start + (i / batch * batch) * 1_000_000_000L / rate
         // The SDK can request the next event before the previous receipt
         // arrives. Never park the single-threaded receipt event loop.
@@ -157,7 +159,43 @@ private class Worker(val arm: String) : AutoCloseable {
         "linger.ms" to "3", "compression.type" to "snappy"
     ), ByteArraySerializer(), ByteArraySerializer())
 
+    private fun record(id: Int): ProducerRecord<ByteArray, ByteArray> {
+        val datum = codec.encode(value(id))
+        val bytes = ByteBuffer.allocate(5 + datum.size).put(0.toByte()).putInt(42).put(datum).array()
+        val record = ProducerRecord(topic, keyBytes(id), bytes)
+        record.headers().add("sidecar.event-id", id.toString().encodeToByteArray())
+            .add("sidecar.source", source.encodeToByteArray())
+        return record
+    }
+
+    private suspend fun publishOne(id: Int) {
+        if (sdk != null) {
+            val r = sdk.publish("transfers", codec, Outgoing(id.toString(), value(id), keyBytes(id)))
+            check(r.outcome == Outcome.PUBLISHED) { "Receipt ${r.outcome} ${r.reason}" }
+            return
+        }
+        val done = CompletableDeferred<Unit>()
+        producer!!.send(record(id)) { _, e -> if (e == null) done.complete(Unit) else done.completeExceptionally(e) }
+        withTimeout(30_000) { done.await() }
+    }
+
     suspend fun publish(t: Trial) {
+        if (callers > 0 && t.size > 1) {
+            // Every key belongs to one caller, so its order is defined.
+            @OptIn(ExperimentalCoroutinesApi::class)
+            withContext(Dispatchers.Default.limitedParallelism(1)) {
+                repeat(callers) { caller ->
+                    launch {
+                        for (i in 0 until t.size) {
+                            if ((t.base + i) % 256 % callers != caller) continue
+                            publishOne(t.admit(i))
+                            t.confirm(i)
+                        }
+                    }
+                }
+            }
+            return
+        }
         if (sdk != null) {
             val input = flow {
                 repeat(t.size) { i ->
@@ -174,13 +212,7 @@ private class Worker(val arm: String) : AutoCloseable {
         } else {
             for (first in 0 until t.size step batch) {
                 val futures = (first until minOf(first + batch, t.size)).map { i ->
-                    val id = t.admit(i)
-                    val datum = codec.encode(value(id))
-                    val bytes = ByteBuffer.allocate(5 + datum.size).put(0.toByte()).putInt(42).put(datum).array()
-                    val record = ProducerRecord(topic, keyBytes(id), bytes)
-                    record.headers().add("sidecar.event-id", id.toString().encodeToByteArray())
-                        .add("sidecar.source", source.encodeToByteArray())
-                    producer!!.send(record)
+                    producer!!.send(record(t.admit(i)))
                 }
                 futures.forEach { it.get(30, TimeUnit.SECONDS) }
                 futures.indices.forEach { t.confirm(first + it) }
@@ -312,7 +344,7 @@ private fun report(arm: String, run: Int, mode: String, t: Trial, before: Sample
         "jvm_cpu_ms=${after.jvm - before.jvm} go_cpu_ms=${after.go - before.go}",
         "jvm_peak_kib=${peak(ProcessHandle.current())} go_peak_kib=${peak(engine)}")
     if (mode != "consume") {
-        val batches = if (arm == "native") count / batch else delta("publish", "count").toInt()
+        val batches = if (arm == "native") (if (callers > 0) count else count / batch) else delta("publish", "count").toInt()
         check(batches > 0)
         fields += "batches=$batches"
         // Pair timestamps by record before percentiles sorts each array in place.
@@ -397,7 +429,8 @@ fun main(args: Array<String>) = runBlocking {
     require(arm in setOf("sdk", "native") && (arm == "sdk") == (engine != null))
     require(count in 64..262144 && count % batch == 0 && runs in 3..10)
     require(concurrency in setOf(8, 16, 32, 64))
-    println("PROFILE arm=$arm count=$count runs=$runs rate=$rate partitions=$partitions hot=$hot ordering=$ordering slow_every=$slowEvery slow_ms=$slowMillis concurrency=$concurrency sdk_partition_fetch_kib=$partitionFetchKiB")
+    require(callers == 0 || callers in 1..256 && 256 % callers == 0 && rate == 0L && !hot)
+    println("PROFILE arm=$arm count=$count runs=$runs rate=$rate partitions=$partitions hot=$hot ordering=$ordering slow_every=$slowEvery slow_ms=$slowMillis concurrency=$concurrency callers=$callers sdk_partition_fetch_kib=$partitionFetchKiB")
     Worker(arm).use { worker ->
         Audit(worker.topic, worker.group).use { audit ->
             for (run in 0..runs) withTimeout(240_000) { round(worker, audit, run) }
