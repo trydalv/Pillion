@@ -9,7 +9,7 @@ param(
     [switch]$HotKey, [switch]$NativeFirst, [switch]$Even,
     [ValidateRange(0,262144)][int]$SlowEvery = 0,
     [ValidateRange(1,1000)][int]$SlowMs = 5,
-    [ValidateRange(0,1000)][int]$LingerMs = 5,
+    [ValidateRange(0,1000)][int]$LingerMs = 1,
     [ValidateSet(0,1,4,32,64,128,256)][int]$Callers = 0
 )
 $ErrorActionPreference = 'Stop'

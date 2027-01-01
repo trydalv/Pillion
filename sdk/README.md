@@ -83,7 +83,7 @@ suspend fun <T : Any> send(
 
 Call `publish` from as many places as you like, for example from every request of a web service. The sidecar works on 32 calls at a time, and the others wait for their turn. After ten seconds of waiting, a call fails with `RESOURCE_EXHAUSTED`.
 
-For sustained traffic collect `publishAll(name, codec, events)` once, where `events` is a Flow of Outgoing records. It is cold. Collecting twice publishes twice. A stream sends up to 64 events together and waits up to 5 ms to collect them. It observes negotiated limits and waits for receipts before submitting the next batch. If events come one by one and every millisecond counts, set `lingerMillis = 1`, which [saves 2 to 3 ms](../docs/evidence/even-traffic.md). Do not set it to 0, because every event would then wait for the receipt of the one before. A null value is a tombstone. A null key or header value is distinct from an empty byte array. Do not mutate input arrays while the SDK uses them.
+For sustained traffic collect `publishAll(name, codec, events)` once, where `events` is a Flow of Outgoing records. It is cold. Collecting twice publishes twice. A stream sends up to 64 events together and waits up to 1 ms to collect them. It observes negotiated limits and waits for receipts before submitting the next batch. `lingerMillis` changes the wait. [A longer one](../docs/evidence/even-traffic.md) makes larger batches and delays each event more. Do not set it to 0, because every event would then wait for the receipt of the one before. A null value is a tombstone. A null key or header value is distinct from an empty byte array. Do not mutate input arrays while the SDK uses them.
 
 | Receipt | Application action |
 | --- | --- |

@@ -69,7 +69,7 @@ class Messaging(
     @OptIn(ExperimentalCoroutinesApi::class)
     fun <T : Any> publishAll(
         name: String, codec: Codec<T>, events: Flow<Outgoing<T>>,
-        batchSize: Int = 64, lingerMillis: Long = 5
+        batchSize: Int = 64, lingerMillis: Long = 1
     ): Flow<Receipt> = flow {
         require(batchSize in 1..1024 && lingerMillis in 0..1000)
         coroutineScope {

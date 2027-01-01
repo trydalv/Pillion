@@ -2,7 +2,7 @@
 
 31 December 2026 · [How to run it](../../bench/perf/README.md) · [Earlier results](worker-benchmark.md)
 
-**Update.** The delays below are for events that come in bursts of 64. With evenly spread events Pillion [adds about 7 ms](even-traffic.md). Two changes since then are not in the figures below. Strict order has become [about eight times faster](ordered-catch-up.md), and the SDK now gets [more events per delivery](larger-deliveries.md).
+**Update.** The delays below are for events that come in bursts of 64. With evenly spread events Pillion [adds 4 to 5 ms](even-traffic.md). Two changes since then are not in the figures below. Strict order has become [about eight times faster](ordered-catch-up.md), and the SDK now gets [more events per delivery](larger-deliveries.md).
 
 **The native client is faster in every test.** Pillion trades some speed and memory for not having to build commits, retries and shutdown into each application. This page shows how much.
 
