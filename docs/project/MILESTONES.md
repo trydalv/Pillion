@@ -42,7 +42,7 @@ In this order:
 
 ## Planned work environment checks, from January 2027
 
-The maintainer will run these on a work computer and then in a proper work environment. Follow the organization's rules for data and credentials. Bring back only synthetic or approved results.
+The maintainer will run these on a work computer and then in a proper work environment. [Testing Pillion at work](../operations/WORK-TESTS.md) lists every test and when it passes. Follow the organization's rules for data and credentials. Bring back only synthetic or approved results.
 
 - [ ] **Work computer** — Pull `main` and run `.\engine\test.ps1`, `.\engine\recovery.ps1` and `.\sdk\test.ps1`. This confirms the scripts on Windows with Docker Desktop.
 - [ ] **Work computer** — Run `.\bench\perf\load.ps1 -Runs 3` on an otherwise idle machine. Compare memory and broker failure pauses with the cloud sandbox results.

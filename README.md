@@ -281,6 +281,7 @@ Code and documentation are welcome too. There is no contributor guide yet, so pl
 | Implement the gRPC, Kotlin and Avro contracts | [Protocol](docs/design/PROTOCOL.md) |
 | Scale a worker group and evaluate KEDA | [Scaling plan](docs/design/SCALING.md) and [Docker group test](bench/README.md#consumer-group-scaling) |
 | Integrate Kubernetes, Argo CD and Confluent Cloud | [Wiring template](deployment/confluent/README.md) and [Operations](docs/operations/OPERATIONS.md) |
+| Test it in your own environment before a pilot | [Tests at work](docs/operations/WORK-TESTS.md) |
 | Handle failed records and replay | [Recovery runbook](docs/operations/RECOVERY.md) and [M6 results](docs/evidence/M6-local.md) |
 | Measure performance and test correctness | [Verification plan](docs/project/VERIFICATION.md) |
 

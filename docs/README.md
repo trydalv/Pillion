@@ -11,6 +11,7 @@
 ## Operations
 
 - [Deployment and operations](operations/OPERATIONS.md): rollout, pod lifecycle and diagnostics
+- [Testing at work](operations/WORK-TESTS.md): every test from a work computer to a real topic, before a pilot
 - [Recovery](operations/RECOVERY.md): failed records and controlled replay
 - [Releasing](operations/RELEASING.md): publish the image and the Kotlin SDK
 
