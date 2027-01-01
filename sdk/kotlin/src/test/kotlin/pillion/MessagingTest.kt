@@ -6,7 +6,10 @@ import io.grpc.Status
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import sidecar.v1.*
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.*
@@ -516,6 +519,36 @@ class MessagingTest {
             assertEquals(3, most.get())
             assertEquals((0 until 200).toList(), handled.sorted())
             assertTrue(peer.outcomes().size == 200 && peer.outcomes().values.all { it == Processing.PROCESSING_SUCCESS })
+        }
+    }
+
+    // A handler that blocks its thread, as most database drivers do.
+    @Test fun handlersRunOnSeveralThreads() = runBlocking {
+        val peer = PrefetchPeer(returnsUnstarted = true, total = 2000)
+        withClient(peer) { client ->
+            val stop = CompletableDeferred<Unit>()
+            val threads = ConcurrentHashMap.newKeySet<Thread>()
+            val running = AtomicInteger()
+            val most = AtomicInteger()
+            val together = CountDownLatch(8)
+            val handled = ConcurrentHashMap<String, Int>()
+            withContext(Dispatchers.IO) {
+                client.subscribe("orders", Text, concurrency = 8, drain = stop) {
+                    most.accumulateAndGet(running.incrementAndGet(), ::maxOf)
+                    threads += Thread.currentThread()
+                    together.countDown()
+                    assertTrue(together.await(10, TimeUnit.SECONDS), "the handlers did not run at the same time")
+                    if (it.id.toInt() % 50 == 0) Thread.sleep(1)
+                    handled.merge(it.id, 1, Int::plus)
+                    running.decrementAndGet()
+                    if (handled.size == 2000) stop.complete(Unit)
+                }
+            }
+            assertEquals(8, most.get())
+            assertTrue(threads.size >= 8, "${threads.size} threads")
+            assertEquals(2000, handled.size)
+            assertTrue(handled.values.all { it == 1 })
+            assertTrue(peer.outcomes().size == 2000 && peer.outcomes().values.all { it == Processing.PROCESSING_SUCCESS })
         }
     }
 

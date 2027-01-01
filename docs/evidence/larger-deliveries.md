@@ -30,6 +30,8 @@ Same test as the [earlier comparison](benchmark-comparison.md): 12 partitions, s
 
 All values are events per second.
 
+These events came in bursts of 64. When they come one by one, the delay is [longer](even-traffic.md).
+
 | Steady traffic, 5,000 events per second, default settings | Before | After | Native client |
 | --- | ---: | ---: | ---: |
 | Typical time from publishing to processed | 7.1 ms | 6.0 ms | 4.9 ms |

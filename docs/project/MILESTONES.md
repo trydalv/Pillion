@@ -37,7 +37,7 @@ In this order:
 - [ ] Allow metrics and traces to be collected from outside the pod.
 - [x] Explain in the guide what [happens when partitions are added](../operations/OPERATIONS.md#adding-partitions).
 - [x] Run two sidecars overnight with order per key, while brokers, sidecars and applications are stopped now and then. [Results](../evidence/overnight.md)
-- [ ] Test handlers on several threads, and measure the delay with evenly spread events.
+- [x] Test handlers on several threads, and measure the delay with evenly spread events. [Results](../evidence/even-traffic.md)
 - [x] Remove the finished fetch experiments from the engine.
 
 ## Planned work environment checks, from January 2027

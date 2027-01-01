@@ -83,7 +83,7 @@ suspend fun <T : Any> send(
 
 Call `publish` from as many places as you like, for example from every request of a web service. The sidecar works on 32 calls at a time, and the others wait for their turn. After ten seconds of waiting, a call fails with `RESOURCE_EXHAUSTED`.
 
-For sustained traffic collect `publishAll(name, codec, events)` once, where `events` is a Flow of Outgoing records. It is cold. Collecting twice publishes twice. A stream batches at most 64 events by default with a 5 ms linger, observes negotiated limits and waits for receipts before submitting the next batch. A null value is a tombstone. A null key or header value is distinct from an empty byte array. Do not mutate input arrays while the SDK uses them.
+For sustained traffic collect `publishAll(name, codec, events)` once, where `events` is a Flow of Outgoing records. It is cold. Collecting twice publishes twice. A stream sends up to 64 events together and waits up to 5 ms to collect them. It observes negotiated limits and waits for receipts before submitting the next batch. If events come one by one and every millisecond counts, set `lingerMillis = 1`, which [saves 2 to 3 ms](../docs/evidence/even-traffic.md). Do not set it to 0, because every event would then wait for the receipt of the one before. A null value is a tombstone. A null key or header value is distinct from an empty byte array. Do not mutate input arrays while the SDK uses them.
 
 | Receipt | Application action |
 | --- | --- |
@@ -123,7 +123,15 @@ suspend fun <T : Any> handle(
 }
 ```
 
-A normal return signals success. An exception is a failed attempt. See [when a handler fails](#when-a-handler-fails). For partial success use `subscribeBatch` and return one `Decision` per input in order. Concurrent handlers may run on different partitions and, with order per key, on different keys of one partition. The sidecar controls ordering. Move blocking work onto an appropriate dispatcher.
+A normal return signals success. An exception is a failed attempt. See [when a handler fails](#when-a-handler-fails). For partial success use `subscribeBatch` and return one `Decision` per input in order. Concurrent handlers may run on different partitions and, with order per key, on different keys of one partition. The sidecar controls ordering. Handlers run wherever you call `subscribe`. In a plain `runBlocking` they all share one thread, so a handler that blocks it, such as a call to a database driver, holds up the others. Use several threads then:
+
+```kotlin
+withContext(Dispatchers.IO) {
+    messaging.subscribe("ledger", codec, concurrency = 16) { event -> save(event) }
+}
+```
+
+Anything that handlers share must then be safe for several threads. With order per key or strict order, two events that must not overlap still never run at the same time.
 
 `concurrency` limits how many handlers run at once. `subscribe` also keeps up to 64 more events waiting in the application, so that a free handler can start the next one immediately. Running and waiting events together hold at most 16 MiB of event data. Allow for that in the application's memory if your events are large. The sidecar takes up to 500 events from Kafka at a time. A slow event does not hold up the rest of that group, except for events that must come after it. The next group waits until it is done. On shutdown the SDK returns events that have not started, and Kafka delivers them again later. An older sidecar cannot take them back, so the SDK then requests only as many events as it can handle at once. `subscribeBatch` always receives at most `concurrency` events per call. With strict order that is at most one per partition. With order per key it is at most one per key in each partition, so a batch can hold several events without a key.
 
