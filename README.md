@@ -134,7 +134,6 @@ These are the limits today, sorted by what happens with them. If you run into on
 | Next, before a first pilot | How it is today |
 | --- | --- |
 | **Proof in production** | It has not run with real users. The Confluent Cloud login, the [Kubernetes template](deployment/confluent/README.md) and [autoscaling](#autoscaling) are built, but not yet tried on a live cluster. |
-| **Many publishers at once** | A sidecar takes **4** `publish` calls at a time and refuses the next one. Send many events through one `publishAll` instead. |
 | **Metrics outside the pod** | A collector has to run in the same pod. |
 
 | Later | How it is today |
