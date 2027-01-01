@@ -10,6 +10,7 @@
 !engine/internal/
 !engine/internal/**
 !LICENSE
+!NOTICE
 !deployment/
 !deployment/confluent/
 !deployment/confluent/notices.sh
