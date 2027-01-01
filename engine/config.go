@@ -27,7 +27,7 @@ type Subscription struct {
 	WarnAgeSeconds         int
 }
 type Config struct {
-	MetricsListen, OTLP             string
+	MetricsListen, OTLP, OTLPCAFile string
 	TraceSample                     float64
 	Mode                            string
 	Cloud                           *cloud.Config
@@ -91,8 +91,22 @@ func (c Config) validate() error {
 			continue
 		}
 		host, ok := hostPort(address)
-		if !ok || !net.ParseIP(host).IsLoopback() {
-			return wrong("%s must be a loopback IP address with a port, such as 127.0.0.1:7000", name)
+		ip := net.ParseIP(host)
+		switch {
+		// Messaging has no sign-in, so only the pod's own containers may reach it.
+		case name == "Listen" && (!ok || !ip.IsLoopback()):
+			return wrong("Listen must be a loopback IP address with a port, such as 127.0.0.1:7000")
+		case name == "MetricsListen" && (!ok || ip == nil):
+			return wrong("MetricsListen must be an IP address with a port, such as 0.0.0.0:9464")
+		case name == "OTLP" && (!ok || host == "" || ip.IsUnspecified() || strings.ContainsAny(host, "/ @")):
+			return wrong("OTLP must be one host name or IP address with a port, without a scheme or a user")
+		}
+		if name == "MetricsListen" && ip.IsUnspecified() {
+			// It covers the loopback address as well.
+			_, port, _ := net.SplitHostPort(address)
+			if _, listen, _ := net.SplitHostPort(c.Listen); port == listen {
+				return wrong("Listen and MetricsListen have the same port")
+			}
 		}
 		if other, used := addresses[address]; used {
 			return wrong("%s and %s have the same address", other, name)
@@ -104,6 +118,9 @@ func (c Config) validate() error {
 	}
 	if (c.OTLP == "") != (c.TraceSample == 0) {
 		return wrong("OTLP and TraceSample need each other")
+	}
+	if c.OTLPCAFile != "" && (c.OTLP == "" || c.localTraces()) {
+		return wrong("OTLPCAFile needs an OTLP address outside the pod")
 	}
 	if host, ok := hostPort(c.Broker); !ok || host == "" || strings.ContainsAny(host, "/ @") {
 		return wrong("Broker must be one host name with a port, without a scheme or a user")
@@ -230,6 +247,12 @@ func (c Config) mode() error {
 		return nil
 	}
 	return wrong("Mode must be local or confluent")
+}
+
+// localTraces tells whether the collector is in the same pod.
+func (c Config) localTraces() bool {
+	host, _ := hostPort(c.OTLP)
+	return net.ParseIP(host).IsLoopback()
 }
 
 func hostPort(address string) (string, bool) {

@@ -136,7 +136,7 @@ func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 	if err := s.metrics.start(ctx, c); err != nil {
 		s.producer.Close()
-		log.Fatal("telemetry initialization failed")
+		log.Fatal("metrics and traces cannot start: ", err)
 	}
 	defer s.metrics.close()
 	g := s.rpc()

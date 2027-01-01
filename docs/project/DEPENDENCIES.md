@@ -31,8 +31,8 @@ The following direct dependencies are accepted for their listed roles. Version s
 | `github.com/twmb/franz-go` | Kafka producer, consumer, errors and SASL in the engine. Retain one production Kafka client. |
 | `github.com/twmb/franz-go/pkg/kmsg` | Kafka integration only, for group offset responses and related checks. Keep protocol structures out of the scheduler and public API. |
 | `google.golang.org/grpc`, `google.golang.org/protobuf` | Generated contract, transport, message handling, local health and telemetry transport. Plaintext connections stay on loopback outside isolated tests. |
-| `github.com/prometheus/client_golang` | Local metrics registry, collectors and scrape handler. |
-| `go.opentelemetry.io/otel`, `go.opentelemetry.io/otel/trace`, `go.opentelemetry.io/otel/sdk`, `go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc` | Trace context, bounded sampling and optional export to the configured local collector. |
+| `github.com/prometheus/client_golang` | Metrics registry, collectors and scrape handler, inside the pod or on its network. |
+| `go.opentelemetry.io/otel`, `go.opentelemetry.io/otel/trace`, `go.opentelemetry.io/otel/sdk`, `go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc` | Trace context, bounded sampling and optional export to the configured collector, with TLS if it is outside the pod. |
 
 Keep [delivery state](../../engine/internal/delivery/) independent of Kafka, gRPC and observability libraries. Preserve the pure Go release build with `CGO_ENABLED=0`. Keep telemetry free of credentials, payloads, customer keys and event IDs. Grafana consumes the [dashboard](../../deployment/observability/dashboard.json). Adding a Grafana client or plugin requires its own review.
 
