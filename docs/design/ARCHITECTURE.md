@@ -2,7 +2,7 @@
 
 [Home](../../README.md) · [Protocol](PROTOCOL.md) · [Operations](../operations/OPERATIONS.md) · [Milestones](../project/MILESTONES.md)
 
-The [engineering review](../project/REVIEW.md) separates the target design below from verified behavior. The [work order](../project/MILESTONES.md) lists the remaining decisions before adoption.
+The [engineering review](../project/REVIEW.md) separates the target design below from verified behavior. The [roadmap](../project/ROADMAP.md) lists the remaining decisions before adoption.
 
 ## Direction
 
@@ -30,7 +30,7 @@ An addition should meet all four.
 | 1. Solid core | Broker failure recovery, memory limits, clear logs and alerts, one internal pilot | Published per-pod limits hold in staging and the pilot |
 | 2. Platform experience | Shared deployment template, safe upgrades and rollback, simple quarantine and replay tools, dashboards that answer common questions | A second team adopts it without help from the authors |
 | 3. More languages | A second SDK chosen by demand, with one conformance suite for every SDK | Both SDKs pass the same delivery and failure tests |
-| 4. Wider use | Other Kafka providers, more schema formats, public documentation and possible open-source release | Several months of internal production use and an agreed support model |
+| 4. Wider use | Other Kafka providers and more schema formats | Several months of production use and an agreed support model |
 
 Candidates to assess against the rules include retry topics with delays, transactional consume and produce, and a shared proxy for very small services. None is committed.
 

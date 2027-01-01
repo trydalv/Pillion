@@ -1,20 +1,8 @@
-# Delivery milestones
+# Milestones and their history
 
-[Agent handoff](../../AGENTS.md) · [Architecture](../design/ARCHITECTURE.md) · [Protocol](../design/PROTOCOL.md) · [Operations](../operations/OPERATIONS.md) · [Verification](VERIFICATION.md)
+[Roadmap](ROADMAP.md) · [Architecture](../design/ARCHITECTURE.md) · [Protocol](../design/PROTOCOL.md) · [Operations](../operations/OPERATIONS.md) · [Verification](VERIFICATION.md)
 
-**Current state, 31 December 2026** — Local delivery and recovery checks passed in the project working tree. M3 and M4 check marks refer to their original local scope. M1 capacity, M2 interoperability with existing applications, M5 cloud qualification, M6 sustained recovery and M7 rollout remain open. Read the [engineering review](REVIEW.md) before starting new work. The original milestone numbers group the evidence. Use the sequence below for execution.
-
-## Revised work order
-
-| Order | Lead and environment | Deliverable and decision |
-| --- | --- | --- |
-| 1 | SDK and engine, local | [Single-worker lifecycle verified](../evidence/lifecycle.md). Repeat with a second worker and real readiness and alert wiring before the pilot. |
-| 2 | Platform and pilot team, local fixtures then work | [Input compatibility](VERIFICATION.md#input-compatibility). Decide transaction isolation and identity, verify a versioned catalog and mixed releases. Obtain the pilot workload and approved synthetic JVM fixtures in parallel. Keep v1 provisional. |
-| 3 | Performance and operations, local | [SDK and engine benchmark](VERIFICATION.md#sdk-and-engine-benchmark). Measure the current path against native Kotlin. Check blocked partitions, partial receipts, process memory and alert behavior. Use the results to decide whether to pipeline or change scheduling. |
-| 4 | Platform, clean checkout and staging | Reproduce the candidate in CI. Validate fixed replicas, permissions, rotation, recovery and rollback with the same artifacts. Repeat load and fault tests under agreed limits. |
-| 5 | Platform and service owner, staging | Test KEDA against the fixed baseline only where lag scaling is useful. Complete the soak, agree on-call responsibilities and record the M8 decision for each workload. |
-
-**Next local task** — Work through the list [before the pilot](#before-the-pilot). The consumer now [survives a broker failure](../evidence/coordinator-loss.md). Keep [M5 wiring](../../deployment/confluent/README.md), live authorization and Argo CD in the work environment. Defer the shared application template. No changes to topic or ACL ownership.
+**What comes next is in the [roadmap](ROADMAP.md).** This page keeps the decisions and the original milestones M0 to M8 with their evidence. A check mark means that it passed locally, and on a small Kubernetes cluster where the evidence says so. Everything that needs Confluent Cloud, real topics or real users is open.
 
 ## Decisions on 31 December 2026
 
@@ -73,7 +61,8 @@ The maintainer will run these on a work computer and then in a proper work envir
 - [x] **M1/M3/M4** — Add [order per key](../evidence/order-per-key.md) as a third ordering setting.
 - [ ] **M1/M3/M4** — Publish a capacity curve for the current SDK and engine. Capture slow-handler effects on frame completion, page deadlines and unrelated partitions before changing defaults.
 - [ ] **M6/M7** — Run failure injection during concurrent publishing and consumption. Verify group progress, per-partition lag, outage behavior across multiple workers, trace collector loss and alert firing and recovery.
-- [ ] **M2/M7** — Compare generated Go bindings with the checked-in bindings. Run [hosted checks](../../.github/workflows/sidecar.yaml) from the candidate revision and record image, SDK, catalog and rollback versions together.
+- [x] **M2/M7** — Compare generated Go bindings with the checked-in bindings, and run [hosted checks](../../.github/workflows/sidecar.yaml) from the candidate revision.
+- [ ] **M2/M7** — Record image, SDK, catalog and rollback versions of a deployment together.
 
 Mark a milestone complete only when its exit evidence is linked here. Dates and production throughput remain open. Use the gates below to decide whether to proceed.
 
@@ -189,4 +178,4 @@ The [dependency policy](DEPENDENCIES.md) applies across milestones. Reuse within
 
 Defer Spring Boot starter, additional SDKs, shared chart integration, dedicated replay UI and outbox tooling until justified. No universal exactly-once guarantee, local durable spool, runtime topic administration or general-purpose streaming framework.
 
-For each update record the date, commit, commands, evidence link, remaining risks and next task. Keep this file's current-state paragraph accurate.
+For each update record the date, commit, commands, evidence link and remaining risks. Keep the [roadmap](ROADMAP.md) accurate.
