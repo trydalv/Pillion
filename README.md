@@ -28,7 +28,7 @@ It is free and open source, and you are welcome to [take part](#take-part).
 | :---: | :---: | :---: |
 | of a native client's rate when handlers do real work | from publishing to processed for a typical event in even traffic. A native client takes 2 ms | events lost or repeated in 24 runs with a killed broker |
 
-The trade-off is a second process in every pod. Under steady traffic, your application and the sidecar together use [2.2 times](docs/evidence/larger-deliveries.md#results) the CPU of an application with a native client.
+The trade-off is a second process in every pod. Under steady traffic, your application and the sidecar together use about [two to three times](docs/evidence/even-traffic.md#processor-use) the CPU of an application with a native client.
 
 > [!IMPORTANT]
 > **Pillion is an alpha for evaluation.** The numbers come from tests on local Kafka. It has not run in production or against a live Confluent Cloud cluster, and the v1 contract can still change.
@@ -109,7 +109,7 @@ Each number comes from a test on a single machine between 29 December 2026 and 1
 | **Stop early when a handler keeps failing or never finishes**, and [tell you why](sdk/README.md#when-a-handler-fails) | With every event failing, a subscription stopped after [**0.2 to 0.4 seconds**](docs/evidence/handler-failures.md#results) in 24 runs on simulated Kafka, and nothing was lost. |
 | **Carry on after a broker failure** | [**5 to 14 seconds**](docs/evidence/leader-change.md#with-the-whole-sidecar) of pause in 9 runs with a killed broker, and nothing missing or repeated |
 | **Publish what any Kafka client can read** | A Java client read every event, and [**127 of 127**](docs/evidence/compatibility.md#local-result) events with a key were in the same partition as its own |
-| **Fit into a small pod** | The sidecar peaked at [**163 MiB**](docs/evidence/order-per-key.md#memory-and-broker-failures) with typical events and 311 MiB with extremely compressible ones. The template allows 512 MiB. |
+| **Fit into a small pod** | The sidecar peaked at [**163 MiB**](docs/evidence/order-per-key.md#memory-and-broker-failures) with typical events, and at 311 MiB with extremely compressible ones. With 32 publishers of 900 KB events it was [395 MiB](docs/evidence/many-publishers.md#results). The template allows 512 MiB. |
 
 It also:
 
@@ -170,7 +170,7 @@ These follow from the design, so do not wait for them.
 
 | It will never… | Why, and what to do instead |
 | --- | --- |
-| **Match a native client one to one** | Every event passes through a second process. At 5,000 events per second that took [**0.35 instead of 0.16**](docs/evidence/larger-deliveries.md#results) CPU cores and between **1 and 5 ms** more per event, [depending on how evenly they come](docs/evidence/even-traffic.md#results). When handlers do nothing, it catches up at **36%** of the native rate, or less if order matters. We can narrow the gap, but not close it.<br>*Use a native client if every core or millisecond counts.* |
+| **Match a native client one to one** | Every event passes through a second process. At 5,000 evenly spread events per second that took [**0.44 instead of 0.24**](docs/evidence/even-traffic.md#processor-use) CPU cores, and at 1,000 it took 0.35 instead of 0.11. Each event also takes **1 to 5 ms** longer, [depending on how evenly they come](docs/evidence/even-traffic.md#results). When handlers do nothing, it catches up at **36%** of the native rate, or less if order matters. We can narrow the gap, but not close it.<br>*Use a native client if every core or millisecond counts.* |
 | **Give you full control of Kafka** | Your code does not control offsets, commits or partitions. That is what keeps it simple.<br>*Use a native client.* |
 | **Run without extra resources** | Every pod runs a second process with its own memory, configuration and upgrades.<br>*Use a shared library if all your services use one language.* |
 | **Handle every event exactly once** | After a crash, nobody can know whether your handler had finished, so the event comes again. Without strict order, some finished events also come again after a normal restart.<br>*Recognize repeats by source and ID.* |
@@ -184,17 +184,16 @@ These follow from the design, so do not wait for them.
 
 The hope is that a team can start with Pillion on its own, and that it comes close to a native client where that matters. These are plans without dates, not promises.
 
-**Now**
-
-- A clear stop in every case, and a faster start on quiet topics
-- A first hour that works: a small example with one command to start, also from an editor
-- An image for ARM
-
-**Next, a first pilot**
+**Now, before a first pilot**
 
 - Tests on Confluent Cloud with real Avro topics, with upgrade, rollback and alerts
+- Version 0.1.0-alpha.4, with repairs of what [a second reviewer](docs/evidence/second-opinion.md) found
+
+**Next**
+
 - Less setup for schemas, and help with testing and with moving a running consumer
 - More time for slow handlers
+- An alert for a subscription that cannot reach Kafka
 
 **Later**
 

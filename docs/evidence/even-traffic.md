@@ -24,6 +24,19 @@ Time from publishing until the handler is done, with handlers that do nothing. T
 
 `publish` sends one event at once without the first wait. [Publishing from many places](many-publishers.md) has its figures.
 
+## Processor use
+
+CPU cores for the application and the sidecar together, in the same runs. Typical round, with the lowest and highest in brackets.
+
+| Traffic | Pillion | Native client | Ratio |
+| --- | ---: | ---: | ---: |
+| 1,000 per second, evenly spread | 0.35 (0.31–0.36) | 0.11 (0.10–0.17) | 3.3 |
+| 5,000 per second, evenly spread | 0.44 (0.43–0.46) | 0.24 (0.22–0.35) | 1.8 |
+| 5,000 per second, bursts of 64 | 0.24 (0.23–0.26) | 0.10 (0.08–0.22) | 2.5 |
+| 5,000 per second, bursts of 64, [8 handlers instead of 64](larger-deliveries.md#results) | 0.35 (0.33–0.35) | 0.16 (0.11–0.25) | 2.2 |
+
+The shorter wait has a price at a low rate. With 1,000 evenly spread events per second, Pillion used 0.26 cores while it waited 5 ms, and 0.35 with 1 ms, because the same events went out in about 6,100 batches instead of 3,400. `lingerMillis = 5` brings that back.
+
 ## Handlers on several threads
 
 An SDK test runs eight handlers that block their threads at the same moment, and then sends 2,000 events through them. Each event was handled once and had one result. In the [overnight test](overnight.md), one of the two applications ran its handlers on eight threads, and order per key held.

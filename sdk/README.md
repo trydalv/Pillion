@@ -85,7 +85,7 @@ suspend fun <T : Any> send(
 ): Receipt = messaging.publish("transfers", codec, Outgoing(id, value))
 ```
 
-Call `publish` from as many places as you like, for example from every request of a web service. The sidecar works on 32 calls at a time, and the others wait for their turn. After ten seconds of waiting, a call fails with `RESOURCE_EXHAUSTED`.
+Call `publish` from as many places as you like, for example from every request of a web service. The sidecar works on 32 calls at a time, and the others wait for their turn. After ten seconds of waiting, a call fails with `RESOURCE_EXHAUSTED`. Each open `publishAll` takes one of the 32 places until its flow ends, even while it has nothing to send.
 
 For sustained traffic collect `publishAll(name, codec, events)` once, where `events` is a Flow of Outgoing records. It is cold. Collecting twice publishes twice. A stream sends up to 64 events together and waits up to 1 ms to collect them. It observes negotiated limits and waits for receipts before submitting the next batch. `lingerMillis` changes the wait. [A longer one](../docs/evidence/even-traffic.md) makes larger batches and delays each event more. Do not set it to 0, because every event would then wait for the receipt of the one before. A null value is a tombstone. A null key or header value is distinct from an empty byte array. Do not mutate input arrays while the SDK uses them.
 
@@ -94,6 +94,8 @@ For sustained traffic collect `publishAll(name, codec, events)` once, where `eve
 | PUBLISHED | Record confirmed delivery. This does not imply business processing. |
 | REJECTED | Inspect the reason and retryability. Correct a bad event before retrying. |
 | UNKNOWN | Reconcile against application state. Never resend the entire batch automatically. |
+
+`UNKNOWN` really means that nobody knows. In [one test](../docs/evidence/kubernetes.md) with failures, 189 events had that receipt. 20 of them had arrived and 169 had not. Sending all of them again would have made 20 copies, and ignoring them would have lost 169. So decide which of the two does less harm, and keep the ID when you send an event again, because readers recognize a copy by it.
 
 The `reason` in the receipt says why.
 
@@ -164,7 +166,7 @@ A handler gets an event at most three times, with pauses of 50â€“99 ms and 100â€
 
 **A handler must return.** The SDK cancels a handler that is out of time, but cancelling only works in code that suspends. It cannot interrupt a blocking call, and it waits for running handlers before it reconnects. A handler that blocks forever therefore stops everything without an exception. Give each blocking call its own time limit. The sidecar logs `subscription_missing` after 30 seconds and sets the signal for a blocked subscription.
 
-`event.attempt` tells the handler which attempt this is. The sidecar logs each failed attempt as `handler_failed`, with the partition, the offset, the attempt and the type of the exception. It never logs the exception's message, because that can contain customer data. Log it in the handler if you need every attempt. The SDK does not log.
+`event.attempt` tells the handler which attempt this is. The sidecar logs failed attempts as `handler_failed`, with the partition, the offset, the attempt and the type of the exception. If very many fail, it writes only the first 30 in ten seconds and then `handler_failed_more`, while the [metric](../deployment/observability/README.md#interpret-the-data) counts them all. It never logs the exception's message, because that can contain customer data. Log it in the handler if you need every attempt. The SDK does not log.
 
 With `subscribeBatch`, an exception is a failed attempt for every event in the batch. To fail only some of them, return `Decision.RETRY` or `Decision.REJECT` for those.
 
