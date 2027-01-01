@@ -170,7 +170,7 @@ With `subscribeBatch`, an exception is a failed attempt for every event in the b
 
 **Waiting instead of stopping.** Some services prefer to wait until a database or another service is back. Set `OnFailure` to `wait` for the subscription in the [sidecar configuration](../docs/operations/RECOVERY.md#operating-policy). After three failed attempts the subscription then pauses for 30 seconds and tries again, for as long as it takes. The application gets no exception and sees RECONNECTING meanwhile.
 
-This needs version 0.1.0-alpha.2 or later of both the SDK and the sidecar. Counting events that do not finish in time needs version 0.1.0-alpha.3 of the sidecar. The SDK of alpha.2 then ends with a `StatusException` instead of `HandlerFailed`. With a sidecar older than alpha.2, only `RetryEvent` gives another attempt, and any other exception ends the subscription at once.
+This needs version 0.1.0-alpha.2 or later of both the SDK and the sidecar. Counting events that do not finish in time needs version 0.1.0-alpha.3 of the sidecar. That version can still [forget failures](../docs/evidence/unfinished-events.md#what-alpha-3-still-missed) when the time runs out, which 0.1.0-alpha.4 corrects. The SDK of alpha.2 then ends with a `StatusException` instead of `HandlerFailed`. With a sidecar older than alpha.2, only `RetryEvent` gives another attempt, and any other exception ends the subscription at once.
 
 ### When a subscription cannot run
 

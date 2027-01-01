@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -111,6 +112,99 @@ func testUnfinished(t *testing.T, topic string, page int) {
 	if !repaired || len(done) != 40 {
 		t.Fatal("wrong start after the repair", len(done), seen)
 	}
+}
+
+// A failure counts however the stream ends. Otherwise the same event comes back
+// without end, or the error names a healthy one.
+func TestEveryFailureCounts(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	end := func(sub pb.EventService_SubscribeClient) error {
+		for {
+			if _, err := sub.Recv(); err != nil {
+				return err
+			}
+		}
+	}
+	const reason = "the event at partition 0 offset 0 failed 3 times"
+
+	// The second failure comes so late that the third attempt has to wait until after the limit.
+	t.Run("just before the limit", func(t *testing.T) {
+		const topic = "leaders-last-moment"
+		s, cl := limited(t, ctx, Subscription{Topic: topic, Ordering: "partition"})
+		r, _ := s.encode(topic, &pb.Event{Id: "1", Writer: "transfer/2", Payload: []byte{1}})
+		raw(t, ctx, s, r)
+		sub, _, err := reopen(t, ctx, cl, 1)
+		check(t, err)
+		d := m6Receive(t, sub, "1")
+		late := time.After(920 * time.Millisecond)
+		ack(t, sub, d.Token, pb.Processing_PROCESSING_RETRY)
+		d = m6Receive(t, sub, "1")
+		<-late
+		ack(t, sub, d.Token, pb.Processing_PROCESSING_RETRY)
+		if err := end(sub); d.Attempt != 2 || status.Code(err) != codes.DeadlineExceeded {
+			t.Fatal(d.Attempt, err)
+		}
+		sub, _, err = reopen(t, ctx, cl, 1)
+		check(t, err)
+		if d = m6Receive(t, sub, "1"); d.Attempt != 3 {
+			t.Fatal("a failure is forgotten, and this is attempt", d.Attempt)
+		}
+		ack(t, sub, d.Token, pb.Processing_PROCESSING_RETRY)
+		if err := end(sub); status.Code(err) != codes.Aborted || status.Convert(err).Message() != reason {
+			t.Fatal(err)
+		}
+		if !blocked(s.metrics, "ledger") {
+			t.Fatal("no signal")
+		}
+	})
+
+	// Two events at a time. The healthy ones are slow, and one of them is always the
+	// oldest when the time is up.
+	t.Run("between slow events", func(t *testing.T) {
+		const topic = "leaders-slow-others"
+		s, cl := limited(t, ctx, Subscription{Topic: topic, Ordering: "none"})
+		var records []*kgo.Record
+		for i := range 20 {
+			r, _ := s.encode(topic, &pb.Event{Id: fmt.Sprint(i), Writer: "transfer/2", Payload: []byte{1}})
+			records = append(records, r)
+		}
+		raw(t, ctx, s, records...)
+		tries := 0
+		for range 5 {
+			sub, _, err := reopen(t, ctx, cl, 2)
+			check(t, err)
+			var sending sync.Mutex // a stream takes one message at a time
+			answer := func(d *pb.Delivery, after time.Duration, outcome pb.Processing) {
+				time.AfterFunc(after, func() {
+					sending.Lock()
+					defer sending.Unlock()
+					_ = sub.Send(&pb.SubscribeRequest{Frame: &pb.SubscribeRequest_Results{Results: &pb.Results{Records: []*pb.ProcessingResult{{Token: d.Token, Outcome: outcome}}}}})
+				})
+			}
+			for {
+				m, err := sub.Recv()
+				if status.Code(err) == codes.Aborted {
+					if status.Convert(err).Message() != reason || tries != 3 {
+						t.Fatalf("after %d attempts: %v", tries, err)
+					}
+					return
+				}
+				if err != nil {
+					break
+				}
+				for _, d := range m.GetBatch().GetRecords() {
+					if d.Event.Id == "0" {
+						tries++
+						answer(d, 200*time.Millisecond, pb.Processing_PROCESSING_RETRY)
+					} else {
+						answer(d, 400*time.Millisecond, pb.Processing_PROCESSING_SUCCESS)
+					}
+				}
+			}
+		}
+		t.Fatal("never stopped after", tries, "attempts")
+	})
 }
 
 // One handler needs longer for everything together than a page allows. It gets
