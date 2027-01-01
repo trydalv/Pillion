@@ -2,7 +2,7 @@
 
 [![Sidecar checks](https://github.com/trydalv/Pillion/actions/workflows/sidecar.yaml/badge.svg?branch=main)](https://github.com/trydalv/Pillion/actions/workflows/sidecar.yaml?query=branch%3Amain)
 [![Weekly vulnerability scan](https://github.com/trydalv/Pillion/actions/workflows/scan.yaml/badge.svg?branch=main)](https://github.com/trydalv/Pillion/actions/workflows/scan.yaml)
-[![Version 0.1.0-alpha.1](docs/assets/version.svg)](https://github.com/trydalv/Pillion/releases/tag/v0.1.0-alpha.1)
+[![Version 0.1.0-alpha.2](docs/assets/version.svg)](https://github.com/trydalv/Pillion/releases/tag/v0.1.0-alpha.2)
 [![License Apache 2.0](docs/assets/license.svg)](LICENSE)
 
 **Publish to Kafka and process events safely and in order, without putting a Kafka client in your application.**
@@ -85,7 +85,7 @@ It works only with Kafka. That keeps partitions, offsets, ordering and replay vi
 
 Automated tests on local Kafka cover everything in the table and the list below. In the [benchmarks](docs/evidence/benchmark-comparison.md#setup), a separate reader also checked about 15 million events and found none missing or repeated.
 
-Each number comes from a test on a single machine between 29 December 2026 and 1 January 2027, not from production. The numbers describe the current `main` branch and will change as the project does. The published 0.1.0-alpha.1 is slower.
+Each number comes from a test on a single machine between 29 December 2026 and 1 January 2027, not from production. The numbers describe version 0.1.0-alpha.2 and will change as the project does.
 
 | It can… | How we know |
 | --- | --- |
@@ -125,7 +125,7 @@ Each subscription uses one of three settings. It is the biggest choice for speed
 | What sets the pace | How many events your application handles at once | The same, and the busiest key | The number of partitions |
 | Fits | Events that stand alone | Updates to many separate things, such as orders | Changes that depend on each other across keys in the same partition |
 
-Measured with 12 partitions, 256 keys, 64 events at once and one local broker. The published 0.1.0-alpha.1 has no order per key. The [SDK guide](sdk/README.md#choose-an-order) has the full comparison.
+Measured with 12 partitions, 256 keys, 64 events at once and one local broker. Order per key needs version 0.1.0-alpha.2 or later. The [SDK guide](sdk/README.md#choose-an-order) has the full comparison.
 
 ## What it cannot do yet
 
@@ -192,7 +192,7 @@ You can check most of it yourself.
 - **Tested with failures.** Two sidecars handled five million events [overnight](docs/evidence/overnight.md) while brokers, sidecars and applications were stopped 429 times. No event was lost or out of order within its key.
 - **No hidden traffic.** The sidecar connects only to the Kafka, Schema Registry and trace collector that you configure. The SDK connects only to the sidecar.
 - **Regular scans.** Every code change is checked for known vulnerabilities, and the released image is scanned again [every week](docs/evidence/vulnerability-scans.md).
-- **Rebuilds.** From the version after 0.1.0-alpha.1, anyone can [rebuild the SDK](docs/operations/RELEASING.md#rebuild-a-release) and get identical files. For 0.1.0-alpha.1 [the contents match a rebuild](docs/evidence/reproducible-builds.md#published-010-alpha1), but the timestamps do not.
+- **Rebuilds.** From version 0.1.0-alpha.2, anyone can [rebuild the SDK](docs/operations/RELEASING.md#rebuild-a-release) and get identical files. For 0.1.0-alpha.1 [the contents match a rebuild](docs/evidence/reproducible-builds.md#published-010-alpha1), but the timestamps do not.
 - **Not there yet.** The SDK is signed, but the sidecar image is not. Nobody outside the project has reviewed the security of Pillion.
 
 ## Install
@@ -203,17 +203,17 @@ Use the same version of both parts.
 
 ```kotlin
 dependencies {
-    implementation("io.github.trydalv:pillion-kotlin:0.1.0-alpha.1")
+    implementation("io.github.trydalv:pillion-kotlin:0.1.0-alpha.2")
 }
 ```
 
 **The sidecar image** is on GitHub's container registry. It runs on Linux x86-64.
 
 ```bash
-docker pull ghcr.io/trydalv/pillion:0.1.0-alpha.1
+docker pull ghcr.io/trydalv/pillion:0.1.0-alpha.2
 ```
 
-The sidecar needs a configuration that names your topics, consumer groups and schemas. Start from the [Kubernetes template](deployment/confluent/README.md) and pin the image by the digest in the [release notes](https://github.com/trydalv/Pillion/releases/tag/v0.1.0-alpha.1).
+The sidecar needs a configuration that names your topics, consumer groups and schemas. Start from the [Kubernetes template](deployment/confluent/README.md) and pin the image by the digest in the [release notes](https://github.com/trydalv/Pillion/releases/tag/v0.1.0-alpha.2).
 
 ## Try it
 
