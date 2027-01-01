@@ -64,6 +64,8 @@ Use [subscription states](../../sdk/README.md#supervise-a-worker) for its readin
 
 You need Docker Desktop with Linux containers, PowerShell and Git. No Kafka account is needed. Everything runs against Kafka in Docker and is removed afterwards. Run the commands from the root of the repository, one at a time.
 
+Make a new copy with `git clone`. In a copy from before January 2027, Git for Windows may have changed the line endings, and the shell scripts then fail inside the containers.
+
 | | Do | Passes when |
 | --- | --- | --- |
 | **A1**<br>**Must** | `.\engine\test.ps1` | It ends without an error. |
