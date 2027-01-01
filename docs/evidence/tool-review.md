@@ -23,6 +23,7 @@ These tools build, test or measure Pillion. None is part of the image or the SDK
 | Contract test for the JVM | 7 findings, now none |
 | Benchmarks | 57 findings, now none |
 | Kafka and Schema Registry 7.8.0, Prometheus and Buf images | Pinned by digest, not scanned. They run in disposable test networks or offline. |
+| Loki 3.5.0 image, added on 1 January 2027 | Pinned by digest, not scanned. [Review](#loki) |
 
 **Exposure was low.** The benchmarks talk only to a local test broker, and nobody downloads them.
 
@@ -56,3 +57,13 @@ These tools build, test or measure Pillion. None is part of the image or the SDK
 
 - These libraries are not part of the weekly scan. Repeat this review before a stable release.
 - Kotlin 2.4.20 fixes the accepted plugin finding. It also raises the Kotlin version for SDK users, so it needs its own change.
+
+## Loki
+
+The maintainer approved this test tool on 1 January 2027.
+
+- **Identity.** The official image `grafana/loki:3.5.0` from Grafana Labs, pinned by digest.
+- **Need.** Two of the three log alerts contained a typing error that only Loki itself reported.
+- **License.** AGPL 3.0. The test runs the unmodified image and ships nothing from it.
+- **Exposure.** It listens on the local machine only, gets made-up log lines and no credentials, and is removed after the test. Its usage reports to Grafana are turned off.
+- **If it goes away.** Remove the test. The alerts and Pillion do not depend on it.

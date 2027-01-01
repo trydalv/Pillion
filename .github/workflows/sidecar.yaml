@@ -52,6 +52,7 @@ jobs:
         with:
           persist-credentials: false
       - run: pwsh -File deployment/verify.ps1
+      - run: pwsh -File deployment/observability/loki.ps1
       - working-directory: deployment/observability
         run: |
           docker run --rm -v "$PWD:/rules:ro" -w /rules --entrypoint /bin/promtool prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996 test rules test.yaml

@@ -6,7 +6,7 @@
 
 ## Results
 
-**Log alerts.** We loaded the rules into Loki 3.5.0 and sent one line for each of 14 events.
+**Log alerts.** We loaded the rules into Loki 3.5.0 and sent one line for each of 14 events. An [automatic test](#safety-checks) now repeats this.
 
 | Alert | Before | Now |
 | --- | --- | --- |
@@ -23,10 +23,10 @@ Publishing that Kafka refuses because of the topic or the permissions has its ow
 ## Safety checks
 
 - The [rule tests](../../deployment/observability/test.yaml) now cover all four Prometheus alerts. Two of them also have to clear again. They run on every code change.
+- A [Loki test](../../deployment/observability/loki.ps1) loads the log alerts into a real Loki on every code change. It sends one line for each event that the sidecar can log and compares which alerts fire. A new event in the code fails the test until somebody decides whether it needs an alert.
 - `TestMissingTopic` checks the signal and the count. We removed each of them on purpose, and the test noticed.
 
 ## Limits
 
-- The Loki test was run by hand. Running it on every change needs Loki as a new test tool, which the maintainer has to approve first.
 - A subscription that is refused because of [different schemas](../../sdk/README.md#when-a-subscription-cannot-run) or an unknown name is in the log and in the application's error, but does not set the metric.
 - The log alerts look back five minutes. Use the metric for a problem that lasts.
