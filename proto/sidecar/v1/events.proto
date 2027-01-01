@@ -142,7 +142,7 @@ message Deliveries {
 message Delivery {
   bytes token = 1; // Opaque, single-use, session and assignment scoped.
   Event event = 2;
-  uint32 attempt = 3; // Starts at 1 for each stream. Returned events do not count.
+  uint32 attempt = 3; // Counts from 1, also across streams of the same sidecar. Returned events do not count.
 }
 
 message Results {

@@ -83,6 +83,25 @@ func failingWindow(t *testing.T, n int) (*poll, *pb.Results, *session.Window) {
 	}
 	return p, results, w
 }
+
+// An event that succeeds in the end starts from the beginning if it comes again.
+func TestSuccessForgetsFailures(t *testing.T) {
+	s, state := &server{metrics: newTelemetry()}, &recoveryState{}
+	p, b := failingPage(t, 1)
+	b.Records[0].Outcome = pb.Processing_PROCESSING_RETRY
+	check(t, s.resolve(t.Context(), "example", Subscription{Ordering: "none"}, state, p, b))
+	if state.tried[position(p.records[0])] != 1 {
+		t.Fatal("the failure is not remembered", state.tried)
+	}
+	again, err := p.Next(time.Now().Add(time.Second), 1)
+	check(t, err)
+	b.Records[0] = &pb.ProcessingResult{Token: []byte(again[0].Token), Outcome: pb.Processing_PROCESSING_SUCCESS}
+	check(t, s.resolve(t.Context(), "example", Subscription{Ordering: "none"}, state, p, b))
+	if !p.Done() || len(state.tried) != 0 {
+		t.Fatal("the failure is still remembered", state.tried)
+	}
+}
+
 func TestNoMassQuarantine(t *testing.T) {
 	for setting, code := range map[string]codes.Code{"": codes.Aborted, "stop": codes.Aborted, "wait": codes.Unavailable} {
 		state := &recoveryState{}

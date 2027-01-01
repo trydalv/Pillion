@@ -20,7 +20,7 @@ A subscription stops after three failed attempts. The [fresh look](fresh-look.md
 
 ## Which event counts
 
-The limit applies to everything that the sidecar delivered together, up to 500 events. When it runs out, only the event that the application has held the longest counts as failed. The others may not have started.
+The limit applies to everything that the sidecar delivered together, up to 500 events. When it runs out, only the event that the application has held the longest counts as failed. The others may not have started. Failures that the application has already reported count too.
 
 A subscription that is slow but gets further must not stop. Each new round begins with the event that did not finish, so it then has the whole time for itself. It fails three times only if that is not enough either.
 
@@ -35,11 +35,23 @@ A subscription that is slow but gets further must not stop. Each new round begin
 | One event of 40 never finishes. Simulated Kafka, order per key, limit of one second. | The others in the same delivery finished as attempt 1. The one came three times, and then the subscription stopped. After the repair it started again as attempt 1. |
 | Ten events that need 3 seconds together, with a limit of one second. Simulated Kafka. | All finished in three or four rounds, without a stop |
 
+## What alpha 3 still missed
+
+A second reviewer read the code of 0.1.0-alpha.3 on 1 January 2027 and found a gap. When the time ran out, the sidecar remembered only the event that had taken the longest. It forgot failures that the application had already reported. So an event could come back without end, or the error could name a healthy one.
+
+The sidecar now remembers every failure as soon as the application reports it. Version 0.1.0-alpha.4 is the first with this.
+
+| Case | 0.1.0-alpha.3 | Now |
+| --- | --- | --- |
+| A handler that gives up after 9.96 seconds, with a limit of 10. Real Kafka, this SDK. | Attempts 1, 2, 2 and 2 in 56 seconds, without a stop or a signal | Attempts 1, 2 and 3. `HandlerFailed` came after 40.7 seconds, and the blocked signal was set. |
+| One event always fails. The 20 behind it take 400 ms each, two at a time, with a limit of one second. Simulated Kafka, 12 different times until the failure. | The error named a healthy event in 6 of the 12 | It named the right event in all 12 |
+
 ## Safety checks
 
 - `TestUnfinishedEvent`, `TestSlowProgress`, `TestMissingApplication`, `TestQuarantineImpossible` and `TestTooLargeEvent` cover the cases on simulated Kafka. They run with every code change.
 - `TestFailedQuarantine` covers the missing confirmation, and `TestUnreachableKafkaIsLogged` the log line without an address in it.
 - The SDK's `eventThatTakesTooLongIsNamed` covers single events and batches.
+- `TestEveryFailureCounts` covers the two cases that alpha 3 missed, and `TestSuccessForgetsFailures` that the count ends with a success. We broke six rules around them on purpose. The tests noticed five at first, and the second of these tests closes the gap that the sixth showed.
 - We broke nine of the new rules on purpose, one at a time, and the tests noticed each one. A tenth change, an extra size check, made no difference, so we removed it.
 
 ## Limits

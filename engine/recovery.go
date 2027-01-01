@@ -39,7 +39,7 @@ type recoveryState struct {
 	// The last reason why a stream ended that the SDK opens again by itself.
 	lastEnd   string
 	endLogged time.Time
-	// Attempts at events that no stream has finished yet, for the next one.
+	// Failed attempts at events that are not finished yet. They count across streams.
 	tried map[delivery.Position]int
 	// Runs out if the application never opens the subscription again.
 	absent *time.Timer
@@ -553,6 +553,13 @@ func (s *server) resolve(ctx context.Context, name string, cfg Subscription, sta
 		state.block(s.metrics, name, now)
 		return s.giveUp(ctx, name, cfg, state, outage)
 	}
+	// Remember every failure now, because this stream can end in many ways. Below, an
+	// event that is finished or stops the subscription is forgotten again.
+	for _, d := range work {
+		if d.result == delivery.Retry || d.result == delivery.Reject {
+			state.carry(p.records[d.index], d.tries)
+		}
+	}
 	for _, d := range work {
 		r, problem := p.records[d.index], ""
 		if d.result == delivery.Reject && quarantines {
@@ -560,7 +567,6 @@ func (s *server) resolve(ctx context.Context, name string, cfg Subscription, sta
 				d.result = delivery.Success
 			} else if problem = quarantineProblem(err); problem == "" {
 				if ctx.Err() != nil || d.tries < delivery.MaxAttempts {
-					state.carry(r, d.tries)
 					return status.Error(codes.Unavailable, "quarantine unconfirmed")
 				}
 				problem = fmt.Sprintf("Kafka did not confirm it in quarantine, %d times", d.tries)
