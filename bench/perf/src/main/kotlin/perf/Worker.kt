@@ -17,6 +17,7 @@ import java.net.URI
 import java.nio.ByteBuffer
 import java.time.Duration
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLongArray
 import java.util.concurrent.locks.LockSupport
 
@@ -36,6 +37,8 @@ private val slowMillis = System.getenv("SLOW_MS").toLong()
 private fun delayed(i: Int) = slowEvery > 0 && (i + 1) % slowEvery == 0
 // Places that publish one event at a time and wait for its receipt, or 0 for batches.
 private val callers = System.getenv("CALLERS")?.toInt() ?: 0
+// Events come one by one instead of in bursts of a whole batch.
+private val even = System.getenv("EVEN") == "1"
 private val concurrency = System.getenv("CONCURRENCY").toInt()
 private val partitionFetchKiB = System.getenv("PARTITION_FETCH_KIB").toInt()
 private fun now() = System.nanoTime()
@@ -130,7 +133,7 @@ private class Trial(val base: Int, val size: Int) {
 
     suspend fun admit(i: Int): Int {
         if (start == 0L) start = now()
-        val planned = if (rate == 0L) now() else start + (i / batch * batch) * 1_000_000_000L / rate
+        val planned = if (rate == 0L) now() else start + (if (even) i else i / batch * batch) * 1_000_000_000L / rate
         // The SDK can request the next event before the previous receipt
         // arrives. Never park the single-threaded receipt event loop.
         if (planned > now()) runInterruptible(Dispatchers.IO) {
@@ -209,6 +212,20 @@ private class Worker(val arm: String) : AutoCloseable {
                 t.confirm(i++)
             }
             check(i == t.size)
+        } else if (even) {
+            // The next event is due before this one is confirmed, so nothing may wait here.
+            val done = CompletableDeferred<Unit>()
+            val left = AtomicInteger(t.size)
+            repeat(t.size) { i ->
+                producer!!.send(record(t.admit(i))) { _, e ->
+                    if (e != null) done.completeExceptionally(e)
+                    else {
+                        t.confirm(i)
+                        if (left.decrementAndGet() == 0) done.complete(Unit)
+                    }
+                }
+            }
+            withTimeout(30_000) { done.await() }
         } else {
             for (first in 0 until t.size step batch) {
                 val futures = (first until minOf(first + batch, t.size)).map { i ->
