@@ -10,7 +10,7 @@ This application publishes numbered events, consumes them, misbehaves when you t
 | `pilot-consumer` | Consumes through Pillion |
 | `pilot-native` | Consumes the same events with an ordinary Kafka client. It can also publish. |
 
-Each one writes down what it does in a shared volume. A line is saved before the event counts as handled, so nothing is forgotten when a pod is killed.
+Each one writes down what it does in a shared volume. A line is saved before the event counts as handled, so nothing is forgotten when a pod is killed. The volume is `ReadWriteOnce`, so in a cluster with several machines all pods have to run on the same one.
 
 ## Start it
 
@@ -23,6 +23,8 @@ docker build -f deployment/confluent/Dockerfile -t pillion:local .
 ```bash
 docker build -f sdk/Dockerfile --target pilot -t pillion-pilot:local .
 ```
+
+The second image uses the SDK of your copy of this repository. To use a released SDK from Maven Central instead, add `--build-arg SDK_VERSION=0.1.0-alpha.3`.
 
 With kind, also load them into the cluster:
 
@@ -59,7 +61,7 @@ curl -u YOUR_REGISTRY_KEY -H 'Content-Type: application/vnd.schemaregistry.v1+js
 
 `MissingOffset` is `stop` there, so the first start ends with `the group has no saved position`. That is test B5. Set it to `earliest` for the first run.
 
-**Let a script do it.** This builds the images, makes a cluster of its own with [kind](https://kind.sigs.k8s.io), runs the most important failures and deletes the cluster again. It takes a few minutes and ends with `REHEARSAL_OK`. The automatic checks run it for every change to the code.
+**Let a script do it.** This builds the images, makes a cluster of its own with [kind](https://kind.sigs.k8s.io), runs the most important failures, reads everything again like a real topic and deletes the cluster. It takes a few minutes and ends with `REHEARSAL_OK`. The automatic checks run it for every change to the code.
 
 ```bash
 bench/pilot/rehearse.sh
@@ -79,6 +81,7 @@ kubectl -n pillion-test port-forward deployment/pilot-publisher 8080
 | Publish until you stop it | `curl -X POST 'localhost:8080/publish?count=0&rate=200'` |
 | Stop publishing | `curl -X POST localhost:8080/stop` |
 | Compare everything | `curl localhost:8080/report` |
+| Compare one run, by the name that `/publish` answered with | `curl 'localhost:8080/report?run=RUN'` |
 | Let each handler take 5 ms | `curl -X POST 'localhost:8080/handler?delayMs=5'` |
 | Let the handler fail for event 500 of every run | `curl -X POST 'localhost:8080/handler?fail=500'` |
 | Let it reject event 500 | `curl -X POST 'localhost:8080/handler?reject=500'` |
@@ -86,7 +89,16 @@ kubectl -n pillion-test port-forward deployment/pilot-publisher 8080
 
 `/publish` also takes `size` for the length of the text in bytes, `version` for the schema version and `tombstones=true`. Without `rate` it publishes as fast as it can. The orders for handlers reach every pod within a second. To publish with the native client, open the connection to `deployment/pilot-native` instead.
 
-Wait a few seconds after the last event before you ask for the report. It covers every run since the files were last deleted. It ends with `RESULT OK` if every confirmed event arrived, the order is right and the contents are intact. Repeats and `UNKNOWN` receipts are counted, but they are not errors.
+Wait a few seconds after the last event before you ask for the report. Without `run` it covers every run since the files were last deleted. A `!` marks each line that is not right. The last line is `RESULT OK` only if
+
+- every run has ended and sent as many events as you asked for
+- every event that Kafka confirmed has reached **both** readers, with the right key and contents
+- both readers have the same events, in the order that the publisher's `ORDERING` promises
+- nothing was rejected, apart from events that you made too large
+
+So it is never `RESULT OK` while only one of the readers runs. Repeats are counted, but they are not errors.
+
+When something is interrupted, the answer to some events gets lost, and nobody knows whether Kafka has them. The last line is then `RESULT OK, but Kafka never confirmed 12 of 100000 events`. That is fine after you broke something, and worth a look when you did not.
 
 To start over, wait until both readers have read everything, and delete the files. Otherwise old events turn up in the next report. The pods write new files when they start again.
 
@@ -114,11 +126,16 @@ If a subscription fails, the application ends and Kubernetes starts it again. Re
 
 ## Read a real topic
 
-Use a copy of the `confluent` directory for this, with a new namespace and new consumer groups.
+Use a copy of the `confluent` directory for this, with a new namespace, new consumer groups and one pod for each reader. Use a Kafka account that can read this topic and can write to none. Then nothing here can change it, whatever goes wrong.
 
 1. Put the topic's schemas into a ConfigMap as `1.avsc`, `2.avsc` and so on, one for each version, exactly as the registry returns them. Mount it in `pilot-consumer` and `pilot-native`, and set `SCHEMAS` to the directory.
 2. Set `COUNT_ONLY=true`, `TOPIC` and `SCHEMA_IDS`. Set `WRITER` to the name in front of the version in `sidecar.json`, such as `orders` for `orders/1`.
-3. In `sidecar.json`, set the topic, the group and the pins. Remove `Destinations`.
+3. In `sidecar.json`, set the topic, the group and the pins. Remove `Destinations`, and do not add a `QuarantineTopic`.
 4. Set the publisher's replicas to 0. Ask the consumer for the report instead.
+5. Start both readers at the same time. Kafka deletes or compacts old events in many topics, and a reader that starts later can miss some of them.
 
-In this mode nothing can be published, and the files contain no contents. Each event is saved as its partition, its offset and a fingerprint of its key and value. The report says how many events both clients read, and whether the contents were equal.
+With `COUNT_ONLY` the application cannot publish. `/publish`, `/stop` and `/handler` do not exist, and answer `404`.
+
+The files contain no contents. For each event they have its partition and offset, a fingerprint of its key and value, and the time. If Pillion published the event, they have a fingerprint of its ID instead of the partition and offset. Somebody who guesses the whole event can check the guess against the fingerprint, so delete the files when you are done.
+
+The last line is `RESULT OK` if the native client has reached the end of the topic, and both readers have read the same events with the same contents. The order is not compared here. While new events arrive, one reader is always a little ahead, and the last line says how many events the other one still lacks. Ask again then. An event that only one of them has for more than ten seconds counts as missing. The report has room for about two million events.

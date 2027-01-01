@@ -41,12 +41,14 @@ FROM performance AS load
 RUN mv sidecar sidecar-bench
 COPY --from=engine /sidecar ./
 
-# The test application of bench/pilot, without a sidecar.
+# The test application of bench/pilot, without a sidecar. It uses the SDK of this
+# repository, or with --build-arg SDK_VERSION a released one from Maven Central.
 FROM jvm AS pilot-build
 WORKDIR /src/bench/pilot
 COPY bench/pilot/*.gradle.kts ./
 COPY bench/pilot/src/ src/
-RUN gradle --no-daemon --console=plain test installDist -Dmaven.repo.local=/maven
+ARG SDK_VERSION=0.1.0-SNAPSHOT
+RUN gradle --no-daemon --console=plain test installDist -Dmaven.repo.local=/maven -PsdkVersion="$SDK_VERSION"
 
 FROM eclipse-temurin:21-jre@sha256:29a28010cbba870b62ada5c495c258393aef8476c9ba886059de4901024bbd6b AS pilot
 WORKDIR /app

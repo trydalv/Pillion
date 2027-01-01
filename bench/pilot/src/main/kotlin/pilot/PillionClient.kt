@@ -52,17 +52,18 @@ class PillionClient(
     }
 
     override suspend fun consume(drain: Deferred<Unit>, handler: Handler) {
-        if (handler.counts) {
+        if (handler.countOnly) {
             val codec = AvroCodec.fromSchemaJson<GenericRecord>(schemas.writer(schemas.latest), schemas.byWriter,
                 { _, _ -> error("This mode does not publish") }, { it })
             subscribe(codec, drain) { event ->
-                val place = event.id.substringAfter('/')
-                handler.count(if (event.source == "kafka") place else "${event.source} ${event.id}", event.key, event.value)
+                // Without an ID of its own, an event is called topic/partition/offset.
+                val name = if (event.source == "kafka") event.id.substringAfter('/') else Handler.name(event.source, event.id)
+                handler.count(name, event.key, event.value)
             }
         } else subscribe(codec(schemas.latest), drain) { event ->
             val id = event.headers.firstOrNull { it.name == TestId.HEADER }?.value
                 ?: throw RejectEvent("Not written by the test application")
-            handler.test(TestId.parse(id.decodeToString()), event.value)
+            handler.test(TestId.parse(id.decodeToString()), event.key, event.value, event.writer?.substringAfterLast('/')?.toInt())
         }
     }
 

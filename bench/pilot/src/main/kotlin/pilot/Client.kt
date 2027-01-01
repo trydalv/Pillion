@@ -18,26 +18,50 @@ interface Client : AutoCloseable {
     fun ready(): Boolean
 }
 
+const val NO_VALUE = "null"
+/** What the publisher and every reader write down about an event, to compare it. */
+fun shape(version: Int, size: Int) = "$version/$size"
+
+fun fingerprint(vararg parts: ByteArray?): String {
+    val hash = MessageDigest.getInstance("SHA-256")
+    for (part in parts) { // The length keeps the parts apart, and null from empty.
+        hash.update("${part?.size}:".encodeToByteArray())
+        if (part != null) hash.update(part)
+    }
+    return java.util.HexFormat.of().formatHex(hash.digest(), 0, 8)
+}
+
 /** The business effect of this application is a line in a journal. */
-class Handler(private val journal: Journal, private val control: Control, private val countOnly: Boolean) {
-    suspend fun test(id: TestId, value: PilotEvent?, partition: Int? = null, offset: Long? = null) {
+class Handler(private val journal: Journal, private val control: Control, val countOnly: Boolean) {
+    /** [version] is the schema version that the event was written with. */
+    suspend fun test(id: TestId, key: ByteArray?, value: PilotEvent?, version: Int?, partition: Int? = null, offset: Long? = null) {
         val orders = control.current()
         if (id.number == orders.fail) throw IllegalStateException("Told to fail")
         if (id.number == orders.reject) throw RejectEvent("Told to reject")
         if (orders.delayMillis > 0) delay(orders.delayMillis)
-        val state = if (value == null || value.isIntact(id)) "ok" else "damaged"
-        journal.write(id, Clock.next(), value?.sent ?: 0, state, partition, offset)
+        val seen = when {
+            !id.key.encodeToByteArray().contentEquals(key) -> "wrong key"
+            value == null -> NO_VALUE
+            version == null || !value.isIntact(id, version) -> "damaged"
+            else -> shape(version, value.text.length)
+        }
+        journal.write(id, Clock.next(), value?.sent ?: 0, seen, partition, offset)
     }
 
-    /** For a real topic. Only a fingerprint is saved, never the contents. */
-    suspend fun count(place: String, key: ByteArray?, value: GenericRecord?) {
-        val orders = control.current()
-        if (orders.delayMillis > 0) delay(orders.delayMillis)
-        val hash = MessageDigest.getInstance("SHA-256")
-        hash.update(key ?: byteArrayOf(0))
-        hash.update((value?.toString() ?: "").encodeToByteArray())
-        journal.write(place, java.util.HexFormat.of().formatHex(hash.digest()))
-    }
+    /** For a real topic. Saves a fingerprint, never the contents. */
+    fun count(name: String, key: ByteArray?, value: GenericRecord?) =
+        journal.write(name, fingerprint(key, value?.toString()?.encodeToByteArray()), micros())
 
-    val counts get() = countOnly
+    /** The client has read everything that the topic holds. Only a real topic needs this. */
+    fun caughtUp() {
+        if (countOnly && !atEnd) journal.write(END)
+        atEnd = true
+    }
+    private var atEnd = false
+
+    companion object {
+        const val END = "END"
+        /** The name of an event that Pillion published. Its ID could say something about its contents. */
+        fun name(source: String, id: String) = fingerprint(source.encodeToByteArray(), id.encodeToByteArray())
+    }
 }

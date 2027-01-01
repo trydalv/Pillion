@@ -29,12 +29,13 @@ fun main() {
             NativeClient.settings(setting("BROKER"), setting("CREDENTIALS", "").takeIf { it.isNotEmpty() }?.let(::File)))
         else -> error("CLIENT is $kind, but must be pillion or native")
     }
-    val consumes = setting("CONSUME", "true").toBoolean()
-    val countOnly = setting("COUNT_ONLY", "false").toBoolean()
+    val consumes = setting("CONSUME", "true").toBooleanStrict()
+    val countOnly = setting("COUNT_ONLY", "false").toBooleanStrict()
     val control = Control(data)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val drain = CompletableDeferred<Unit>()
-    val publisher = Publisher(client, schemas, data, pod, scope)
+    // A real topic is only read. Without a publisher, nothing here can write to it.
+    val publisher = if (countOnly) null else Publisher(client, schemas, data, pod, order, scope)
 
     val server = HttpServer.create(InetSocketAddress(setting("PORT", "8080").toInt()), 0)
     server.executor = Executors.newFixedThreadPool(4) { Thread(it).apply { isDaemon = true } }
@@ -49,20 +50,28 @@ fun main() {
             call.reply(400, "${e.message}\n")
         } catch (e: IllegalStateException) {
             call.reply(409, "${e.message}\n")
+        } catch (e: Exception) {
+            call.reply(500, "$e\n")
         }
     }
     route("/ready", "GET") {
         check(!consumes || client.ready()) { "The subscription is not open" }
         "ready\n"
     }
-    route("/report", "GET") { Report(data, order).text() }
-    route("/publish", "POST") { publisher.start(it) }
-    route("/stop", "POST") { publisher.stop() }
-    route("/handler", "POST") { query ->
-        known(query, "delayMs", "fail", "reject")
-        val new = Control.Orders(query["delayMs"]?.toLong() ?: 0, query["fail"]?.toInt() ?: -1, query["reject"]?.toInt() ?: -1)
-        control.set(new)
-        "$new\n"
+    route("/report", "GET") { query ->
+        known(query, "run")
+        // One at a time, because a long test needs much memory.
+        synchronized(server) { if (countOnly) TopicReport(data).text() else RunReport(data, query["run"]).text() }
+    }
+    if (publisher != null) {
+        route("/publish", "POST") { publisher.start(it) }
+        route("/stop", "POST") { publisher.stop() }
+        route("/handler", "POST") { query ->
+            known(query, "delayMs", "fail", "reject")
+            val new = Control.Orders(query["delayMs"]?.toLong() ?: 0, query["fail"]?.toInt() ?: -1, query["reject"]?.toInt() ?: -1)
+            control.set(new)
+            "$new\n"
+        }
     }
     server.start()
     println("Started with ${client.name}, ordering $order, consuming $consumes")
@@ -73,9 +82,9 @@ fun main() {
     }
     Runtime.getRuntime().addShutdownHook(Thread {
         println("Stopping")
-        publisher.stop()
+        publisher?.stop()
         drain.complete(Unit)
-        runBlocking { withTimeoutOrNull(30_000) { subscription?.join(); publisher.join() } }
+        runBlocking { withTimeoutOrNull(30_000) { subscription?.join(); publisher?.join() } }
         println("Stopped")
     })
     runBlocking {
@@ -99,7 +108,7 @@ private fun known(query: Map<String, String>, vararg names: String) =
 
 class Publisher(
     private val client: Client, private val schemas: Schemas, private val data: File,
-    private val pod: String, private val scope: CoroutineScope
+    private val pod: String, private val order: String, private val scope: CoroutineScope
 ) {
     private var job: Job? = null
     @Volatile private var stopping = false
@@ -128,7 +137,7 @@ class Publisher(
         journal: Journal, run: String, count: Int, rate: Double, keys: Int, size: Int, version: Int, tombstones: Boolean
     ) {
         val started = micros()
-        journal.write("RUN", run, keys, client.name, started)
+        journal.write("RUN", run, keys, client.name, order, if (tombstones) NO_VALUE else shape(version, size), count, started)
         val next = AtomicInteger()
         client.publish(version, {
             val number = next.getAndIncrement()
@@ -143,6 +152,7 @@ class Publisher(
                 Sending(id, if (tombstones) null else PilotEvent.create(id, at, size, version))
             }
         }) { journal.write("R", it.number, it.outcome, it.reason, micros()) }
+        journal.write("END", micros())
     }
 
     fun stop(): String {

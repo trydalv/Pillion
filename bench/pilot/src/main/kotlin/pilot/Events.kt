@@ -37,8 +37,7 @@ data class PilotEvent(
     }
 
     /** Everything except the time follows from the run and the number, so the reader can check it. */
-    fun isIntact(id: TestId) = copy(sent = 0) ==
-        create(id, 0, text.length, if (channel == "none") 1 else 2)
+    fun isIntact(id: TestId, version: Int) = copy(sent = 0) == create(id, 0, text.length, version)
 
     companion object {
         fun create(id: TestId, sent: Long, size: Int, version: Int) = PilotEvent(
