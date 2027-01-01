@@ -48,7 +48,7 @@ Candidates to assess against the rules include retry topics with delays, transac
 | Decision | Reason and consequence |
 | --- | --- |
 | One Go sidecar per participating pod | Isolates workloads and keeps credentials out of application containers. Costs CPU, memory and broker connections per replica. |
-| Persistent bidirectional gRPC on loopback | No application callback server. Each current publisher stream waits for one batch of receipts. Measure the benefit and failure cost of pipelining before adding it. |
+| Persistent bidirectional gRPC on loopback | No application callback server. It has no sign-in, so the sidecar refuses other addresses. For development, [Mode local](../../engine/README.md#run-a-local-process) can allow them. Each current publisher stream waits for one batch of receipts. Measure the benefit and failure cost of pipelining before adding it. |
 | Named publications and subscriptions | Teams choose business destinations. Platform configuration controls topics, consumer groups, limits and policy. |
 | Avro payloads in Protobuf transport | Preserve the bytes expected by existing Kafka clients. Do not introduce JSON conversions or mandate a CloudEvents wrapper. |
 | At-least-once delivery within retention with manual offset management | A failed handler can be retried. Duplicate deliveries are possible. No application-facing commit operation. |

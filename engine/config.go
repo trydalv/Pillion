@@ -32,6 +32,7 @@ type Config struct {
 	Mode                            string
 	Cloud                           *cloud.Config
 	Listen, Broker, Catalog, Source string
+	OpenToNetwork                   bool
 	Writers                         map[string]uint32
 	WriterSHA256                    map[string]string
 	Destinations                    map[string]string
@@ -84,6 +85,9 @@ func jsonProblem(b []byte, err error) string {
 // validate reports the first problem. Names go in order, so that the same file
 // always gives the same answer.
 func (c Config) validate() error {
+	if c.OpenToNetwork && c.Mode != "local" {
+		return wrong("OpenToNetwork needs Mode local, because anyone who reaches the sidecar could use it")
+	}
 	addresses := map[string]string{}
 	for _, a := range [][2]string{{"Listen", c.Listen}, {"MetricsListen", c.MetricsListen}, {"OTLP", c.OTLP}} {
 		name, address := a[0], a[1]
@@ -93,18 +97,22 @@ func (c Config) validate() error {
 		host, ok := hostPort(address)
 		ip := net.ParseIP(host)
 		switch {
-		// Messaging has no sign-in, so only the pod's own containers may reach it.
-		case name == "Listen" && (!ok || !ip.IsLoopback()):
+		// Messaging has no sign-in, so only the pod's own containers may reach it. On a
+		// developer's computer, the application can run outside the sidecar's container.
+		case name == "Listen" && (!ok || ip == nil || !ip.IsLoopback() && !c.OpenToNetwork):
+			if c.Mode == "local" {
+				return wrong("Listen must be a loopback IP address with a port, such as 127.0.0.1:7000. Another IP address, such as 0.0.0.0:7000, needs OpenToNetwork")
+			}
 			return wrong("Listen must be a loopback IP address with a port, such as 127.0.0.1:7000")
 		case name == "MetricsListen" && (!ok || ip == nil):
 			return wrong("MetricsListen must be an IP address with a port, such as 0.0.0.0:9464")
 		case name == "OTLP" && (!ok || host == "" || ip.IsUnspecified() || strings.ContainsAny(host, "/ @")):
 			return wrong("OTLP must be one host name or IP address with a port, without a scheme or a user")
 		}
-		if name == "MetricsListen" && ip.IsUnspecified() {
-			// It covers the loopback address as well.
+		if name == "MetricsListen" {
+			// An address for all networks covers the others as well.
 			_, port, _ := net.SplitHostPort(address)
-			if _, listen, _ := net.SplitHostPort(c.Listen); port == listen {
+			if host, listen, _ := net.SplitHostPort(c.Listen); port == listen && (ip.IsUnspecified() || net.ParseIP(host).IsUnspecified()) {
 				return wrong("Listen and MetricsListen have the same port")
 			}
 		}
