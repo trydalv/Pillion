@@ -29,15 +29,15 @@ This small Kotlin application publishes three orders and handles them. Kafka and
 You should see something like this:
 
 ```text
-PUBLISHED order-b138-created
-PUBLISHED order-c1bc-created
-PUBLISHED order-19ce-created
-Handled order-b138-created: Order(id=order-b138, total=100)
-Handled order-19ce-created: Order(id=order-19ce, total=300)
-Handled order-c1bc-created: Order(id=order-c1bc, total=200)
+PUBLISHED order-ed477ad2-20c8-42b9-a226-0e3d24648f72-created
+PUBLISHED order-e850a533-9ff7-4602-a51a-472e4b5dda87-created
+PUBLISHED order-4e08338d-eb61-444a-839d-f1074cae345b-created
+Handled Order(id=order-ed477ad2-20c8-42b9-a226-0e3d24648f72, total=100)
+Handled Order(id=order-4e08338d-eb61-444a-839d-f1074cae345b, total=300)
+Handled Order(id=order-e850a533-9ff7-4602-a51a-472e4b5dda87, total=200)
 ```
 
-The orders are handled in another sequence than they were published. That is right: this subscription keeps the order only for events with the same key, and each order has its own.
+The orders are handled in another sequence than they were published. That is right: this subscription keeps the order only for events with the same key, and each order has its own. The application asks for that with `EventOrder.KEY`, and stops if `sidecar.json` says something else.
 
 ## What is in the folder
 
@@ -76,7 +76,7 @@ Remove the line and run it again. The order that failed is handled as well, beca
 docker compose stop kafka
 ```
 
-After about 15 seconds the receipt says `UNKNOWN` instead of `PUBLISHED`, because nobody can tell whether Kafka has the event. `docker compose up -d --wait` brings Kafka back.
+After 20 to 30 seconds the receipt says `UNKNOWN` instead of `PUBLISHED`, because nobody can tell whether Kafka has the event, and the application stops. `docker compose up -d --wait` brings Kafka back. Then run the application again. Sometimes it also handles the order with the unknown receipt, because the sidecar could still send it. A service therefore keeps the ID when it sends such an event again.
 
 ## Change the schema
 

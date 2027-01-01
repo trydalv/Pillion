@@ -18,5 +18,8 @@ docker run --rm --network host -v "$PWD:/src:ro" -e version="$version" "$gradle"
   gradle --no-daemon -q -p sdk/kotlin publishToMavenLocal -PreleaseVersion="$version"
   echo "allprojects { repositories { mavenLocal() } }" > local.gradle
   cd examples/orders && gradle --no-daemon -q -I ../../local.gradle run' | tee /dev/stderr > /tmp/example.log
-[ "$(grep -c "^PUBLISHED order-" /tmp/example.log)" = 3 ] && [ "$(grep -c "^Handled order-" /tmp/example.log)" = 3 ]
+sent=$(sed -n 's/^PUBLISHED \(order-.*\)-created$/\1/p' /tmp/example.log | sort)
+handled=$(sed -n 's/^Handled Order(id=\(order-[^,]*\), .*/\1/p' /tmp/example.log | sort)
+[ "$(sort -u <<< "$sent" | wc -l)" = 3 ] || { echo "The example did not publish three different orders"; exit 1; }
+[ "$handled" = "$sent" ] || { echo "The handled orders are not the published ones"; exit 1; }
 echo "EXAMPLE_OK version=$version"
