@@ -73,7 +73,7 @@ tasks.test {
     }
 }
 tasks.named("sourcesJar") { dependsOn("generateProto") }
-tasks.withType<Jar>().configureEach { from("../../LICENSE", "../../NOTICE") { into("META-INF") } }
+tasks.withType<Jar>().configureEach { from(files("../../LICENSE", "../../NOTICE")) { into("META-INF") } }
 // Builds of the same commit must give identical files.
 tasks.withType<AbstractArchiveTask>().configureEach {
     isPreserveFileTimestamps = false
