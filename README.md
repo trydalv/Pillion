@@ -171,7 +171,6 @@ The hope is that a team can start with Pillion on its own, and that it comes clo
 **Next, before a first pilot**
 
 - Everything under Next [above](#what-it-cannot-do-yet)
-- An overnight test with several sidecars
 - Checks on Confluent Cloud with real Avro topics
 - Measured limits per pod, plus readiness and alert wiring
 - A staging rollout with rollback
@@ -190,6 +189,7 @@ The [milestones](docs/project/MILESTONES.md) track the details. New features mus
 You can check most of it yourself.
 
 - **Everything is open.** The code, the tests, the results and the release process are in this repository.
+- **Tested with failures.** Two sidecars handled five million events [overnight](docs/evidence/overnight.md) while brokers, sidecars and applications were stopped 429 times. No event was lost or out of order within its key.
 - **No hidden traffic.** The sidecar connects only to the Kafka, Schema Registry and trace collector that you configure. The SDK connects only to the sidecar.
 - **Regular scans.** Every code change is checked for known vulnerabilities, and the released image is scanned again [every week](docs/evidence/vulnerability-scans.md).
 - **Rebuilds.** From the version after 0.1.0-alpha.1, anyone can [rebuild the SDK](docs/operations/RELEASING.md#rebuild-a-release) and get identical files. For 0.1.0-alpha.1 [the contents match a rebuild](docs/evidence/reproducible-builds.md#published-010-alpha1), but the timestamps do not.

@@ -36,7 +36,7 @@ In this order:
 - [ ] Read Avro topics that other applications write.
 - [ ] Allow metrics and traces to be collected from outside the pod.
 - [x] Explain in the guide what [happens when partitions are added](../operations/OPERATIONS.md#adding-partitions).
-- [ ] Run two sidecars overnight with order per key, while brokers, sidecars and applications are stopped now and then.
+- [x] Run two sidecars overnight with order per key, while brokers, sidecars and applications are stopped now and then. [Results](../evidence/overnight.md)
 - [ ] Test handlers on several threads, and measure the delay with evenly spread events.
 - [x] Remove the finished fetch experiments from the engine.
 
