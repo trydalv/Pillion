@@ -31,14 +31,14 @@ In this order:
 
 - [x] Use one rule for handler failures, with the option to wait and visible attempts. [Results](../evidence/handler-failures.md)
 - [x] Give clear errors for missing topics and wrong settings, and log why a subscription ended. [Results](../evidence/clear-errors.md)
-- [ ] Let an application call `publish` from more than four places at once.
+- [x] Let an application call `publish` from more than four places at once. [Results](../evidence/many-publishers.md)
 - [x] Correct the two log alerts, and keep an alert active until its cause is gone. Test that each one fires. [Results](../evidence/alerts.md)
 - [ ] Read Avro topics that other applications write.
 - [x] Allow metrics and traces to be collected from outside the pod. [Results](../evidence/metrics-outside.md)
 - [x] Explain in the guide what [happens when partitions are added](../operations/OPERATIONS.md#adding-partitions).
 - [ ] Run two sidecars overnight with order per key, while brokers, sidecars and applications are stopped now and then.
 - [ ] Test handlers on several threads, and measure the delay with evenly spread events.
-- [ ] Remove the finished fetch experiments from the engine.
+- [x] Remove the finished fetch experiments from the engine.
 
 ## Planned work environment checks, from January 2027
 

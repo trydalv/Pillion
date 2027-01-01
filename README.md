@@ -103,6 +103,7 @@ It also:
 
 - refuses unknown schemas and events over 1 MiB before they reach Kafka
 - says [what is wrong](sdk/README.md#when-a-subscription-cannot-run) when a topic is missing, access is denied or a setting does not fit, instead of staying silent ([tests](docs/evidence/clear-errors.md#safety-checks))
+- takes `publish` calls from [many places at once](docs/evidence/many-publishers.md), such as every request of a web service, at up to 5,300 single events per second
 - lets a subscription [wait and try again](docs/operations/RECOVERY.md#operating-policy) instead of stopping, if you prefer that
 - sets rejected events aside in an approved topic when order does not matter, with a [reviewed way to replay them](docs/operations/RECOVERY.md)
 - delivers only committed events from transactional topics

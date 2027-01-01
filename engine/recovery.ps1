@@ -58,6 +58,8 @@ try {
 } finally {
     try {
         if (Test-Path "$dir/tests.log") { Get-Content "$dir/tests.log" -Tail 65 }
+        # The end of the log can miss the test that failed.
+        if (Test-Path "$dir/tests.log") { Select-String -Path "$dir/tests.log" -Pattern '^\s*--- FAIL|DATA RACE|^panic' -Context 15,15 | Out-Host }
         Invoke-RecoveryDocker down -v --rmi local
     } finally {
         $env:M6_RUN_ID=$previousId

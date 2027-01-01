@@ -142,13 +142,32 @@ func outcome(r *kgo.Record, err error) (pb.Publication, string) {
 	return pb.Publication_PUBLICATION_UNKNOWN, "DELIVERY_UNCERTAIN"
 }
 
-func (s *server) Publish(stream pb.EventService_PublishServer) error {
+// Every publish stream can hold a batch of up to 4 MiB, so their number has a limit.
+// Most of them publish one event and end within milliseconds, and the next one waits.
+const publishStreams = 32
+
+var publishWait = 10 * time.Second
+
+func (s *server) admit(ctx context.Context) error {
+	wait := time.NewTimer(publishWait)
+	defer wait.Stop()
 	select {
 	case s.publishers <- struct{}{}:
-		defer func() { <-s.publishers }()
-	default:
-		return status.Error(codes.ResourceExhausted, "publisher limit")
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-s.stop:
+		return status.Error(codes.Unavailable, "stopping")
+	case <-wait.C:
+		return status.Errorf(codes.ResourceExhausted, "all %d publish streams are in use. Send more events through each of them", publishStreams)
 	}
+}
+
+func (s *server) Publish(stream pb.EventService_PublishServer) error {
+	if err := s.admit(stream.Context()); err != nil {
+		return err
+	}
+	defer func() { <-s.publishers }()
 	first, err := stream.Recv()
 	if err != nil {
 		return recvError(err)
