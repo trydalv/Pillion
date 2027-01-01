@@ -82,7 +82,7 @@ kubectl -n pillion-test port-forward deployment/pilot-publisher 8080
 
 Wait a few seconds after the last event before you ask for the report. It covers every run since the files were last deleted. It ends with `RESULT OK` if every confirmed event arrived, the order is right and the contents are intact. Repeats and `UNKNOWN` receipts are counted, but they are not errors.
 
-To start over, delete the files. The pods write new ones when they start again.
+To start over, wait until both readers have read everything, and delete the files. Otherwise old events turn up in the next report. The pods write new files when they start again.
 
 ```bash
 kubectl -n pillion-test exec deployment/pilot-publisher -c application -- sh -c 'rm -f /data/*'

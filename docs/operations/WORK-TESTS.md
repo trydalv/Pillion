@@ -144,7 +144,7 @@ In every test here, **an event may come twice, but none may go missing** and no 
 | **D5**<br>**Must** | Cut it for 2 minutes. | Some receipts are `UNKNOWN`. None that says `PUBLISHED` is missing. It continues without help when the connection is back. |
 | **D6**<br>**Must** | Scale `pilot-consumer` to two pods, then three, then two again. | The partitions move, and every key stays in order. |
 | **D7** | Set `OnFailure` to `wait` and repeat D3, but repair the handler without a restart. | It tries again every 30 seconds, and continues after the repair. |
-| **D8** | Use the order `none`, set `QuarantineTopic` to `pillion-test-quarantine` and use `/handler?reject=500`. | The others continue, and the report says that one event is missing. It is in the quarantine topic. |
+| **D8** | Use the order `none`, set `QuarantineTopic` to `pillion-test-quarantine` and use `/handler?reject=500`. | The others continue, and the report says that one event is missing for each reader. Pillion put it in the quarantine topic. The native client just skips it. |
 | **D9** | Take away the account's right to read the topic while it runs. | The log has `subscription_stopped` with a clear reason. |
 | **D10** | Leave it running overnight at a low rate. | The next morning nothing is missing, and the memory has not kept growing. |
 

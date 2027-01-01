@@ -133,7 +133,7 @@ These are the limits today, sorted by what happens with them. If you run into on
 
 | Next, before a first pilot | How it is today |
 | --- | --- |
-| **Proof in production** | It has not run with real users. The Confluent Cloud login, the [Kubernetes template](deployment/confluent/README.md) and [autoscaling](#autoscaling) are built, but not yet tried on a live cluster. |
+| **Proof in production** | It has not run with real users. It has run [on a small Kubernetes cluster](docs/evidence/kubernetes.md), but the Confluent Cloud login, its [template](deployment/confluent/README.md) and [autoscaling](#autoscaling) have not been tried on a live one. |
 
 | Later | How it is today |
 | --- | --- |
@@ -295,7 +295,7 @@ The [documentation index](docs/README.md) lists everything, including test evide
 | `sdk/` | The Kotlin SDK and sample application |
 | `proto/`, `contract/` | The gRPC contract and its compatibility tests |
 | `deployment/` | Kubernetes, autoscaling and monitoring templates |
-| `bench/` | Benchmarks and load tests |
+| `bench/` | Benchmarks, load tests and the [test application](bench/pilot/README.md) |
 | `docs/` | Design, operations, project plans and evidence |
 | `tools/` | Dependency checks, vulnerability scans and release scripts |
 

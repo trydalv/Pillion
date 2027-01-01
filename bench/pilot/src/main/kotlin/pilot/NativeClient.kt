@@ -16,6 +16,7 @@ import org.apache.kafka.clients.producer.ProducerRecord
 import org.apache.kafka.common.errors.RecordTooLargeException
 import org.apache.kafka.common.serialization.ByteArrayDeserializer
 import org.apache.kafka.common.serialization.ByteArraySerializer
+import pillion.RejectEvent
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
@@ -97,7 +98,10 @@ class NativeClient(
                     }
                 }
                 coroutineScope {
-                    for (lane in lanes.values) launch { for (record in lane) limit.withPermit { handle(record, handler) } }
+                    for (lane in lanes.values) launch { for (record in lane) limit.withPermit {
+                        // There is no quarantine here. Skip the event, so that both readers miss the same one.
+                        try { handle(record, handler) } catch (_: RejectEvent) {}
+                    } }
                 }
                 consumer.commitSync()
             }
@@ -107,7 +111,13 @@ class NativeClient(
 
     private suspend fun handle(record: ConsumerRecord<ByteArray?, ByteArray?>, handler: Handler) {
         val value = record.value()?.let(::decode)
-        if (handler.counts) return handler.count("${record.partition()}/${record.offset()}", record.key(), value)
+        if (handler.counts) {
+            // The same name that Pillion gives the event: its own ID if Pillion published it, otherwise its place.
+            fun header(name: String) = record.headers().lastHeader(name)?.value()?.decodeToString()
+            val id = header("sidecar.event-id")
+            val place = if (id == null) "${record.partition()}/${record.offset()}" else "${header("sidecar.source")} $id"
+            return handler.count(place, record.key(), value)
+        }
         val id = checkNotNull(record.headers().lastHeader(TestId.HEADER)) { "Not written by the test application" }
         handler.test(TestId.parse(id.value().decodeToString()), value?.let(PilotEvent::from), record.partition(), record.offset())
     }
