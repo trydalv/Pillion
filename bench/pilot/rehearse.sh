@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+# Rehearses the test application in a new local Kubernetes cluster and deletes the
+# cluster afterwards. Needs Docker, kind, kubectl and curl. No account is used.
+#   --no-build  use the images pillion:local and pillion-pilot:local as they are
+#   --keep      keep the cluster, to look around
+# KIND_CONFIG can name a configuration file for kind.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+build=true keep=false
+for option in "$@"; do
+  case "$option" in
+    --no-build) build=false ;;
+    --keep) keep=true ;;
+    *) echo "Unknown option $option" >&2; exit 2 ;;
+  esac
+done
+
+cluster=pillion-rehearsal
+work=$(mktemp -d)
+# A separate file, so that your own kubectl settings stay as they are.
+export KUBECONFIG="$work/kubeconfig"
+forward=""
+say() { echo "$(date +%T) $*"; }
+k() { kubectl -n pillion-test "$@"; }
+finish() {
+  result=$?
+  trap - EXIT
+  if [ -n "$forward" ]; then kill "$forward" 2>/dev/null || true; fi
+  if [ "$result" -ne 0 ] && [ -s "$KUBECONFIG" ]; then
+    say "FAILED. The state of the cluster:"
+    k get pods -o wide || true
+    k get events --sort-by=.lastTimestamp | tail -20 || true
+    for name in kafka pilot-publisher pilot-consumer pilot-native; do
+      echo "--- $name"
+      k logs "deployment/$name" --all-containers --tail=30 || true
+      k logs "deployment/$name" --all-containers --tail=30 --previous 2>/dev/null || true
+    done
+  fi
+  if [ "$keep" = true ] && [ -s "$KUBECONFIG" ]; then
+    echo "The cluster still runs. Use it with: export KUBECONFIG=$KUBECONFIG"
+    echo "Delete it with: kind delete cluster --name $cluster"
+  else
+    kind delete cluster --name "$cluster" || true
+    rm -rf "$work"
+  fi
+  exit "$result"
+}
+
+if kind get clusters 2>/dev/null | grep -qx "$cluster"; then
+  echo "A cluster called $cluster exists already. Delete it with: kind delete cluster --name $cluster" >&2
+  exit 1
+fi
+trap finish EXIT
+
+if [ "$build" = true ]; then
+  say "Build the images"
+  docker build -q -f deployment/confluent/Dockerfile -t pillion:local .
+  docker build -q -f sdk/Dockerfile --target pilot -t pillion-pilot:local .
+fi
+
+say "Create the cluster"
+if [ -n "${KIND_CONFIG:-}" ]; then
+  kind create cluster --name "$cluster" --wait 120s --config "$KIND_CONFIG"
+else
+  kind create cluster --name "$cluster" --wait 120s
+fi
+kind load docker-image --name "$cluster" pillion:local pillion-pilot:local
+
+say "Start Kafka and the test application"
+kubectl create namespace pillion-test
+kubectl apply -k bench/pilot/k8s/local
+ready() { for name in kafka pilot-publisher pilot-consumer pilot-native; do k rollout status "deployment/$name" --timeout=240s; done; }
+ready
+
+# The publisher is never restarted here, so one connection is enough.
+k port-forward deployment/pilot-publisher :8080 > "$work/forward" &
+forward=$!
+for _ in $(seq 30); do
+  port=$(sed -n 's/^Forwarding from 127.0.0.1:\([0-9]*\) .*/\1/p' "$work/forward")
+  if [ -n "$port" ]; then break; fi
+  sleep 1
+done
+if [ -z "$port" ]; then echo "No connection to the publisher" >&2; exit 1; fi
+api() { curl --silent --show-error --fail-with-body --noproxy '*' --max-time 60 "$@"; }
+post() { api -X POST "localhost:$port/$1"; }
+
+# Waits until both readers have everything and the report finds nothing wrong.
+# With a number, that many events must have been sent in the last run.
+passes() {
+  local report="" last=""
+  for _ in $(seq 60); do
+    report=$(api "localhost:$port/report")
+    last=$(sed -n "/^Run $run/,\$p" <<< "$report")
+    if [[ "$report" == *"RESULT OK"* && "$last" == *"Reader pillion"* && "$last" == *"Reader native"* &&
+      "$last" == *"Sent ${1:-}"* ]]; then
+      echo "$report"
+      return
+    fi
+    sleep 3
+  done
+  echo "$report"
+  echo "The report did not become OK" >&2
+  return 1
+}
+start() { run=$(post "$1" | sed -n 's/^Run \([^ ]*\).*/\1/p'); test -n "$run"; }
+
+say "Publish while pods are deleted, added and killed"
+start 'publish?count=0&rate=200'
+sleep 10
+say "- delete the consumer's pod"
+k delete pod -l app.kubernetes.io/name=pilot-consumer
+ready
+sleep 5
+say "- delete it by force"
+k delete pod -l app.kubernetes.io/name=pilot-consumer --grace-period=0 --force
+ready
+sleep 5
+say "- two consumers, and one again"
+k scale deployment pilot-consumer --replicas=2
+ready
+sleep 5
+k scale deployment pilot-consumer --replicas=1
+sleep 5
+say "- kill both sidecars"
+docker exec "$cluster-control-plane" sh -c \
+  'ids=$(crictl ps --name "^pillion$" -q); test "$(echo "$ids" | wc -w)" -eq 2; for id in $ids; do crictl stop --timeout 0 "$id"; done'
+sleep 20
+ready
+post stop
+passes
+
+say "Let the handler fail for one event"
+post 'handler?fail=500'
+start 'publish?count=1000&rate=200'
+for _ in $(seq 60); do
+  if k logs deployment/pilot-consumer -c pillion | grep -q 'event=record_blocked'; then blocked=true; break; fi
+  sleep 1
+done
+if [ "${blocked:-false}" != true ]; then echo "The sidecar did not report a blocked event" >&2; exit 1; fi
+# This also proves that the report notices a missing event.
+if api "localhost:$port/report" | grep -q '^RESULT OK'; then echo "The report missed the blocked event" >&2; exit 1; fi
+post handler
+passes 1000:
+say "REHEARSAL_OK"

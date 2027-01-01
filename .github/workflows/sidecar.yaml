@@ -118,6 +118,18 @@ jobs:
           path: sidecar.tar.gz
           if-no-files-found: error
           retention-days: 7
+  # Runs the sidecar and the test application as pods in a disposable cluster.
+  kubernetes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Go checks the source against its public checksum database. This version of kind
+      # also pins its Kubernetes image by digest.
+      - run: GOBIN="$RUNNER_TEMP/bin" go install sigs.k8s.io/kind@v0.33.0
+      - run: PATH="$RUNNER_TEMP/bin:$PATH" bench/pilot/rehearse.sh
   reproducible:
     runs-on: ubuntu-latest
     timeout-minutes: 15
