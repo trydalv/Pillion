@@ -21,7 +21,7 @@ repositories {
     mavenCentral()
 }
 dependencies {
-    implementation("io.github.trydalv:pillion-kotlin:0.1.0-alpha.1")
+    implementation("io.github.trydalv:pillion-kotlin:0.1.0-alpha.2")
 }
 ```
 
@@ -163,7 +163,7 @@ With `subscribeBatch`, an exception is a failed attempt for every event in the b
 
 **Waiting instead of stopping.** Some services prefer to wait until a database or another service is back. Set `OnFailure` to `wait` for the subscription in the [sidecar configuration](../docs/operations/RECOVERY.md#operating-policy). After three failed attempts the subscription then pauses for 30 seconds and tries again, for as long as it takes. The application gets no exception and sees RECONNECTING meanwhile.
 
-This needs a version after 0.1.0-alpha.1 of both the SDK and the sidecar. With an older sidecar, only `RetryEvent` gives another attempt, and any other exception ends the subscription at once.
+This needs version 0.1.0-alpha.2 or later of both the SDK and the sidecar. With an older sidecar, only `RetryEvent` gives another attempt, and any other exception ends the subscription at once.
 
 ### When a subscription cannot run
 
@@ -198,14 +198,14 @@ The [measurements](../docs/evidence/order-per-key.md) used 12 partitions, 256 ke
 
 **Using order per key**
 
-- It needs a version after 0.1.0-alpha.1 of both the SDK and the sidecar. [Update both](../docs/operations/OPERATIONS.md#replay-upgrades-and-rollback) before changing the setting.
+- It needs version 0.1.0-alpha.2 or later of both the SDK and the sidecar. [Update both](../docs/operations/OPERATIONS.md#replay-upgrades-and-rollback) before changing the setting.
 - Publish with a key, as in `Outgoing(id, value, key)`. Events without a key share one order within their partition. An empty key is not a missing key.
 - A key keeps its order only while it stays in one partition. [Adding partitions](../docs/operations/OPERATIONS.md#adding-partitions) to a topic can move it.
 - One busy key still runs one event at a time.
 - Events of other keys that finished behind an unfinished one are delivered again after a failure, and also after a normal shutdown or rollout. Handlers must recognize repeats.
 - A blocked event stops the whole subscription until it is repaired. See the [blocked event steps](../docs/operations/OPERATIONS.md#diagnostics-and-response).
 
-Set `requireOrder` on `subscribe` or `subscribeBatch` when a handler relies on order. `EventOrder.KEY` accepts order per key and strict order. `EventOrder.PARTITION` accepts only strict order, and `requirePartitionOrder = true` means the same. The SDK checks the sidecar's response on each open, including reconnects, and fails before any delivery if the order is weaker. Without this option it accepts every setting. `requireOrder` needs a version after 0.1.0-alpha.1. No setting keeps order across partitions.
+Set `requireOrder` on `subscribe` or `subscribeBatch` when a handler relies on order. `EventOrder.KEY` accepts order per key and strict order. `EventOrder.PARTITION` accepts only strict order, and `requirePartitionOrder = true` means the same. The SDK checks the sidecar's response on each open, including reconnects, and fails before any delivery if the order is weaker. Without this option it accepts every setting. `requireOrder` needs version 0.1.0-alpha.2 or later. No setting keeps order across partitions.
 
 ## Supervise a worker
 
