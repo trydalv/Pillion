@@ -133,6 +133,9 @@ These are the limits today, sorted by what happens with them. If you run into on
 
 | Next, before a first pilot | How it is today |
 | --- | --- |
+| **Stop in every case** | A handler that always needs more than 10 seconds [gets the same event again without end](docs/evidence/fresh-look.md#what-did-not-hold-up), without a clear error. So does one that rejects an event which cannot be set aside, because the quarantine topic is missing or the event is very large. |
+| **Start from your editor** | The sidecar accepts connections only from inside its own container or pod. An application that runs directly on your computer cannot reach it in Docker. |
+| **ARM processors** | The image is for Linux x86-64. |
 | **Proof in production** | It has not run with real users. It has run [on a small Kubernetes cluster](docs/evidence/kubernetes.md), but the Confluent Cloud login, its [template](deployment/confluent/README.md) and [autoscaling](#autoscaling) have not been tried on a live one. |
 
 | Later | How it is today |
@@ -146,7 +149,6 @@ These are the limits today, sorted by what happens with them. If you run into on
 | **Slow events** | The sidecar takes up to **500 events** at a time and finishes them before it takes more. After **10 seconds**, or 15 if you set it, unfinished events are delivered again. |
 | **Publishing speed** | It reaches [**77%**](docs/evidence/benchmark-comparison.md#as-fast-as-possible) of a native client's rate. Each stream waits until one batch is confirmed before it sends the next. |
 | **Long Kafka outages** | After about **15 seconds** without Kafka, receipts can be unknown. After about **25 seconds**, events can be delivered again. |
-| **ARM processors** | The image is for Linux x86-64. |
 
 ## What it will never do
 
@@ -168,21 +170,25 @@ These follow from the design, so do not wait for them.
 
 The hope is that a team can start with Pillion on its own, and that it comes close to a native client where that matters. These are plans without dates, not promises.
 
-**Next, before a first pilot**
+**Now**
 
-- Everything under Next [above](#what-it-cannot-do-yet)
-- Checks on Confluent Cloud with real Avro topics
-- Measured limits per pod, plus readiness and alert wiring
-- A staging rollout with rollback
-- Autoscaling on a live cluster
+- A clear stop in every case, and a faster start on quiet topics
+- A first hour that works: a small example with one command to start, also from an editor
+- An image for ARM
+
+**Next, a first pilot**
+
+- Tests on Confluent Cloud with real Avro topics, with upgrade, rollback and alerts
+- Less setup for schemas, and help with testing and with moving a running consumer
+- More time for slow handlers
 
 **Later**
 
-- Shared deployment template and simpler replay tools
-- A second language SDK, chosen by demand
+- New schemas without a rollout, and a second language SDK, chosen by demand
 - Other Kafka providers and schema formats
+- Shared deployment template, autoscaling on a live cluster and simpler replay tools
 
-The [milestones](docs/project/MILESTONES.md) track the details. New features must meet the [rules for additions](docs/design/ARCHITECTURE.md#direction).
+The [roadmap](docs/project/ROADMAP.md) has the details and what comes before version 1.0. New features must meet the [rules for additions](docs/design/ARCHITECTURE.md#direction).
 
 ## Can you trust it?
 
@@ -275,7 +281,7 @@ Code and documentation are welcome too. There is no contributor guide yet, so pl
 
 | If you need to… | Read |
 | --- | --- |
-| Pick up implementation | [Agent handoff](AGENTS.md) and [milestones](docs/project/MILESTONES.md) |
+| Pick up implementation | [Agent handoff](AGENTS.md) and [roadmap](docs/project/ROADMAP.md) |
 | Choose or upgrade a library | [Dependency policy and approved components](docs/project/DEPENDENCIES.md) |
 | Understand decisions, scope and failure handling | [Architecture](docs/design/ARCHITECTURE.md) |
 | Implement the gRPC, Kotlin and Avro contracts | [Protocol](docs/design/PROTOCOL.md) |

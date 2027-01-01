@@ -1,10 +1,13 @@
 # Engineering review, 29 December 2026
 
-[Milestones and next work](MILESTONES.md) · [Qualification tests](VERIFICATION.md) · [Architecture](../design/ARCHITECTURE.md)
+> [!NOTE]
+> This is a snapshot from before the first release, kept as history. Several findings have been fixed since. See the [roadmap](ROADMAP.md) and the [fresh look of 1 January 2027](../evidence/fresh-look.md).
+
+[Milestones](MILESTONES.md) · [Qualification tests](VERIFICATION.md) · [Architecture](../design/ARCHITECTURE.md)
 
 **Decision proposed for the pilot** — Keep the Go sidecar, streaming gRPC, Avro, Kotlin SDK and franz-go. Keep the sidecar in the application pod and scale whole workers. Start with a fixed replica count. Defer the v1 freeze, autoscaling by default and wider adoption until the tests below give us a workload we can support. There is no evidence yet for sizing a production pod.
 
-**Follow-up.** The [lifecycle experiment](../evidence/lifecycle.md) reproduced the silent exit on a clean sidecar shutdown. Use the [revised work order](MILESTONES.md#revised-work-order) for the remaining qualification work. Benchmark the packaged SDK against the actual engine after testing input compatibility.
+**Follow-up.** The [lifecycle experiment](../evidence/lifecycle.md) reproduced the silent exit on a clean sidecar shutdown. The [roadmap](ROADMAP.md) has the remaining work. Benchmark the packaged SDK against the actual engine after testing input compatibility.
 
 ## What the evidence supports
 

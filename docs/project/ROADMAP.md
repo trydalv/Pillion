@@ -1,0 +1,55 @@
+# Roadmap
+
+[Documentation](../README.md) · [Direction and rules for additions](../design/ARCHITECTURE.md#direction) · [History of the milestones](MILESTONES.md)
+
+Written on 1 January 2027, after [a fresh look at the whole project](../evidence/fresh-look.md). These are plans without dates, not promises. The order matters more than the speed.
+
+**Where Pillion is.** The core does what it promises on local Kafka and on a small Kubernetes cluster: nothing was lost in any test, order holds and it keeps up with a native client when handlers do real work. Two alphas are published. It has not been used by anyone outside the project, run against Confluent Cloud or handled a real workload.
+
+**What it should be known for.** A receipt for every event you publish, order per key, a clear stop when something is wrong, and the same behavior in every service. Raw speed is not the goal. An easy start is.
+
+## Now: the next alpha, before the tests at work
+
+- [ ] **Stop in every case.** Count an event that is never finished in time, and one that cannot be moved to quarantine, as a failed attempt. After three, stop and say why. A subscription that makes progress must not stop, even if it is slow.
+- [ ] **Start faster on quiet topics.** Shorten the longest wait for new events from 5 seconds to 500 ms.
+- [ ] **Start from an editor.** Let an application on a laptop reach a sidecar in Docker, only in `local` mode and only when asked for.
+- [ ] **A first hour that works.** One small example with the published image and SDK, one command to start Kafka and the sidecar, and no script from this repository.
+- [ ] **An image for ARM**, for Apple computers and ARM servers.
+- [ ] **Say which version runs**, in the log and as a metric.
+- [ ] **Name the event** in the error for one that is too large.
+
+## Next: a first pilot
+
+- [ ] The [tests at work](../operations/WORK-TESTS.md), on a Mac and against Confluent Cloud. What they show decides the order of the rest.
+- [ ] **Schemas without copying fingerprints by hand.** A command that reads the registry and writes that part of the configuration.
+- [ ] **Generated Avro classes** as handler types, without writing a mapping.
+- [ ] **Help with the first application:** a way to test handlers without Kafka, a readiness check to copy, and a guide for moving a running consumer over and back.
+- [ ] **Waiting events per partition** as a metric.
+- [ ] **Slow handlers.** A time limit per event instead of one for up to 500 events together.
+- [ ] **Newer platforms:** Kafka 4 in the regular checks, and the SDK for Java 17.
+- [ ] **Another pair of eyes.** Somebody who did not build Pillion follows the guide alone, and somebody reads the delivery code.
+
+## Later
+
+- [ ] **New schemas without a rollout.** Today an unknown one stops the subscription.
+- [ ] **A second language.** "The same behavior in every language" is a promise until a second SDK passes the same tests.
+- [ ] Use from plain Java, without Kotlin coroutines
+- [ ] Other schema formats, and sign-in methods other than the API keys of Confluent Cloud
+- [ ] Faster publishing, if a pilot needs it
+- [ ] A shared deployment template, [autoscaling](../design/SCALING.md) on a live cluster and simpler tools for replay
+
+## Before version 1.0
+
+Version 1.0 means that the contract no longer changes in ways that break an application. All of this comes first:
+
+- a pilot with real users over several weeks, with its results published
+- a second SDK that passes the same tests, because it is the best check of the contract
+- a security review by somebody outside the project
+- signed images, a private way to report security problems and a contributor guide
+- a written promise about which versions of the SDK and the sidecar work together
+- more than one person who can release and repair it
+
+## Keep an eye on
+
+- **Kafka's own queues.** [Share consumers](../../README.md#alternatives) confirm each event without order. Confluent has named order per key as a [possible next step](https://www.confluent.io/blog/kafka-queue-semantics-share-consumer-ga/). If it comes, Pillion should use it rather than compete with it.
+- **Our own size.** Each new option has to be tested with all the others. Saying no keeps the core dependable.
