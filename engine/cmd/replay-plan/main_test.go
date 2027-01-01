@@ -16,6 +16,26 @@ func TestPreview(t *testing.T) {
 			t.Fatal("accepted invalid input")
 		}
 	}
+	if n, err := preview(s, strings.NewReader(strings.Replace(data, "00:00:00Z", "00:00:00.5+01:00", 1))); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	// A field that is missing, there twice or unknown changes what the envelope means.
+	s.offset = 0
+	first := strings.Replace(data, `"Offset":7`, `"Offset":0`, 1)
+	if n, err := preview(s, strings.NewReader(first)); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	for _, change := range [][2]string{{`"Offset":0,`, ``}, {`"Partition":0,`, ``}, {`"Key":null,`, ``}, {`"Key":null,`, `"Key":null,"Key":null,`}, {`"Key":null,`, `"Key":null,"key":null,`}, {`"Offset"`, `"offset"`},
+		{`"Offset":0,`, `"Offset":0,"Note":"",`}, {`"Key":"sidecar.source",`, `"Key":"sidecar.source","Key":"sidecar.source",`}, {`,"Headers"`, `,"Header":null,"Headers"`}} {
+		bad := strings.Replace(first, change[0], change[1], 1)
+		if bad == first {
+			t.Fatal("no change", change)
+		}
+		if _, err := preview(s, strings.NewReader(bad)); err == nil {
+			t.Error("accepted", change)
+		}
+	}
+	s.offset = 7
 	// An event that another application wrote has an ID from its place instead of headers.
 	foreign := strings.NewReplacer(`"Source":"test"`, `"Source":"kafka"`, `"ID":"1"`, `"ID":"ab/0/7"`, `{"Key":"sidecar.event-id","Value":"MQ=="},{"Key":"sidecar.source","Value":"dGVzdA=="}`, "").Replace(data)
 	if n, err := preview(s, strings.NewReader(foreign)); err != nil || n != 1 {

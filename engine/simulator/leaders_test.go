@@ -10,7 +10,7 @@ import (
 	"github.com/twmb/franz-go/pkg/kfake"
 )
 
-var leaderTopics = []string{"leaders-idle", "leaders-quiet-handover", "leaders-large", "leaders-handover", "leaders-keyed-handover", "leaders-mixed-handover", "leaders-failed-key", "leaders-stopped-key", "leaders-return", "leaders-shutdown", "leaders-outage", "leaders-one-failure", "leaders-stop-failure", "leaders-slow-failure", "leaders-wait", "leaders-publishers", "leaders-unfinished", "leaders-unfinished-pages", "leaders-last-moment", "leaders-slow-others", "leaders-progress", "leaders-missing-app", "leaders-large-reject", "leaders-quarantine", "leaders-too-large", "leaders-too-large-key"}
+var leaderTopics = []string{"leaders-idle", "leaders-quiet-handover", "leaders-large", "leaders-handover", "leaders-keyed-handover", "leaders-mixed-handover", "leaders-failed-key", "leaders-stopped-key", "leaders-return", "leaders-shutdown", "leaders-outage", "leaders-one-failure", "leaders-stop-failure", "leaders-slow-failure", "leaders-wait", "leaders-publishers", "leaders-unfinished", "leaders-unfinished-pages", "leaders-last-moment", "leaders-slow-others", "leaders-progress", "leaders-missing-app", "leaders-large-reject", "leaders-quarantine", "leaders-too-large", "leaders-too-large-by-1", "leaders-too-large-twice", "leaders-too-large-key"}
 
 // Eight brokers with two partitions each, using the regular engine build.
 func TestLeaders(t *testing.T) {
