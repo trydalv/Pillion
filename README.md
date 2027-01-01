@@ -7,6 +7,11 @@
 
 **Publish to Kafka and process events safely and in order, without putting a Kafka client in your application.**
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/ride-dark.svg">
+  <img src="docs/assets/ride-light.svg" width="840" alt="A scooter with two riders on a road called Kafka. Your application drives, and Pillion rides along.">
+</picture>
+
 Pillion is a sidecar for Apache Kafka. A small Go process runs beside your application in the same pod. It handles Kafka connections, consumer groups, offsets, retries and schema checks. Your code publishes typed events and writes handlers.
 
 It is free and open source, and you are welcome to [take part](#take-part).
@@ -55,23 +60,12 @@ When the handler returns, the work counts as done and its offset can be committe
 
 ## How it works
 
-```mermaid
-flowchart LR
-    subgraph pod["Your pod"]
-        app["<b>Your application</b><br/>handlers and typed events"]
-        sidecar["<b>Pillion sidecar</b><br/>order, retries, commits<br/>schema checks, receipts"]
-    end
-    kafka[("<b>Kafka</b>")]
-    registry["<b>Schema Registry</b>"]
-    app <-->|"gRPC inside the pod"| sidecar
-    sidecar <-->|"publish and consume"| kafka
-    sidecar -.->|"check schemas"| registry
-    style app fill:#4F46E5,stroke:#4F46E5,color:#fff
-    style sidecar fill:#0D9488,stroke:#0D9488,color:#fff
-    style pod fill:none,stroke:#64748B
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/how-it-works-dark.svg">
+  <img src="docs/assets/how-it-works-light.svg" width="840" alt="Publishing: your application sends an event to Pillion, which checks the schema and the size, sends it to Kafka, waits until Kafka has stored it and returns a receipt that says published, rejected or unknown. Processing: Pillion reads events from Kafka, keeps the order you choose and gives them to your handler. When the handler returns, Pillion saves the progress, or tries again after a failure.">
+</picture>
 
-Your application talks only to the sidecar and never holds Kafka credentials. The platform team configures topics, consumer groups and limits. Read the [architecture](docs/design/ARCHITECTURE.md) for the full design.
+Your application talks only to the sidecar and never holds Kafka credentials. On Confluent Cloud, the sidecar compares its schemas with the Schema Registry when it starts. The platform team configures topics, consumer groups and limits. Read the [architecture](docs/design/ARCHITECTURE.md) for the full design.
 
 ## Why it exists
 
@@ -116,6 +110,11 @@ The [SDK guide](sdk/README.md) shows how to use it.
 ### Choose an order
 
 Each subscription uses one of three settings. It is the biggest choice for speed.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/orders-dark.svg">
+  <img src="docs/assets/orders-light.svg" width="840" alt="The same six events with the keys A, B and C in one partition. In any order, all are handled at once. With order per key, the events of each key follow one another while different keys run side by side. In strict order, all six are handled one after the other.">
+</picture>
 
 | | Any order | Order per key | Strict order |
 | --- | --- | --- | --- |

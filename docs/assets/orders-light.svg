@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 362" width="840" height="362" role="img" aria-labelledby="t" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif">
+<title id="t">The same six events in any order, in order per key and in strict order</title>
+<text x="24" y="37" font-size="14" fill="#1f2937" font-weight="600">In one partition</text>
+<text x="24" y="55" font-size="12.5" fill="#57606a">oldest first</text>
+<rect x="160" y="24" width="46" height="34" rx="6" fill="#be3a78"/><text x="183" y="45.8" font-size="13.5" fill="#fff" font-weight="700" text-anchor="middle">A1</text>
+<rect x="212" y="24" width="46" height="34" rx="6" fill="#b7791f"/><text x="235" y="45.8" font-size="13.5" fill="#fff" font-weight="700" text-anchor="middle">B1</text>
+<rect x="264" y="24" width="46" height="34" rx="6" fill="#be3a78"/><text x="287" y="45.8" font-size="13.5" fill="#fff" font-weight="700" text-anchor="middle">A2</text>
+<rect x="316" y="24" width="46" height="34" rx="6" fill="#2f7fc1"/><text x="339" y="45.8" font-size="13.5" fill="#fff" font-weight="700" text-anchor="middle">C1</text>
+<rect x="368" y="24" width="46" height="34" rx="6" fill="#b7791f"/><text x="391" y="45.8" font-size="13.5" fill="#fff" font-weight="700" text-anchor="middle">B2</text>
+<rect x="420" y="24" width="46" height="34" rx="6" fill="#be3a78"/><text x="443" y="45.8" font-size="13.5" fill="#fff" font-weight="700" text-anchor="middle">A3</text>
+<text x="496" y="37" font-size="13" fill="#57606a">The letter is the key.</text>
+<text x="496" y="55" font-size="13" fill="#57606a">Each event takes the same time to handle.</text>
+<rect x="20" y="84" width="256" height="262" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="38" y="112" font-size="16" fill="#1f2937" font-weight="700">Any order</text>
+<text x="38" y="131" font-size="13" fill="#57606a">All at once</text>
+<path d="M38 146V324" fill="none" stroke="#d0d7de" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M73 146V324" fill="none" stroke="#d0d7de" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M108 146V324" fill="none" stroke="#d0d7de" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M143 146V324" fill="none" stroke="#d0d7de" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M178 146V324" fill="none" stroke="#d0d7de" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M213 146V324" fill="none" stroke="#d0d7de" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M248 146V324" fill="none" stroke="#d0d7de" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="40" y="150" width="31" height="24" rx="6" fill="#be3a78"/><text x="55.5" y="166.8" font-size="13.5" fill="#fff" font-weight="700" text-anchor="middle">A1</text>
+<rect x="40" y="179" width="31" height="24" rx="6" fill="#b7791f"/><text x="55.5" y="195.8" font-size="13.5" fill="#fff" font-weight="700" text-anchor="middle">B1</text>
+<rect x="40" y="208" width="31" height="24" rx="6" fill="#be3a78"/><text x="55.5" y="224.8" font-size="13.5" fill="#fff" font-weight="700" text-anchor="middle">A2</text>
+<rect x="40" y="237" width="31" height="24" rx="6" fill="#2f7fc1"/><text x="55.5" y="253.8" font-size="13.5" fill="#fff" font-weight="700" text-anchor="middle">C1</text>
+<rect x="40" y="266" width="31" height="24" rx="6" fill="#b7791f"/><text x="55.5" y="282.8" font-size="13.5" fill="#fff" font-weight="700" text-anchor="middle">B2</text>
+<rect x="40" y="295" width="31" height="24" rx="6" fill="#be3a78"/><text x="55.5" y="311.8" font-size="13.5" fill="#fff" font-weight="700" text-anchor="middle">A3</text>
+<text x="73" y="340" font-size="12.5" fill="#1f2937" font-weight="600" text-anchor="middle">done</text>
+<text x="248" y="340" font-size="12.5" fill="#57606a" text-anchor="end">time</text>
+<path d="M73 146V326" fill="none" stroke="#1f2937" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="292" y="84" width="256" height="262" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="310" y="112" font-size="16" fill="#1f2937" font-weight="700">Order per key</text>
+<text x="310" y="131" font-size="13" fill="#57606a">A after A, B after B</text>
+<path d="M310 146V324" fill="none" stroke="#d0d7de" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M345 146V324" fill="none" stroke="#d0d7de" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M380 146V324" fill="none" stroke="#d0d7de" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M415 146V324" fill="none" stroke="#d0d7de" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M450 146V324" fill="none" stroke="#d0d7de" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M485 146V324" fill="none" stroke="#d0d7de" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M520 146V324" fill="none" stroke="#d0d7de" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="312" y="150" width="31" height="24" rx="6" fill="#be3a78"/><text x="327.5" y="166.8" font-size="13.5" fill="#fff" font-weight="700" text-anchor="middle">A1</text>
+<rect x="347" y="150" width="31" height="24" rx="6" fill="#be3a78"/><text x="362.5" y="166.8" font-size="13.5" fill="#fff" font-weight="700" text-anchor="middle">A2</text>
+<rect x="382" y="150" width="31" height="24" rx="6" fill="#be3a78"/><text x="397.5" y="166.8" font-size="13.5" fill="#fff" font-weight="700" text-anchor="middle">A3</text>
+<rect x="312" y="179" width="31" height="24" rx="6" fill="#b7791f"/><text x="327.5" y="195.8" font-size="13.5" fill="#fff" font-weight="700" text-anchor="middle">B1</text>
+<rect x="347" y="179" width="31" height="24" rx="6" fill="#b7791f"/><text x="362.5" y="195.8" font-size="13.5" fill="#fff" font-weight="700" text-anchor="middle">B2</text>
+<rect x="312" y="208" width="31" height="24" rx="6" fill="#2f7fc1"/><text x="327.5" y="224.8" font-size="13.5" fill="#fff" font-weight="700" text-anchor="middle">C1</text>
+<text x="415" y="340" font-size="12.5" fill="#1f2937" font-weight="600" text-anchor="middle">done</text>
+<text x="520" y="340" font-size="12.5" fill="#57606a" text-anchor="end">time</text>
+<path d="M415 146V326" fill="none" stroke="#1f2937" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="564" y="84" width="256" height="262" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="582" y="112" font-size="16" fill="#1f2937" font-weight="700">Strict order</text>
+<text x="582" y="131" font-size="13" fill="#57606a">One after the other</text>
+<path d="M582 146V324" fill="none" stroke="#d0d7de" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M617 146V324" fill="none" stroke="#d0d7de" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M652 146V324" fill="none" stroke="#d0d7de" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M687 146V324" fill="none" stroke="#d0d7de" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M722 146V324" fill="none" stroke="#d0d7de" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M757 146V324" fill="none" stroke="#d0d7de" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M792 146V324" fill="none" stroke="#d0d7de" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="584" y="150" width="31" height="24" rx="6" fill="#be3a78"/><text x="599.5" y="166.8" font-size="13.5" fill="#fff" font-weight="700" text-anchor="middle">A1</text>
+<rect x="619" y="150" width="31" height="24" rx="6" fill="#b7791f"/><text x="634.5" y="166.8" font-size="13.5" fill="#fff" font-weight="700" text-anchor="middle">B1</text>
+<rect x="654" y="150" width="31" height="24" rx="6" fill="#be3a78"/><text x="669.5" y="166.8" font-size="13.5" fill="#fff" font-weight="700" text-anchor="middle">A2</text>
+<rect x="689" y="150" width="31" height="24" rx="6" fill="#2f7fc1"/><text x="704.5" y="166.8" font-size="13.5" fill="#fff" font-weight="700" text-anchor="middle">C1</text>
+<rect x="724" y="150" width="31" height="24" rx="6" fill="#b7791f"/><text x="739.5" y="166.8" font-size="13.5" fill="#fff" font-weight="700" text-anchor="middle">B2</text>
+<rect x="759" y="150" width="31" height="24" rx="6" fill="#be3a78"/><text x="774.5" y="166.8" font-size="13.5" fill="#fff" font-weight="700" text-anchor="middle">A3</text>
+<text x="792" y="340" font-size="12.5" fill="#1f2937" font-weight="600" text-anchor="middle">done</text>
+<path d="M792 146V326" fill="none" stroke="#1f2937" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

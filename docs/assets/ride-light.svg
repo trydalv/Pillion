@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 382" width="840" height="382" role="img" aria-labelledby="t" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif">
+<title id="t">Your application drives, Pillion rides along and Kafka is the road</title>
+<circle cx="415" cy="150" r="128" fill="#eef2ff"/>
+<clipPath id="road"><rect x="3" y="318.87" width="834" height="31" rx="6"/></clipPath>
+<style>
+.road{animation:road 1.5s linear infinite}.in{animation:in 1.5s linear infinite}.bike{animation:bob 0.75s ease-in-out infinite alternate}.wind{animation:wind 1.5s linear infinite}
+@keyframes road{to{transform:translateX(-59.786px)}}@keyframes in{0%,55%{opacity:0}80%,100%{opacity:1}}@keyframes bob{to{transform:translateY(-1.6px)}}@keyframes wind{0%{opacity:0;transform:translateX(26px)}40%{opacity:1}100%{opacity:0;transform:translateX(-26px)}}
+@media (prefers-reduced-motion:reduce){.road,.in,.bike,.wind{animation:none}.in{opacity:0}}</style>
+<g clip-path="url(#road)"><g class="road"><g><rect x="4" y="320.87" width="54.7857" height="27" rx="6" fill="#0D9488"/><path d="M25.4 334.6L30.0 338.9L37.4 330.1" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g><rect x="63.7857" y="320.87" width="54.7857" height="27" rx="6" fill="#0D9488"/><path d="M85.2 334.6L89.7 338.9L97.2 330.1" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g><rect x="123.571" y="320.87" width="54.7857" height="27" rx="6" fill="#0D9488"/><path d="M145.0 334.6L149.5 338.9L157.0 330.1" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g><rect x="183.357" y="320.87" width="54.7857" height="27" rx="6" fill="#0D9488"/><path d="M204.8 334.6L209.3 338.9L216.8 330.1" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g><rect x="243.143" y="320.87" width="54.7857" height="27" rx="6" fill="#0D9488"/><path d="M264.5 334.6L269.1 338.9L276.5 330.1" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g><rect x="302.929" y="320.87" width="54.7857" height="27" rx="6" fill="#4F46E5"/></g><g class="in"><rect x="302.929" y="320.87" width="54.7857" height="27" rx="6" fill="#0D9488"/><path d="M324.3 334.6L328.9 338.9L336.3 330.1" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g><rect x="362.714" y="320.87" width="54.7857" height="27" rx="6" fill="#4F46E5"/></g>
+<g><rect x="422.5" y="320.87" width="54.7857" height="27" rx="6" fill="#4F46E5"/></g>
+<g><rect x="482.286" y="320.87" width="54.7857" height="27" rx="6" fill="#4F46E5"/></g>
+<g><rect x="542.071" y="320.87" width="54.7857" height="27" rx="6" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/></g><g class="in"><rect x="542.071" y="320.87" width="54.7857" height="27" rx="6" fill="#4F46E5"/></g>
+<g><rect x="601.857" y="320.87" width="54.7857" height="27" rx="6" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/></g>
+<g><rect x="661.643" y="320.87" width="54.7857" height="27" rx="6" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/></g>
+<g><rect x="721.429" y="320.87" width="54.7857" height="27" rx="6" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/></g>
+<g><rect x="781.214" y="320.87" width="54.7857" height="27" rx="6" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/></g>
+<g><rect x="841" y="320.87" width="54.7857" height="27" rx="6" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/></g></g></g>
+<text x="150.964" y="367.87" font-size="13" fill="#0f766e" font-weight="600" text-anchor="middle">done and saved</text>
+<text x="420" y="367.87" font-size="13" fill="#3730a3" font-weight="600" text-anchor="middle">in your handlers</text>
+<text x="689.036" y="367.87" font-size="13" fill="#57606a" font-weight="600" text-anchor="middle">still to come</text>
+<g class="wind"><path d="M188 223.42000000000002h46" fill="none" stroke="#d0d7de" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g class="wind"><path d="M206 247.42000000000002h30" fill="none" stroke="#d0d7de" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g class="wind"><path d="M176 271.42h58" fill="none" stroke="#d0d7de" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g class="bike"><g transform="translate(276 134) scale(1.62)"><path d="M152 88 L133 16 H116" fill="none" stroke="#7485A0" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M6 82 C6 58 24 48 46 48 H76 C88 48 86 76 100 76 H114 L121 44 Q122 39 127 40 L136 42 L143 68 Q128 74 125 90 H64 A28 28 0 0 0 9 84 Q6 85 6 82 Z" fill="#4F46E5"/>
+<rect x="52" y="29" width="36" height="15" rx="7.5" fill="#3f37c9"/><rect x="8" y="22" width="38" height="17" rx="8.5" fill="#0b776e"/>
+<g fill="none" stroke="#7485A0" stroke-width="9"><circle cx="36" cy="91" r="18"/><circle cx="152" cy="91" r="18"/></g>
+<path d="M28 14 L58 30 L54 64 L63 65" fill="none" stroke="#0b776e" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M27 10 L31 -16" fill="none" stroke="#0D9488" stroke-width="25" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M70 20 L99 33 L101 69 L111 70" fill="none" stroke="#3f37c9" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M68 16 L77 -12" fill="none" stroke="#4F46E5" stroke-width="25" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M79 -14 L98 7 L118 13" fill="none" stroke="#6f68f0" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M33 -17 L49 0 L64 1" fill="none" stroke="#23b0a1" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="35" cy="-43" r="14.5" fill="#0D9488"/>
+<path d="M38 -47.5h11.2a14.5 14.5 0 0 1 -.6 9.5h-10.6a4.7 4.7 0 0 1 0 -9.5Z" fill="#e6edf7"/>
+<circle cx="83" cy="-39" r="14.5" fill="#4F46E5"/>
+<path d="M86 -43.5h11.2a14.5 14.5 0 0 1 -.6 9.5h-10.6a4.7 4.7 0 0 1 0 -9.5Z" fill="#e6edf7"/></g></g>
+<text x="24" y="52" font-size="19" fill="#0f766e" font-weight="700">Pillion rides along</text>
+<text x="24" y="76" font-size="14" fill="#1f2937">It connects to Kafka, keeps the</text>
+<text x="24" y="95" font-size="14" fill="#1f2937">order, tries again after a failure</text>
+<text x="24" y="114" font-size="14" fill="#1f2937">and remembers how far you are.</text>
+<text x="590" y="52" font-size="19" fill="#3730a3" font-weight="700">Your application drives</text>
+<text x="590" y="76" font-size="14" fill="#1f2937">It publishes typed events and</text>
+<text x="590" y="95" font-size="14" fill="#1f2937">decides what each one means.</text>
+<text x="590" y="212" font-size="19" fill="#334155" font-weight="700">Kafka is the road</text>
+<text x="590" y="236" font-size="14" fill="#1f2937">Partitions with events, in order</text>
+</svg>
