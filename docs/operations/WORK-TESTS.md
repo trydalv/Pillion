@@ -64,7 +64,7 @@ These names are examples. Follow your own naming rules.
 4. Get the sidecar image, as described below.
 5. Create the two Kubernetes Secrets from the [template](../../deployment/confluent/README.md#replace-at-work) with `kubectl create secret`, and keep them out of Git and Argo CD. Use `--from-file`, so that the values do not end up in your shell history.
 
-Use `0.1.0-alpha.4` or later for both the SDK and the sidecar, and use the published image by its digest. It runs on Macs with an Apple chip and with an Intel chip. In older versions, an event that fails or takes too long can [come back without end](../evidence/unfinished-events.md).
+Use `0.1.0-alpha.5` or later for both the SDK and the sidecar, and use the published image by its digest. It runs on Macs with an Apple chip and with an Intel chip. In older versions, an event that fails or takes too long can [come back without end](../evidence/unfinished-events.md).
 
 ### The test application
 
