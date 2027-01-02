@@ -11,7 +11,7 @@ The platform decides when to upgrade or go back, and owns the credentials. Pilli
 | | The whole worker | Only the sidecar |
 | --- | --- | --- |
 | What keeps running | The other pods. With the [template](../../deployment/confluent/worker.yaml), an old pod stays until the new one is ready. | The application, without its sidecar |
-| Longest pause in consuming | 0.1–0.6 s | 1.2–5.9 s |
+| Longest pause in consuming | Up to 0.6 s | 1.2–5.9 s |
 | Events without a confirmation | None | 6–15 of about 5,750 in each run |
 | The new version does not start | The old pods go on | Nothing works until the old version is back |
 | A subscription that has stopped | Starts again with the application | Stays stopped |
@@ -26,7 +26,7 @@ In this order:
 1. **Notice a subscription that is not open.** An application can [receive nothing](../evidence/sidecar-upgrades.md#a-failed-upgrade-can-look-healthy) while its pod passes the health check and the signal for a blocked subscription is 0. A rollout would then go on and replace every pod. Two things are needed: an alert when `sidecar_streams` stays at 0 for a configured subscription, and an application that ends or reports that it is not ready when a subscription it needs has failed.
 2. **Reconnect sooner.** After a long interruption the SDK [waits too long](../evidence/sidecar-upgrades.md#reconnecting-takes-too-long) until it tries again. In our test, one more line in the SDK brought this down to five seconds or less. Applications that only publish need it too.
 3. **Upgrade and go back in the regular checks.** The [rehearsal](../../bench/pilot/rehearse.sh) uses images of a single version. It should start with the last release, change to the new version and go back, all while events flow.
-4. **Say which versions work together.** The platform updates the sidecar and each team updates its SDK, so the two differ for a while. Our suggestion: every release works with the one before it, in both directions, and its notes name any exception. The release reviews [already try this](../evidence/release-review-4.md#compatibility) on real Kafka.
+4. **Say which versions work together.** The platform updates the sidecar and each team updates its SDK, so the two differ for a while. Our suggestion: every release works with the one before it, in both directions, and its notes name any exception. Up to alpha.4, every release review [tried this](../evidence/release-review-4.md#compatibility). For alpha.5 there are only [our trials](../evidence/sidecar-upgrades.md#what-we-tried) on simulated Kafka. The [open checks](../project/VERIFICATION.md#round-2-combined-failures) also need to know which directions are supported.
 
 Then run the tests at work [F4 to F6](../operations/WORK-TESTS.md#f-operation) with the steps below. They cover a change, the way back and new credentials.
 
@@ -46,7 +46,7 @@ Then run the tests at work [F4 to F6](../operations/WORK-TESTS.md#f-operation) w
 | A new schema version | Change the application and its sidecar in the same commit, because they compare their schemas. Every reader needs the new version before the first event is written with it, and as long as such events remain, also after going back. |
 | The order of a subscription | The SDK may have to come first. See [switching to order per key](../operations/OPERATIONS.md#replay-upgrades-and-rollback). |
 | Credentials | Add the new ones, roll out, then remove the old ones. After that, you cannot go back to a version that needs them. |
-| How a group shares its partitions | All four alphas do it the same way. A release that changes it needs its own steps, because old and new pods have to agree in between. |
+| How a group shares its partitions | All five alphas do it the same way. A release that changes it needs its own steps, because old and new pods have to agree in between. |
 | Another topic, group, `Source` or cluster | This is a [move](../operations/MIGRATIONS.md), not an upgrade. |
 
 Going back does not take back published events or the work of a handler. An older application can also lose something in newer events. In [our test](../evidence/compatibility.md) it read them, but without the currency.
