@@ -20,6 +20,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLongArray
 import java.util.concurrent.locks.LockSupport
+import kotlin.random.Random
 
 private const val broker = "kafka:29092"
 private const val source = "urn:local:transfers"
@@ -41,6 +42,11 @@ private val callers = System.getenv("CALLERS")?.toInt() ?: 0
 private val even = System.getenv("EVEN") == "1"
 // How long the SDK waits to fill a batch.
 private val linger = System.getenv("LINGER_MS")?.toLong() ?: 1
+// Keep sending without waiting for earlier events, or 0 to wait after each batch. The SDK
+// uses this many streams. The native client needs only one producer for it.
+private val streams = System.getenv("STREAMS")?.toInt() ?: 0
+// The length of a text in every event, or 0 for the smallest events.
+private val eventBytes = System.getenv("EVENT_BYTES")?.toInt() ?: 0
 private val concurrency = System.getenv("CONCURRENCY").toInt()
 private val partitionFetchKiB = System.getenv("PARTITION_FETCH_KIB").toInt()
 private fun now() = System.nanoTime()
@@ -48,7 +54,18 @@ private fun key(id: Int) = if (hot) 0 else id % 256
 private fun keyBytes(id: Int) = ByteBuffer.allocate(4).putInt(key(id)).array()
 
 private data class Transfer(val number: Long, val amount: Long, val currency: String)
-private fun value(id: Int) = Transfer(id.toLong(), 1000L + id, "EUR")
+// Half of each text is random and half repeats, so that it compresses about as well as
+// ordinary data. Many different texts, so that events do not compress each other away.
+private val texts: List<String> = if (eventBytes == 0) listOf("EUR") else {
+    val random = Random(7)
+    val letters = ('a'..'z') + ('A'..'Z') + ('0'..'9')
+    fun text(size: Int) = String(CharArray(size) { letters[random.nextInt(letters.size)] })
+    val phrase = text(32)
+    List(maxOf(61, 16_000_000 / eventBytes)) {
+        buildString { while (length < eventBytes) append(text(32)).append(phrase) }.take(eventBytes)
+    }
+}
+private fun value(id: Int) = Transfer(id.toLong(), 1000L + id, texts[id % texts.size])
 private val codec = AvroCodec.fromSchemaJson<Transfer>("transfer/2",
     (1..2).associate { "transfer/$it" to File("fixtures/transfer-v$it.avsc").readText().trimEnd('\r', '\n') },
     { v, schema ->
@@ -162,7 +179,8 @@ private class Worker(val arm: String) : AutoCloseable {
     private val producer = if (sdk != null) null else KafkaProducer(mapOf(
         "bootstrap.servers" to broker, "acks" to "all", "enable.idempotence" to "true",
         "linger.ms" to "3", "compression.type" to "snappy"
-    ), ByteArraySerializer(), ByteArraySerializer())
+    ) + if (streams == 0) emptyMap() else mapOf("batch.size" to "131072"), // for its best speed
+        ByteArraySerializer(), ByteArraySerializer())
 
     private fun record(id: Int): ProducerRecord<ByteArray, ByteArray> {
         val datum = codec.encode(value(id))
@@ -201,7 +219,30 @@ private class Worker(val arm: String) : AutoCloseable {
             }
             return
         }
-        if (sdk != null) {
+        if (sdk != null && streams > 0 && t.size > 1) {
+            // Every key belongs to one stream, so its order is defined.
+            t.start = now()
+            withContext(Dispatchers.Default) {
+                repeat(streams) { stream ->
+                    launch {
+                        val mine = (0 until t.size).filter { (t.base + it) % 256 % streams == stream }
+                        var n = 0
+                        sdk.publishAll("transfers", codec, flow {
+                            for (i in mine) {
+                                val id = t.admit(i)
+                                emit(Outgoing(id.toString(), value(id), keyBytes(id)))
+                            }
+                        }, batchSize = batch, lingerMillis = linger).collect { r ->
+                            val i = mine[n++]
+                            check(r.id == (t.base + i).toString() && r.outcome == Outcome.PUBLISHED) { "Receipt ${r.outcome} ${r.reason}" }
+                            t.confirm(i)
+                        }
+                        check(n == mine.size)
+                    }
+                }
+            }
+            t.confirmed = now()
+        } else if (sdk != null) {
             val input = flow {
                 repeat(t.size) { i ->
                     val id = t.admit(i)
@@ -214,7 +255,7 @@ private class Worker(val arm: String) : AutoCloseable {
                 t.confirm(i++)
             }
             check(i == t.size)
-        } else if (even) {
+        } else if (even || streams > 0) {
             // The next event is due before this one is confirmed, so nothing may wait here.
             val done = CompletableDeferred<Unit>()
             val left = AtomicInteger(t.size)
@@ -363,7 +404,7 @@ private fun report(arm: String, run: Int, mode: String, t: Trial, before: Sample
         "jvm_cpu_ms=${after.jvm - before.jvm} go_cpu_ms=${after.go - before.go}",
         "jvm_peak_kib=${peak(ProcessHandle.current())} go_peak_kib=${peak(engine)}")
     if (mode != "consume") {
-        val batches = if (arm == "native") (if (callers > 0) count else count / batch) else delta("publish", "count").toInt()
+        val batches = if (arm == "native") (if (callers > 0 || streams > 0) count else count / batch) else delta("publish", "count").toInt()
         check(batches > 0)
         fields += "batches=$batches"
         // Pair timestamps by record before percentiles sorts each array in place.
@@ -449,7 +490,9 @@ fun main(args: Array<String>) = runBlocking {
     require(count in 64..262144 && count % batch == 0 && runs in 3..10)
     require(concurrency in setOf(8, 16, 32, 64))
     require(callers == 0 || callers in 1..256 && 256 % callers == 0 && rate == 0L && !hot)
-    println("PROFILE arm=$arm count=$count runs=$runs rate=$rate partitions=$partitions hot=$hot ordering=$ordering slow_every=$slowEvery slow_ms=$slowMillis concurrency=$concurrency callers=$callers sdk_partition_fetch_kib=$partitionFetchKiB")
+    require(streams == 0 || streams in 1..32 && 256 % streams == 0 && rate == 0L && callers == 0 && !hot)
+    require(eventBytes in 0..900_000)
+    println("PROFILE arm=$arm count=$count runs=$runs rate=$rate partitions=$partitions hot=$hot ordering=$ordering slow_every=$slowEvery slow_ms=$slowMillis concurrency=$concurrency callers=$callers streams=$streams event_bytes=$eventBytes sdk_partition_fetch_kib=$partitionFetchKiB")
     Worker(arm).use { worker ->
         Audit(worker.topic, worker.group).use { audit ->
             for (run in 0..runs) withTimeout(240_000) { round(worker, audit, run) }

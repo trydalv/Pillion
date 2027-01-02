@@ -87,7 +87,7 @@ suspend fun <T : Any> send(
 
 Call `publish` from as many places as you like, for example from every request of a web service. The sidecar works on 32 calls at a time, and the others wait for their turn. After ten seconds of waiting, a call fails with `RESOURCE_EXHAUSTED`. Each open `publishAll` takes one of the 32 places until its flow ends, even while it has nothing to send.
 
-For sustained traffic collect `publishAll(name, codec, events)` once, where `events` is a Flow of Outgoing records. It is cold. Collecting twice publishes twice. A stream sends up to 64 events together and waits up to 1 ms to collect them. It observes negotiated limits and waits for receipts before submitting the next batch. `lingerMillis` changes the wait. [A longer one](../docs/evidence/even-traffic.md) makes larger batches and delays each event more. Do not set it to 0, because every event would then wait for the receipt of the one before. A null value is a tombstone. A null key or header value is distinct from an empty byte array. Do not mutate input arrays while the SDK uses them.
+For sustained traffic collect `publishAll(name, codec, events)` once, where `events` is a Flow of Outgoing records. It is cold. Collecting twice publishes twice. A stream sends up to 64 events together and waits up to 1 ms to collect them. It observes negotiated limits and waits for receipts before submitting the next batch. One stream published [about 9,400 events of 1 KB per second](../docs/evidence/throughput.md), and 16 at once about 62,000. Give all events with the same key to the same stream, or they can change places. `lingerMillis` changes the wait. [A longer one](../docs/evidence/even-traffic.md) makes larger batches and delays each event more. Do not set it to 0, because every event would then wait for the receipt of the one before. A null value is a tombstone. A null key or header value is distinct from an empty byte array. Do not mutate input arrays while the SDK uses them.
 
 | Receipt | Application action |
 | --- | --- |
@@ -220,7 +220,7 @@ Set `requireOrder` on `subscribe` or `subscribeBatch` when a handler relies on o
 
 ## Run a worker
 
-*Not in 0.1.0-alpha.5. It comes with the next release.*
+*Needs version 0.1.0-alpha.6 or later of the SDK.*
 
 If your application only handles events, write the handler and call `runWorker`. It runs the whole process.
 

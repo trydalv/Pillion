@@ -1,18 +1,22 @@
 **This is an alpha for evaluation.** It has not run in production, and the API can still change between versions.
 
-## What is new since 0.1.0-alpha.4
+## What is new since 0.1.0-alpha.5
 
-A handler can exhaust its retries just as Kafka stops confirming a write on another partition. Pillion now preserves the failed event's token and applies the subscription's stop or wait policy. An uncertain commit or quarantine write remains visible and can still lead to redelivery.
+This version is about subscriptions that stay open, or say so when they do not. [What it supports now and what comes later](https://github.com/trydalv/Pillion/blob/v@VERSION@/README.md#subscriptions-that-recover-or-say-so)
 
-- Updating a retry count preserves the other counts. At 1,000 unresolved positions, a failure at another position stops the subscription with `RESOURCE_EXHAUSTED`. Check ownership and group offsets before restarting.
-- A replacement topic starts with fresh rejection history. The offline replay preview checks the complete generated identity. Operators still verify the original topic ID.
-- The pilot fingerprints supplied IDs even when the source is `kafka`. It reports attempts, unique identities and native Kafka positions separately. It also checks both sides of the size limit.
+- **A rollout stops by itself.** The sidecar has a new check, `-action=ready`. It passes only while the application has every configured subscription open. With it, Kubernetes keeps the old pods when a new version cannot open its subscriptions. [What it proves](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/operations/OPERATIONS.md#what-readiness-proves)
+- **One function for a whole worker.** `runWorker` in the SDK runs a process that only handles events. It stops in an orderly way, and ends with an error when a subscription fails, so that Kubernetes starts it again. [How to use it](https://github.com/trydalv/Pillion/blob/v@VERSION@/sdk/README.md#run-a-worker)
+- **The SDK reconnects within seconds.** After the sidecar was away, publishing works again within about a second and subscriptions open within about six. Before, both could take more than half a minute. [Measurements](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/reconnecting.md)
+- **A killed sidecar no longer ends a subscription for good.** `subscribe` could fail with `UNKNOWN: channel closed` when the sidecar was killed. Now the SDK opens it again.
+- **A new alert**, `SidecarSubscriptionNotOpen`, for a pod that has not had its subscription open for two minutes. [Details](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/alerts.md#a-subscription-that-does-not-come-back)
 
 ## Before upgrading
 
-- Update metric queries. Publication outcomes use `operation="publish"`. Refusal diagnostics now use `operation="publish_problem",result="refused"`. A blocked subscription needs committed progress before the gauge clears.
-- For count-only comparisons, set the same fresh `COUNT_RUN` on both readers, use new consumer groups and allow topic description. Set both image digests in the Confluent overlay.
-- The wire format and public SDK API are unchanged. See the [release review](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/release-review-5.md) and [recovery guide](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/operations/RECOVERY.md).
+- **Update the sidecar image before you use the new check, or together with it.** An older sidecar does not know `-action=ready`, so the pod never becomes ready. The [template](https://github.com/trydalv/Pillion/blob/v@VERSION@/deployment/confluent/worker.yaml) now uses it. If you go back to an older image, go back to its probe as well.
+- **Keep `minReadySeconds` from the template.** A missing topic only shows after about ten seconds.
+- **List only the subscriptions that an application uses.** The check and the new alert count every configured one.
+- **Update the SDK to get `runWorker` and the faster reconnect.** Both are only in the SDK. Applications need no change for the reconnect.
+- You can update the sidecar and the SDK in any order, from alpha.5. We [tried it](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/sidecar-upgrades.md#with-every-change) on Kubernetes while events flow, and the way back. The protocol and the configuration are unchanged. See the [release review](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/release-review-6.md).
 
 ## Install
 
@@ -42,6 +46,7 @@ The linked benchmarks describe earlier local tests. See the release review for t
 
 - **Load at 512 MiB:** [consuming](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/pod-limits.md) and [publishing](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/publish-limits.md)
 - **Failures:** [losing a broker](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/leader-change.md), [recovery without lost records](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/M6-local.md) and [restarts](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/lifecycle.md)
+- **Subscriptions:** [readiness and `runWorker`](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/worker-readiness.md) and [reconnecting](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/reconnecting.md)
 - **Kubernetes:** [first run on a small cluster](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/kubernetes.md)
 - **Comparison:** [native Kafka client and Pillion](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/benchmark-comparison.md)
 - **Supply chain:** [reproducible builds](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/reproducible-builds.md) and [vulnerability scans](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/vulnerability-scans.md)

@@ -2,7 +2,7 @@
 
 [Architecture](ARCHITECTURE.md) · [Today's procedure](../operations/OPERATIONS.md#replay-upgrades-and-rollback) · [What we measured](../evidence/sidecar-upgrades.md)
 
-**Proposal for discussion.** Replace whole workers, one pod at a time, and go back the same way. Between real releases on simulated Kafka, this [lost nothing](../evidence/sidecar-upgrades.md#results). A failed upgrade can look healthy up to alpha.5. A new check changes that, but it has to run on a cluster and be released [before a pilot](#before-a-pilot), and everything bigger [can wait](#not-now).
+**Proposal for discussion.** Replace whole workers, one pod at a time, and go back the same way. Between real releases on simulated Kafka, this [lost nothing](../evidence/sidecar-upgrades.md#results). A failed upgrade can look healthy up to alpha.5. A new check in alpha.6 changes that, and the rehearsal repeats the upgrade on Kubernetes. What we wanted [before a pilot](#before-a-pilot) is done, and everything bigger [can wait](#not-now).
 
 The platform decides when to upgrade or go back, and owns the credentials. Pillion checks its configuration, finishes its work when it is asked to stop and says which version runs. Applications recognize repeated events. So the sidecar needs no access to Kubernetes, does not update itself and offers no calls for administration.
 
@@ -23,8 +23,8 @@ The numbers come from [local trials](../evidence/sidecar-upgrades.md#results), n
 
 In this order:
 
-1. **Notice a subscription that is not open.** Up to alpha.5, an application can [receive nothing](../evidence/sidecar-upgrades.md#a-failed-upgrade-can-look-healthy) while its pod passes the health check, so a rollout goes on and replaces every pod. Now the sidecar can [say that a subscription is missing](../evidence/worker-readiness.md), which keeps the old pods, and `runWorker` ends an application whose subscription has failed. An [alert](../evidence/alerts.md#a-subscription-that-does-not-come-back) covers what happens later. It still has to be released.
-2. **Reconnect sooner.** Up to alpha.5, the SDK [waits too long](../evidence/sidecar-upgrades.md#reconnecting-takes-too-long) after a long interruption until it tries again. Now it [tries every second](../evidence/reconnecting.md), also in applications that only publish. It still has to be released.
+1. **Notice a subscription that is not open.** Up to alpha.5, an application can [receive nothing](../evidence/sidecar-upgrades.md#a-failed-upgrade-can-look-healthy) while its pod passes the health check, so a rollout goes on and replaces every pod. Now the sidecar can [say that a subscription is missing](../evidence/worker-readiness.md), which keeps the old pods, and `runWorker` ends an application whose subscription has failed. An [alert](../evidence/alerts.md#a-subscription-that-does-not-come-back) covers what happens later. This comes with alpha.6.
+2. **Reconnect sooner.** Up to alpha.5, the SDK [waits too long](../evidence/sidecar-upgrades.md#reconnecting-takes-too-long) after a long interruption until it tries again. Now it [tries every second](../evidence/reconnecting.md), also in applications that only publish. This comes with alpha.6.
 3. **Upgrade and go back in the regular checks.** Done. The [rehearsal](../../bench/pilot/rehearse.sh) starts with the last release, changes to the new version and goes back, all [while events flow](../evidence/sidecar-upgrades.md#with-every-change).
 4. **Say which versions work together.** [Done](../operations/OPERATIONS.md#which-versions-work-together): every release should work with the one before it, in both directions, and its notes name any exception. The rehearsal also tries both mixed pairs.
 
