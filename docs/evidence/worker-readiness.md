@@ -2,7 +2,7 @@
 
 2 January 2027 · After 0.1.0-alpha.5 · [How to use it](../operations/OPERATIONS.md#what-readiness-proves) · [`runWorker`](../../sdk/README.md#run-a-worker)
 
-**Result.** The sidecar now tells Kubernetes whether the application has all its subscriptions open. On simulated Kafka, every worker that received nothing was not ready. `runWorker` ended each process as it should. Whether a rollout really stops is for the [rehearsal on Kubernetes](../../bench/pilot/rehearse.sh) to show, which has not run with this change yet.
+**Result.** The sidecar now tells Kubernetes whether the application has all its subscriptions open. On simulated Kafka, every worker that received nothing was not ready. `runWorker` ended each process as it should. On Kubernetes, a rollout of a version that never opened its subscription [stopped](#on-kubernetes), and the old pod read everything.
 
 ## Why
 
@@ -31,6 +31,14 @@ Real workers with `runWorker` and the new sidecar ran on simulated Kafka, withou
 
 The missing topic is the reason for `minReadySeconds: 30` in the [template](../../deployment/confluent/worker.yaml). The pod is ready for about ten seconds before anyone can know. After that, the template needs two failed checks, five seconds apart.
 
+## On Kubernetes
+
+The [rehearsal](../../bench/pilot/rehearse.sh) ran once with this change, in the [automatic checks](https://github.com/trydalv/Pillion/actions/runs/53320397019/job/165127584701) of commit `9d3edff`. It used Kubernetes 1.37.0 in kind 0.33.0 and one Kafka broker in the same cluster. With one consumer and 200 events per second, it rolled out a version that never opens its subscription.
+
+- **The rollout did not go on.** It was still waiting when we stopped looking after 45 seconds. The new application was ready, but its sidecar was not.
+- **The old pod stayed ready and read everything:** all 9,112 events, none missing, repeated or out of order.
+- **Going back worked.** After `kubectl rollout undo`, the same old pod was still there and ready.
+
 ## Checks that stay
 
 - `TestReadyWhenEverySubscriptionIsOpen` opens and closes two subscriptions and asks after each step. It noticed each of four broken versions, such as one where a single open subscription is enough.
@@ -39,6 +47,8 @@ The missing topic is the reason for `minReadySeconds: 30` in the [template](../.
 
 ## Limits
 
-- Nothing here ran on Kubernetes or Confluent Cloud. Only the templates were rendered.
+- On Kubernetes, only a version that never opens its subscription was tried. The missing topic and the other cases ran without it.
+- The rehearsal asks every two seconds and has no `minReadySeconds`. The times in the worker template were only rendered, never run.
+- Nothing here ran on Confluent Cloud.
 - Ready says little about Kafka. A worker that cannot reach it mostly has its subscription open.
 - A stopped sidecar keeps its state in memory, but the check only asks what is open now. It does not know why something is missing. The log does.

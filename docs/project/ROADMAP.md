@@ -45,7 +45,7 @@ A [second round of review](../evidence/ASTRA-round-2.md) looked at what happens 
 - [ ] **Waiting events per partition** as a metric.
 - [x] **An alert for a subscription that is not open**, because the schemas differ or because it does not come back after an upgrade. [Done](../evidence/alerts.md#a-subscription-that-does-not-come-back)
 - [ ] **An alert while Kafka cannot be reached.** Only the log says so.
-- [ ] **A rollout that stops by itself** when a new pod does not open its subscription. [Built and tested without a cluster](../evidence/worker-readiness.md). The [rehearsal](../../bench/pilot/rehearse.sh) now tries it on Kubernetes and has to pass once.
+- [x] **A rollout that stops by itself** when a new pod does not open its subscription. [Done](../evidence/worker-readiness.md#on-kubernetes), and the [rehearsal](../../bench/pilot/rehearse.sh) repeats it for every change to the code.
 - [x] **One function for a whole worker** in the SDK, with an orderly stop and an exit code. [Done](../evidence/worker-readiness.md)
 - [ ] **Reconnect sooner.** After a long interruption, the SDK can [wait half a minute](../evidence/sidecar-upgrades.md#reconnecting-takes-too-long) although the sidecar is back.
 - [ ] **Upgrade and go back with every change.** [By hand it works](../evidence/sidecar-upgrades.md) between real releases. The rehearsal should do it while events flow. Also write down which versions of the SDK and the sidecar work together. This, the rollout that stops by itself and the faster reconnect come before the tests F4 to F6 at work. [The whole proposal](../design/SIDECAR-UPGRADES.md)
