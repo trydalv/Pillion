@@ -61,8 +61,8 @@ spec:
             periodSeconds: 5
             failureThreshold: 12
           # Passes only while the application has every configured subscription open.
-          # Without that, a rollout stops and the old pods go on. Needs a sidecar
-          # after 0.1.0-alpha.5.
+          # Without that, a rollout stops and the old pods go on. Needs version
+          # 0.1.0-alpha.6 or later of the sidecar.
           readinessProbe:
             exec:
               command: ["/sidecar", "-action=ready", "/etc/sidecar/sidecar.json"]

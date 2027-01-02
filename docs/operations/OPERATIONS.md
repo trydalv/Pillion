@@ -50,7 +50,7 @@ See the [matching KEDA overlay and fixed-count rollback](../../deployment/scaled
 
 ### What readiness proves
 
-*The check `ready` is not in 0.1.0-alpha.5. An older sidecar answers it with `unknown action`, so a pod that uses it never becomes ready. Change the image first, or both together.*
+*The check `ready` needs a sidecar of version 0.1.0-alpha.6 or later. An older one answers it with `unknown action`, so a pod that uses it never becomes ready. Change the image first, or both together.*
 
 The sidecar has two checks. Kubernetes runs them in its container.
 

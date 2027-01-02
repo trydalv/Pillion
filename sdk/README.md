@@ -220,7 +220,7 @@ Set `requireOrder` on `subscribe` or `subscribeBatch` when a handler relies on o
 
 ## Run a worker
 
-*Not in 0.1.0-alpha.5. It comes with the next release.*
+*Needs version 0.1.0-alpha.6 or later of the SDK.*
 
 If your application only handles events, write the handler and call `runWorker`. It runs the whole process.
 

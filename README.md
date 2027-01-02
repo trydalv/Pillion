@@ -144,6 +144,43 @@ Each subscription uses one of three settings. It is the biggest choice for speed
 
 Measured with 12 partitions, 256 keys, 64 events at once and one local broker. Order per key needs version 0.1.0-alpha.2 or later. The [SDK guide](sdk/README.md#choose-an-order) has the full comparison.
 
+## Subscriptions that recover or say so
+
+Opening a subscription once is easy. What matters is what happens when something changes: a new version is rolled out, the sidecar restarts or a handler keeps failing. From version 0.1.0-alpha.6, a worker either gets its subscriptions back by itself, or it ends and Kubernetes hears about it. Your application only names its subscriptions and handles events.
+
+```kotlin
+runWorker("shop-v1") {
+    subscribe("order-created", orderCodec, EventOrder.KEY) { event ->
+        orderService.applyOnce(event.source, event.id, event.value)
+    }
+}
+```
+
+**What it supports now**
+
+| | What happens | What we saw |
+| --- | --- | --- |
+| **[A readiness check](docs/operations/OPERATIONS.md#what-readiness-proves)** | The sidecar tells Kubernetes whether the application has every configured subscription open. The application needs no code for it. | Workers whose subscription was refused or never opened [were never ready](docs/evidence/worker-readiness.md#what-we-tried), on simulated Kafka |
+| **A rollout that stops by itself** | With that check, a new version that cannot open its subscriptions does not replace the old one. | On a small Kubernetes cluster, the old pod [stayed and read all 9,112 events](docs/evidence/worker-readiness.md#on-kubernetes) |
+| **[`runWorker`](sdk/README.md#run-a-worker)** | Runs a whole process that only handles events. It lets running handlers finish when the pod stops. If a subscription fails, it ends with an error, so Kubernetes starts it again. | Tests with [real processes and signals](docs/evidence/worker-readiness.md#checks-that-stay) run with every code change |
+| **A fast reconnect** | When the sidecar comes back, the SDK finds it by itself. This also works without `runWorker`. | After 10 to 90 seconds without a sidecar, subscriptions were open again [within 5 seconds](docs/evidence/reconnecting.md#how-long-it-takes), on simulated Kafka. Before, it could take more than half a minute. |
+| **[An alert](docs/evidence/alerts.md#a-subscription-that-does-not-come-back)** | Prometheus reports a subscription that is missing later, long after a rollout. | It fired about three minutes after the problem began, in one trial |
+
+Three limits to know:
+
+- **Ready does not mean that Kafka works.** It means that the application and its sidecar agree and the subscription is open. Kafka can still be out of reach.
+- **A missing topic shows after about ten seconds.** Until then the pod is ready, so keep the `minReadySeconds` of the [template](deployment/confluent/worker.yaml).
+- **None of this has run on Confluent Cloud**, and on Kubernetes we tried only a version that never opens its subscription.
+
+**What we aim for later**
+
+The sidecar now knows which subscriptions should be open and which ones are. We want to build on that. These are plans without dates, not promises, and the tests on Confluent Cloud can change their order.
+
+- **An alert while Kafka cannot be reached.** Today only the log says so.
+- **A time limit for each event**, instead of one for up to 500 events together. Then one slow handler no longer uses up the time of the others.
+- **New schemas without a rollout.** Today an unknown schema stops the subscription.
+- **Replacing only Pillion, or changing its settings, without restarting the application.** We will do this only [if a pilot needs it](docs/design/SIDECAR-UPGRADES.md#not-now), because replacing the whole pod pauses consuming for less time.
+
 ## What it cannot do yet
 
 These are the limits today, sorted by what happens with them. If you run into one that is missing here, please [tell us](https://github.com/trydalv/Pillion/issues).
@@ -151,7 +188,7 @@ These are the limits today, sorted by what happens with them. If you run into on
 | Next, before a first pilot | How it is today |
 | --- | --- |
 | **Proof in production** | It has not run with real users. It has run [on a small Kubernetes cluster](docs/evidence/kubernetes.md), but the Confluent Cloud login, its [template](deployment/confluent/README.md) and [autoscaling](#autoscaling) have not been tried on a live one. |
-| **A clear sign of a failed upgrade** | Going to a new version and back [lost nothing](docs/evidence/sidecar-upgrades.md) between real releases on simulated Kafka. But with 0.1.0-alpha.5, a pod whose subscription does not come back [still looks healthy](docs/evidence/sidecar-upgrades.md#a-failed-upgrade-can-look-healthy) to Kubernetes. The next release has a [check that stops the rollout](docs/evidence/worker-readiness.md). An [alert](docs/evidence/alerts.md#a-subscription-that-does-not-come-back) reports it after about three minutes. |
+| **Upgrades on a real platform** | Going to a new version and back [lost nothing](docs/evidence/sidecar-upgrades.md) between real releases on simulated Kafka. Argo CD and Confluent Cloud took no part. Up to 0.1.0-alpha.5, a pod whose subscription does not come back [looks healthy](docs/evidence/sidecar-upgrades.md#a-failed-upgrade-can-look-healthy) to Kubernetes. Later versions have a [check that stops the rollout](#subscriptions-that-recover-or-say-so). |
 
 | Later | How it is today |
 | --- | --- |
