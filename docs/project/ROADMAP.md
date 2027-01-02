@@ -48,7 +48,7 @@ A [second round of review](../evidence/ASTRA-round-2.md) looked at what happens 
 - [x] **A rollout that stops by itself** when a new pod does not open its subscription. [Done](../evidence/worker-readiness.md#on-kubernetes), and the [rehearsal](../../bench/pilot/rehearse.sh) repeats it for every change to the code.
 - [x] **One function for a whole worker** in the SDK, with an orderly stop and an exit code. [Done](../evidence/worker-readiness.md)
 - [x] **Reconnect sooner** after a long interruption, and also after a sidecar that was killed. [Done](../evidence/reconnecting.md)
-- [ ] **Upgrade and go back with every change.** [By hand it works](../evidence/sidecar-upgrades.md) between real releases. The rehearsal should do it while events flow. Also write down which versions of the SDK and the sidecar work together. This, the rollout that stops by itself and the faster reconnect come before the tests F4 to F6 at work. [The whole proposal](../design/SIDECAR-UPGRADES.md)
+- [x] **Upgrade and go back with every change.** The rehearsal does it [while events flow](../evidence/sidecar-upgrades.md#with-every-change), from the last release to the new version and back. We also wrote down [which versions work together](../operations/OPERATIONS.md#which-versions-work-together). The tests F4 to F6 at work come next. [The whole proposal](../design/SIDECAR-UPGRADES.md)
 - [ ] **Slow handlers.** A time limit per event instead of one for up to 500 events together.
 - [ ] **Newer platforms:** Kafka 4 in the regular checks, and the SDK for Java 17.
 - [ ] **Another pair of eyes.** Somebody who did not build Pillion follows the guide alone, and somebody reads the delivery code.

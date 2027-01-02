@@ -23,6 +23,7 @@ Published Maven versions can never be changed or removed. Test first and use a n
 5. Open the [Maven Central deployments](https://central.sonatype.com/publishing/deployments). Publish the SDK, or drop it if something is wrong.
 6. Review the draft on the GitHub releases page and publish it. The [layout](../../tools/release/notes.md) is filled in for you. Shorten the list of changes if it is long.
 7. Put the new version in the [README](../../README.md) and its [version badge](../assets/version.svg). Search for the old number, and keep it where the text is about that version.
+8. Let the [rehearsal](../../bench/pilot/rehearse.sh) start with the new version, so that the next changes are tested against it. Change `previous`, `previous_image` and `previous_check` at its top, and the [table of versions](OPERATIONS.md#which-versions-work-together). Do this after both the image and the SDK are public, because the rehearsal downloads them.
 
 Before upload the workflow checks the signed ZIP directly. It verifies the versioned Maven paths, coordinates, checksums, signatures, binary, sources and documentation against the checkout. The uploader compares the ZIP digest again. A failed check stops the release. After `sdk/test.ps1`, run `bash tools/release/test-bundle.sh` on Linux to exercise a temporary test key and modified copies without portal access.
 

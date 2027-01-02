@@ -133,6 +133,23 @@ Follow the [recovery procedure](RECOVERY.md) and verify the operator workflow be
 
 Canary with synthetic inputs or an isolated group and side-effect-free sink. Never run two live groups against the same business effects without explicit duplicate protection. For migration, drain the old owner, preserve reviewed group progress and verify the starting position. Roll back through Git and Argo CD using compatible schemas, SDKs and group IDs. Verify resumed processing and reconciliation. Do not reset offsets as a generic rollback step.
 
+### Which versions work together
+
+The platform updates the sidecar and each team updates its SDK, so the two differ for a while. **Update them in any order, one release at a time.** Each release should work with the one before it, in both directions, and its notes name the exceptions. This is our aim for the alpha versions, not a promise. The promise comes with version 1.0.
+
+| SDK | Sidecar | Tried |
+| --- | --- | --- |
+| The next version | 0.1.0-alpha.5 | [With every change to the code](../evidence/sidecar-upgrades.md#with-every-change), on Kubernetes while events flow |
+| 0.1.0-alpha.5 | The next version | The same |
+| alpha.4 | alpha.2 to alpha.5, and alpha.1 in strict order | [Once](../evidence/sidecar-upgrades.md#results), on simulated Kafka |
+| alpha.3 | alpha.3 and alpha.4 | The same |
+
+Other combinations may work, but nobody has tried them. What to know about single versions:
+
+- **The readiness check** `-action=ready` needs a sidecar after 0.1.0-alpha.5. The SDK can be older. To go back to an older sidecar, go back to `-action=probe` in the same commit.
+- **The configuration** can name a setting that [another version refuses](../evidence/sidecar-upgrades.md#settings-that-another-version-refuses). Run `-action check` of both images before a rollout.
+- **Older versions** have the exceptions below.
+
 **Handler failures after 0.1.0-alpha.1.** Update the sidecar and the SDK in any order. With both, a handler that throws gets two more attempts before the subscription stops. If only one of them is new, the first exception still ends the subscription, except `RetryEvent`. In the older version, five failing events within ten seconds paused the subscription and it then tried again without end. It now stops. Set `OnFailure` to `wait` for a service that relied on this. An older sidecar does not start with that setting.
 
 **Events that do not finish in time, after 0.1.0-alpha.2.** The older sidecar delivered such an event again without end. The new one stops the subscription after the third time, and the application sees `HandlerFailed`, or `StatusException` with the SDK of alpha.2. Before updating, look for `poll processing expired` in the log. If it is there, make the handler faster, lower `PollRecords` or raise `PageSeconds`. A subscription whose quarantine topic does not exist now stops when it starts, not at the first rejected event.
