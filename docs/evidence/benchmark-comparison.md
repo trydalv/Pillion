@@ -64,7 +64,7 @@ These handlers do nothing, so the tests show the cost of the clients themselves.
 
 ## What this does not show
 
-- **Maximum publishing speed.** Each client sends 64 events and waits for confirmation. A native client that keeps sending would be much faster.
+- **Maximum publishing speed.** Each client sends 64 events and waits for confirmation. A native client that keeps sending is [much faster](throughput.md).
 - **Long native backlogs.** The native client finished in under a second, so its backlog rates are rough.
 - **Production capacity.** One broker on the same machine, no network between machines, no encryption and small events. [Pod limits](pod-limits.md) covers larger events and three brokers.
 - **A comparison with earlier pages.** Those used an older Kafka client, another machine and other settings.

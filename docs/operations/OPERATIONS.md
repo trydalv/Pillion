@@ -146,7 +146,7 @@ The platform updates the sidecar and each team updates its SDK, so the two diffe
 
 Other combinations may work, but nobody has tried them. What to know about single versions:
 
-- **The readiness check** `-action=ready` needs a sidecar after 0.1.0-alpha.5. The SDK can be older. To go back to an older sidecar, go back to `-action=probe` in the same commit.
+- **The readiness check** `-action=ready` needs a sidecar of version 0.1.0-alpha.6 or later. The SDK can be older. To go back to an older sidecar, go back to `-action=probe` in the same commit.
 - **The configuration** can name a setting that [another version refuses](../evidence/sidecar-upgrades.md#settings-that-another-version-refuses). Run `-action check` of both images before a rollout.
 - **Older versions** have the exceptions below.
 

@@ -23,7 +23,9 @@ The protocol did not change. Both mixed combinations ran with the [test applicat
 | `0.1.0-alpha.5`, as published | New | 20,000 events arrived once, and every key was in order. | Never passes, because this sidecar does not know it |
 | New | `0.1.0-alpha.5`, as published | The same | Passes while the subscription is open. So the new check also works with an application that still has the old SDK. |
 
-In both, an event that always failed stopped the subscription after three attempts. After the repair, all 1,000 events of that run had arrived, one of them twice. A native client read the same events as an independent check. Everything ran as processes on one machine, without Kubernetes.
+In both, an event that always failed stopped the subscription after three attempts. After the repair, all 1,000 events of that run had arrived, one of them twice. A native client read the same events as an independent check. Everything ran as processes on one machine.
+
+The [rehearsal](sidecar-upgrades.md#with-every-change) now also upgrades from the published alpha.5 to the new version and back, on Kubernetes and while events flow. It includes both mixed pairs. In its first run, all 13,505 events arrived once and in order.
 
 ## Behavior that changed
 
@@ -38,16 +40,15 @@ The protocol and the settings of the sidecar did not change.
 
 ## Before the tag
 
-1. The upgrade and the way back have to be part of the [rehearsal](../../bench/pilot/rehearse.sh), and that change has to be merged.
-2. The checks on `main` have to be green on the commit that gets the tag.
-3. The maintainer has to agree to publish.
+1. The checks on `main` have to be green on the commit that gets the tag.
+2. The maintainer has to agree to publish.
 
 ## Known gaps
 
 - It has not run with Confluent Cloud, in production or on a Mac.
-- On Kubernetes, the new check was only tried with a version that [never opens its subscription](worker-readiness.md#limits).
+- On Kubernetes, the new check was tried with normal upgrades and with a version that [never opens its subscription](worker-readiness.md#limits).
 - The reconnect was only measured on [simulated Kafka](reconnecting.md#limits).
-- The speed was not measured again. Nothing changed in how the sidecar moves events.
+- The [highest throughput](throughput.md) was measured with the new code. It was not compared with alpha.5. Nothing changed in how the sidecar moves events.
 - The image is not signed.
 - The API can still change.
 - While Kafka cannot be reached, only the log says so. An alert from Prometheus is on the [roadmap](../project/ROADMAP.md).

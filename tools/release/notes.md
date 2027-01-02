@@ -16,7 +16,7 @@ This version is about subscriptions that stay open, or say so when they do not. 
 - **Keep `minReadySeconds` from the template.** A missing topic only shows after about ten seconds.
 - **List only the subscriptions that an application uses.** The check and the new alert count every configured one.
 - **Update the SDK to get `runWorker` and the faster reconnect.** Both are only in the SDK. Applications need no change for the reconnect.
-- You can update the sidecar and the SDK in any order. The protocol and the configuration are unchanged. See the [release review](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/release-review-6.md).
+- You can update the sidecar and the SDK in any order, from alpha.5. We [tried it](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/sidecar-upgrades.md#with-every-change) on Kubernetes while events flow, and the way back. The protocol and the configuration are unchanged. See the [release review](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/release-review-6.md).
 
 ## Install
 
