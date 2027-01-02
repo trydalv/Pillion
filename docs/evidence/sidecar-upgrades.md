@@ -2,7 +2,7 @@
 
 2 January 2027 · Versions 0.1.0-alpha.1 to alpha.5 · [Proposal](../design/SIDECAR-UPGRADES.md)
 
-**Result.** On simulated Kafka, the sidecar was upgraded and taken back while events flowed. Every event that Kafka had confirmed arrived, and no key was out of order. Replacing the whole worker paused consuming for at most 0.6 seconds. Replacing only the sidecar took longer and left some events without a confirmation. But a failed upgrade [can look healthy](#a-failed-upgrade-can-look-healthy), and that should be repaired first. An [alert](alerts.md#a-subscription-that-does-not-come-back) now reports it.
+**Result.** On simulated Kafka, the sidecar was upgraded and taken back while events flowed. Every event that Kafka had confirmed arrived, and no key was out of order. Replacing the whole worker paused consuming for at most 0.6 seconds. Replacing only the sidecar took longer and left some events without a confirmation. But a failed upgrade [can look healthy](#a-failed-upgrade-can-look-healthy), and that should be repaired first. An [alert](alerts.md#a-subscription-that-does-not-come-back) now reports it. The [automatic checks](#with-every-change) now repeat the upgrade on Kubernetes for every change to the code.
 
 ## What we tried
 
@@ -33,6 +33,33 @@ The same application kept working with every sidecar that we tried:
 | alpha.3 | alpha.3 and alpha.4 |
 
 The release reviews had already tried alpha.2, alpha.3 and alpha.4 with the version before, [the last time](release-review-4.md#compatibility) on real Kafka with 20,000 events in each direction. New here is the change from one to the other while events flow.
+
+## With every change
+
+The [rehearsal](../../bench/pilot/rehearse.sh) now repeats the upgrade of whole workers on Kubernetes for every change to the code. It uses the published image and SDK of the last release, and replaces the publisher and the consumer in one step, like a commit in Git:
+
+1. from the last release to the new version, and back
+2. to both mixed pairs: the new sidecar with the old SDK, and the old sidecar with the new SDK
+3. to the new version again, for the rest of the rehearsal
+
+A native client publishes without a break, and Pillion publishes until its pod is replaced. After each step, the script checks which versions run, and waits until the new consumer has handled events from both. At the end, Kafka must have confirmed every event, and both readers must have all of them, in order per key.
+
+The first run, on 2 January 2027, went from 0.1.0-alpha.5 to commit `c334026`:
+
+| | |
+| --- | --- |
+| Events, all confirmed by Kafka | 13,505 |
+| Missing, repeated or out of order | None |
+| Longest time from publishing to processed, through all five changes | 0.3 s with the native publisher and 0.8 s with Pillion, in both readers |
+
+It ran on one machine with 4 CPUs, with Kubernetes 1.37.0 in kind 0.33.0 and one Kafka broker.
+
+To see that it notices a broken upgrade, we built two broken sidecars on purpose:
+
+| The new sidecar | What the rehearsal did |
+| --- | --- |
+| Saves a position three events too far | Every rollout looked fine, but the comparison found 36 missing events. |
+| Computes the identity of the schemas in another way | The first upgrade did not go on, and the rehearsal failed there. |
 
 ## A failed upgrade can look healthy
 
@@ -89,7 +116,7 @@ So an older image may not start with a newer configuration, or the other way aro
 
 ## Still to be tested
 
-- Kubernetes with the published images, and then [F4 to F6](../operations/WORK-TESTS.md#f-operation) on Confluent Cloud
+- Argo CD, and then [F4 to F6](../operations/WORK-TESTS.md#f-operation) on Confluent Cloud
 - Kafka that cannot be reached in the middle of a rollout
 - The [combined failures](../project/VERIFICATION.md#round-2-combined-failures) while versions change, such as a handler that uses up the time a pod has to end
 - A new schema version, and then the way back to an older sidecar. [Our test](compatibility.md) of this used one version of the sidecar.
@@ -97,7 +124,8 @@ So an older image may not start with a newer configuration, or the other way aro
 
 ## Limits
 
-- Everything ran on one machine with 4 CPUs, on simulated Kafka. Kubernetes, Argo CD and Confluent Cloud took no part.
-- We did not use the published images.
+- Everything ran on one machine with 4 CPUs. The trials used simulated Kafka and no published images. Only the [rehearsal](#with-every-change) uses Kubernetes, real Kafka and the published release.
+- Argo CD and Confluent Cloud took no part.
+- The rehearsal has one pod of each kind, and both versions use the same configuration.
 - The reconnect test ran once for each length, with alpha.4. Its 20 clients were in one process, each with its own connection.
-- The script for these trials is not in the repository. The [step in the rehearsal](../design/SIDECAR-UPGRADES.md#before-a-pilot) should take its place.
+- The script for the trials is not in the repository. The [rehearsal](#with-every-change) takes its place for whole workers. Nothing repeats the trials that replaced only the sidecar.
