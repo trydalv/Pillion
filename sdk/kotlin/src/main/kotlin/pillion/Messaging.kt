@@ -1,6 +1,7 @@
 package pillion
 
 import com.google.protobuf.ByteString
+import io.grpc.ConnectivityState
 import io.grpc.ManagedChannelBuilder
 import io.grpc.Metadata
 import io.grpc.Status
@@ -13,6 +14,7 @@ import kotlinx.coroutines.sync.Semaphore
 import sidecar.v1.*
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.resume
 import kotlin.random.Random
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -26,6 +28,14 @@ enum class EventOrder { KEY, PARTITION }
 
 /** OPEN means that the sidecar accepted the stream. It does not imply Kafka assignment. */
 enum class SubscriptionState { CONNECTING, OPEN, DRAINING, RECONNECTING, STOPPED, FAILED }
+
+/** Whether opening the subscription again can help. */
+internal fun connectionLost(status: Status) = when (status.code) {
+    Status.Code.UNAVAILABLE, Status.Code.DEADLINE_EXCEEDED -> true
+    // gRPC reports this for a call that starts while the connection closes. An answer from the sidecar has no cause.
+    Status.Code.UNKNOWN -> status.cause is java.nio.channels.ClosedChannelException
+    else -> false
+}
 
 /** One reusable local channel. All calls use logical bindings from the platform configuration. */
 class Messaging(
@@ -41,6 +51,28 @@ class Messaging(
     private val states = MutableStateFlow<Map<String, SubscriptionState>>(emptyMap())
     /** Last observed state of each logical subscription on this client. */
     val subscriptionStates = states.asStateFlow()
+
+    init { CoroutineScope(Dispatchers.Default).launch { keepReconnecting() } }
+
+    /**
+     * After failed attempts gRPC waits up to two minutes before it connects again, and every call fails meanwhile.
+     * That protects distant servers. The sidecar is in the same pod, so try every second until it is back.
+     */
+    private suspend fun keepReconnecting() {
+        while (true) {
+            when (val state = channel.getState(false)) {
+                ConnectivityState.SHUTDOWN -> return
+                // The channel can keep this state while it tries, so do not wait for another one.
+                ConnectivityState.TRANSIENT_FAILURE -> {
+                    delay(1000)
+                    channel.resetConnectBackoff()
+                }
+                else -> suspendCancellableCoroutine { next ->
+                    channel.notifyWhenStateChanged(state) { next.resume(Unit) }
+                }
+            }
+        }
+    }
 
     override fun close() {
         closing.complete(Unit)
@@ -359,9 +391,10 @@ class Messaging(
         try {
             client.subscribe(tx.receiveAsFlow()).catch { e ->
                 if (e is io.grpc.StatusException || e is io.grpc.StatusRuntimeException) {
-                    when (Status.fromThrowable(e).code) {
-                        Status.Code.UNAVAILABLE, Status.Code.DEADLINE_EXCEEDED -> throw TransportLost(e)
-                        Status.Code.ABORTED -> throw failures.explain(name, e)
+                    val status = Status.fromThrowable(e)
+                    when {
+                        connectionLost(status) -> throw TransportLost(e)
+                        status.code == Status.Code.ABORTED -> throw failures.explain(name, e)
                         else -> throw e
                     }
                 }

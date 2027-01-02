@@ -89,6 +89,7 @@ private class LifecyclePeer : EventServiceGrpcKt.EventServiceCoroutineImplBase()
                     "busy" -> throw Status.ALREADY_EXISTS.asException()
                     "offline" -> throw Status.UNAVAILABLE.asException()
                     "denied" -> throw Status.PERMISSION_DENIED.asException()
+                    "broken" -> throw Status.UNKNOWN.withDescription("channel closed").asException()
                 }
                 if (frame.open.hasCapacity() && frame.open.capacity.records == 0 && frame.open.capacity.bytesLimit == 0L) {
                     pausedOpens.incrementAndGet()
@@ -263,7 +264,73 @@ private suspend fun withClient(
     } finally { server.shutdownNow() }
 }
 
+/** Accepts every stream and confirms every event, until it goes away. */
+private class HealthyPeer(private val gone: Deferred<Unit>) : EventServiceGrpcKt.EventServiceCoroutineImplBase() {
+    override fun publish(requests: Flow<PublishRequest>): Flow<PublishResponse> = flow {
+        requests.collect { frame ->
+            val reply = PublishResponse.newBuilder()
+            if (frame.hasOpen()) reply.setOpened(session)
+            if (frame.hasBatch()) reply.setReceipts(Receipts.newBuilder().addAllRecords(frame.batch.recordsList.map {
+                sidecar.v1.Receipt.newBuilder().setAttempt(it.attempt).setOutcome(Publication.PUBLICATION_PUBLISHED).build()
+            }))
+            if (frame.hasDrain()) reply.setDrained(Drained.getDefaultInstance())
+            emit(reply.build())
+        }
+    }
+
+    override fun subscribe(requests: Flow<SubscribeRequest>): Flow<SubscribeResponse> = flow {
+        requests.first { it.hasOpen() }
+        emit(SubscribeResponse.newBuilder()
+            .setOpened(Subscribed.newBuilder().setStream(session).setOrdering(Ordering.ORDERING_NONE)).build())
+        gone.await()
+        throw Status.UNAVAILABLE.asException()
+    }
+}
+
+private fun serve(port: Int, gone: Deferred<Unit>) = io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder
+    .forAddress(java.net.InetSocketAddress("127.0.0.1", port)).addService(HealthyPeer(gone)).build().start()
+
 class MessagingTest {
+    // gRPC alone tries about 9 and 16 seconds after the loss, so the peer comes back between the two.
+    @Test fun reconnectsSoonAfterALongInterruption() = runBlocking {
+        val gone = CompletableDeferred<Unit>()
+        val first = serve(0, gone)
+        val port = first.port
+        var server = first
+        try {
+            Messaging("test", port).use { publisher ->
+                Messaging("test", port).use { subscriber ->
+                    withTimeout(45_000) {
+                        assertEquals(Outcome.PUBLISHED, publisher.publish("out", Text, Outgoing("before", "x")).outcome)
+                        val job = launch { subscriber.subscribe("in", Text) { } }
+                        subscriber.subscriptionStates.first { it["in"] == SubscriptionState.OPEN }
+                        first.shutdown()
+                        gone.complete(Unit)
+                        first.awaitTermination()
+                        // Nobody waits for an absent sidecar, and only a call makes an idle client notice it.
+                        assertEquals(Status.Code.UNAVAILABLE, Status.fromThrowable(assertFails {
+                            publisher.publish("out", Text, Outgoing("during", "x"))
+                        }).code)
+                        delay(11_000)
+                        server = serve(port, CompletableDeferred())
+                        val back = System.nanoTime()
+                        fun waited() = (System.nanoTime() - back) / 1_000_000
+                        val open = async {
+                            subscriber.subscriptionStates.first { it["in"] == SubscriptionState.OPEN }
+                            waited()
+                        }
+                        // The first call already works. It is not needed to start the connection.
+                        delay(2000)
+                        assertEquals(Outcome.PUBLISHED, publisher.publish("out", Text, Outgoing("after", "x")).outcome)
+                        val millis = open.await()
+                        assertTrue(millis < 6500, "the subscription took $millis ms")
+                        job.cancelAndJoin()
+                    }
+                }
+            }
+        } finally { server.shutdownNow() }
+    }
+
     @Test fun requiredOrderIsRecheckedBeforeCreditOnEveryOpen() = runBlocking {
         val peer = LifecyclePeer()
         withClient(peer) { sdk ->
@@ -344,13 +411,22 @@ class MessagingTest {
     @Test fun terminalFailuresAreVisibleAndNeverRetried() = runBlocking {
         val peer = LifecyclePeer()
         withClient(peer) { sdk ->
-            for ((name, code) in mapOf("busy" to Status.Code.ALREADY_EXISTS, "denied" to Status.Code.PERMISSION_DENIED)) {
+            for ((name, code) in mapOf("busy" to Status.Code.ALREADY_EXISTS, "denied" to Status.Code.PERMISSION_DENIED,
+                "broken" to Status.Code.UNKNOWN)) {
                 val err = assertFails { sdk.subscribe(name, Text) { } }
                 assertEquals(code, Status.fromThrowable(err).code)
                 assertEquals(SubscriptionState.FAILED, sdk.subscriptionStates.value[name])
             }
-            assertEquals(2, peer.opens.get())
+            assertEquals(3, peer.opens.get())
         }
+    }
+
+    // A sidecar that is killed while the SDK opens its subscription again. The race is too rare to provoke here.
+    @Test fun closingConnectionIsNotAFinalError() {
+        assertTrue(connectionLost(Status.UNKNOWN.withCause(java.nio.channels.ClosedChannelException())))
+        assertTrue(connectionLost(Status.UNAVAILABLE))
+        assertFalse(connectionLost(Status.UNKNOWN))
+        assertFalse(connectionLost(Status.UNKNOWN.withCause(IllegalStateException())))
     }
 
     @Test fun backoffIsInterruptible() = runBlocking {

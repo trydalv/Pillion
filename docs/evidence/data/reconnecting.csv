@@ -1,0 +1,365 @@
+run,sdk,seconds_without_sidecar,call,seconds_until_it_worked_again
+1,this change,10,publish,0.084
+1,this change,10,publish,0.162
+1,this change,10,publish,0.257
+1,this change,10,publish,0.263
+1,this change,10,publish,0.264
+1,this change,10,publish,0.267
+1,this change,10,publish,0.269
+1,this change,10,publish,0.277
+1,this change,10,publish,0.280
+1,this change,10,publish,0.281
+1,this change,10,publish,0.282
+1,this change,10,publish,0.282
+1,this change,10,publish,0.288
+1,this change,10,publish,0.304
+1,this change,10,publish,0.365
+1,this change,10,publish,0.367
+1,this change,10,publish,0.369
+1,this change,10,publish,0.382
+1,this change,10,publish,0.435
+1,this change,10,publish,0.447
+1,this change,10,subscribe,1.312
+1,this change,10,subscribe,1.593
+1,this change,10,subscribe,2.024
+1,this change,10,subscribe,2.971
+1,this change,10,subscribe,3.667
+1,this change,10,subscribe,3.793
+1,this change,10,subscribe,4.397
+1,this change,10,subscribe,4.637
+1,this change,20,publish,0.119
+1,this change,20,publish,0.141
+1,this change,20,publish,0.146
+1,this change,20,publish,0.212
+1,this change,20,publish,0.217
+1,this change,20,publish,0.263
+1,this change,20,publish,0.272
+1,this change,20,publish,0.300
+1,this change,20,publish,0.301
+1,this change,20,publish,0.301
+1,this change,20,publish,0.303
+1,this change,20,publish,0.307
+1,this change,20,publish,0.308
+1,this change,20,publish,0.315
+1,this change,20,publish,0.322
+1,this change,20,publish,0.323
+1,this change,20,publish,0.349
+1,this change,20,publish,0.363
+1,this change,20,publish,0.364
+1,this change,20,publish,0.522
+1,this change,20,subscribe,0.148
+1,this change,20,subscribe,1.145
+1,this change,20,subscribe,1.768
+1,this change,20,subscribe,1.791
+1,this change,20,subscribe,2.463
+1,this change,20,subscribe,3.329
+1,this change,20,subscribe,3.338
+1,this change,20,subscribe,4.504
+1,this change,45,publish,0.085
+1,this change,45,publish,0.127
+1,this change,45,publish,0.141
+1,this change,45,publish,0.170
+1,this change,45,publish,0.224
+1,this change,45,publish,0.283
+1,this change,45,publish,0.293
+1,this change,45,publish,0.302
+1,this change,45,publish,0.332
+1,this change,45,publish,0.332
+1,this change,45,publish,0.334
+1,this change,45,publish,0.334
+1,this change,45,publish,0.335
+1,this change,45,publish,0.351
+1,this change,45,publish,0.351
+1,this change,45,publish,0.352
+1,this change,45,publish,0.364
+1,this change,45,publish,0.368
+1,this change,45,publish,0.399
+1,this change,45,publish,0.399
+1,this change,45,subscribe,0.662
+1,this change,45,subscribe,1.460
+1,this change,45,subscribe,1.501
+1,this change,45,subscribe,2.593
+1,this change,45,subscribe,2.675
+1,this change,45,subscribe,2.897
+1,this change,45,subscribe,3.599
+1,this change,45,subscribe,4.646
+1,this change,90,publish,0.264
+1,this change,90,publish,0.275
+1,this change,90,publish,0.284
+1,this change,90,publish,0.313
+1,this change,90,publish,0.320
+1,this change,90,publish,0.324
+1,this change,90,publish,0.335
+1,this change,90,publish,0.391
+1,this change,90,publish,0.393
+1,this change,90,publish,0.457
+1,this change,90,publish,0.457
+1,this change,90,publish,0.460
+1,this change,90,publish,0.460
+1,this change,90,publish,0.464
+1,this change,90,publish,0.465
+1,this change,90,publish,0.473
+1,this change,90,publish,0.524
+1,this change,90,publish,0.525
+1,this change,90,publish,0.580
+1,this change,90,publish,0.594
+1,this change,90,subscribe,0.367
+1,this change,90,subscribe,0.532
+1,this change,90,subscribe,0.533
+1,this change,90,subscribe,0.837
+1,this change,90,subscribe,1.486
+1,this change,90,subscribe,1.729
+1,this change,90,subscribe,1.914
+1,this change,90,subscribe,2.958
+1,alpha.5,10,publish,0.105
+1,alpha.5,10,publish,0.176
+1,alpha.5,10,publish,0.483
+1,alpha.5,10,publish,0.486
+1,alpha.5,10,publish,0.491
+1,alpha.5,10,publish,4.546
+1,alpha.5,10,publish,4.581
+1,alpha.5,10,publish,5.123
+1,alpha.5,10,publish,5.174
+1,alpha.5,10,publish,5.327
+1,alpha.5,10,publish,5.336
+1,alpha.5,10,publish,5.346
+1,alpha.5,10,publish,5.549
+1,alpha.5,10,publish,5.821
+1,alpha.5,10,publish,6.108
+1,alpha.5,10,publish,6.129
+1,alpha.5,10,publish,6.542
+1,alpha.5,10,publish,7.227
+1,alpha.5,10,publish,7.572
+1,alpha.5,10,publish,7.782
+1,alpha.5,10,subscribe,2.796
+1,alpha.5,10,subscribe,5.834
+1,alpha.5,10,subscribe,6.483
+1,alpha.5,10,subscribe,6.566
+1,alpha.5,10,subscribe,7.711
+1,alpha.5,10,subscribe,8.192
+1,alpha.5,10,subscribe,9.243
+1,alpha.5,10,subscribe,11.047
+1,alpha.5,45,publish,0.454
+1,alpha.5,45,publish,0.947
+1,alpha.5,45,publish,1.163
+1,alpha.5,45,publish,1.554
+1,alpha.5,45,publish,1.874
+1,alpha.5,45,publish,2.629
+1,alpha.5,45,publish,3.469
+1,alpha.5,45,publish,19.530
+1,alpha.5,45,publish,20.068
+1,alpha.5,45,publish,21.751
+1,alpha.5,45,publish,23.056
+1,alpha.5,45,publish,23.376
+1,alpha.5,45,publish,24.553
+1,alpha.5,45,publish,24.681
+1,alpha.5,45,publish,24.732
+1,alpha.5,45,publish,25.169
+1,alpha.5,45,publish,25.493
+1,alpha.5,45,publish,25.788
+1,alpha.5,45,publish,26.702
+1,alpha.5,45,publish,29.587
+1,alpha.5,45,subscribe,1.295
+1,alpha.5,45,subscribe,2.858
+1,alpha.5,45,subscribe,21.939
+1,alpha.5,45,subscribe,25.065
+1,alpha.5,45,subscribe,25.128
+1,alpha.5,45,subscribe,26.125
+1,alpha.5,45,subscribe,27.002
+1,alpha.5,45,subscribe,27.975
+2,this change,10,publish,0.083
+2,this change,10,publish,0.175
+2,this change,10,publish,0.181
+2,this change,10,publish,0.182
+2,this change,10,publish,0.190
+2,this change,10,publish,0.192
+2,this change,10,publish,0.230
+2,this change,10,publish,0.232
+2,this change,10,publish,0.232
+2,this change,10,publish,0.254
+2,this change,10,publish,0.255
+2,this change,10,publish,0.261
+2,this change,10,publish,0.263
+2,this change,10,publish,0.264
+2,this change,10,publish,0.348
+2,this change,10,publish,0.350
+2,this change,10,publish,0.357
+2,this change,10,publish,0.374
+2,this change,10,publish,0.381
+2,this change,10,publish,0.457
+2,this change,10,subscribe,0.171
+2,this change,10,subscribe,1.063
+2,this change,10,subscribe,1.783
+2,this change,10,subscribe,2.033
+2,this change,10,subscribe,2.130
+2,this change,10,subscribe,2.499
+2,this change,10,subscribe,2.914
+2,this change,10,subscribe,3.077
+2,this change,20,publish,0.211
+2,this change,20,publish,0.280
+2,this change,20,publish,0.287
+2,this change,20,publish,0.290
+2,this change,20,publish,0.305
+2,this change,20,publish,0.332
+2,this change,20,publish,0.332
+2,this change,20,publish,0.333
+2,this change,20,publish,0.340
+2,this change,20,publish,0.358
+2,this change,20,publish,0.413
+2,this change,20,publish,0.453
+2,this change,20,publish,0.480
+2,this change,20,publish,0.483
+2,this change,20,publish,0.497
+2,this change,20,publish,0.503
+2,this change,20,publish,0.511
+2,this change,20,publish,0.540
+2,this change,20,publish,0.540
+2,this change,20,publish,0.575
+2,this change,20,subscribe,0.271
+2,this change,20,subscribe,1.091
+2,this change,20,subscribe,1.119
+2,this change,20,subscribe,1.665
+2,this change,20,subscribe,1.768
+2,this change,20,subscribe,2.631
+2,this change,20,subscribe,2.641
+2,this change,20,subscribe,3.139
+2,this change,45,publish,0.194
+2,this change,45,publish,0.194
+2,this change,45,publish,0.206
+2,this change,45,publish,0.373
+2,this change,45,publish,0.391
+2,this change,45,publish,0.394
+2,this change,45,publish,0.395
+2,this change,45,publish,0.404
+2,this change,45,publish,0.406
+2,this change,45,publish,0.413
+2,this change,45,publish,0.421
+2,this change,45,publish,0.477
+2,this change,45,publish,0.521
+2,this change,45,publish,0.521
+2,this change,45,publish,0.521
+2,this change,45,publish,0.550
+2,this change,45,publish,0.564
+2,this change,45,publish,0.587
+2,this change,45,publish,0.588
+2,this change,45,publish,0.617
+2,this change,45,subscribe,0.521
+2,this change,45,subscribe,0.740
+2,this change,45,subscribe,1.160
+2,this change,45,subscribe,1.270
+2,this change,45,subscribe,1.364
+2,this change,45,subscribe,1.948
+2,this change,45,subscribe,4.251
+2,this change,45,subscribe,4.851
+2,this change,90,publish,0.298
+2,this change,90,publish,0.299
+2,this change,90,publish,0.380
+2,this change,90,publish,0.380
+2,this change,90,publish,0.380
+2,this change,90,publish,0.399
+2,this change,90,publish,0.421
+2,this change,90,publish,0.435
+2,this change,90,publish,0.436
+2,this change,90,publish,0.436
+2,this change,90,publish,0.459
+2,this change,90,publish,0.459
+2,this change,90,publish,0.489
+2,this change,90,publish,0.489
+2,this change,90,publish,0.547
+2,this change,90,publish,0.547
+2,this change,90,publish,0.583
+2,this change,90,publish,0.636
+2,this change,90,publish,0.640
+2,this change,90,publish,0.660
+2,this change,90,subscribe,0.762
+2,this change,90,subscribe,1.326
+2,this change,90,subscribe,1.585
+2,this change,90,subscribe,2.837
+2,this change,90,subscribe,3.056
+2,this change,90,subscribe,3.537
+2,this change,90,subscribe,3.715
+2,this change,90,subscribe,3.929
+2,alpha.5,10,publish,0.154
+2,alpha.5,10,publish,0.252
+2,alpha.5,10,publish,0.276
+2,alpha.5,10,publish,0.361
+2,alpha.5,10,publish,0.674
+2,alpha.5,10,publish,0.785
+2,alpha.5,10,publish,0.840
+2,alpha.5,10,publish,4.113
+2,alpha.5,10,publish,4.915
+2,alpha.5,10,publish,5.154
+2,alpha.5,10,publish,5.441
+2,alpha.5,10,publish,5.645
+2,alpha.5,10,publish,5.711
+2,alpha.5,10,publish,5.761
+2,alpha.5,10,publish,6.105
+2,alpha.5,10,publish,6.233
+2,alpha.5,10,publish,6.494
+2,alpha.5,10,publish,6.693
+2,alpha.5,10,publish,7.323
+2,alpha.5,10,publish,7.336
+2,alpha.5,10,subscribe,0.401
+2,alpha.5,10,subscribe,2.464
+2,alpha.5,10,subscribe,3.800
+2,alpha.5,10,subscribe,7.177
+2,alpha.5,10,subscribe,7.512
+2,alpha.5,10,subscribe,8.011
+2,alpha.5,10,subscribe,8.490
+2,alpha.5,10,subscribe,9.511
+2,alpha.5,20,publish,4.196
+2,alpha.5,20,publish,4.197
+2,alpha.5,20,publish,4.590
+2,alpha.5,20,publish,4.880
+2,alpha.5,20,publish,4.991
+2,alpha.5,20,publish,5.106
+2,alpha.5,20,publish,6.028
+2,alpha.5,20,publish,6.559
+2,alpha.5,20,publish,6.939
+2,alpha.5,20,publish,7.163
+2,alpha.5,20,publish,7.291
+2,alpha.5,20,publish,7.389
+2,alpha.5,20,publish,7.581
+2,alpha.5,20,publish,7.590
+2,alpha.5,20,publish,7.955
+2,alpha.5,20,publish,7.960
+2,alpha.5,20,publish,8.161
+2,alpha.5,20,publish,8.299
+2,alpha.5,20,publish,8.502
+2,alpha.5,20,publish,9.111
+2,alpha.5,20,subscribe,6.213
+2,alpha.5,20,subscribe,8.050
+2,alpha.5,20,subscribe,8.600
+2,alpha.5,20,subscribe,9.849
+2,alpha.5,20,subscribe,10.423
+2,alpha.5,20,subscribe,10.445
+2,alpha.5,20,subscribe,11.423
+2,alpha.5,20,subscribe,12.006
+2,alpha.5,90,publish,13.774
+2,alpha.5,90,publish,16.136
+2,alpha.5,90,publish,16.254
+2,alpha.5,90,publish,18.431
+2,alpha.5,90,publish,18.618
+2,alpha.5,90,publish,19.020
+2,alpha.5,90,publish,19.029
+2,alpha.5,90,publish,20.834
+2,alpha.5,90,publish,21.840
+2,alpha.5,90,publish,22.424
+2,alpha.5,90,publish,22.518
+2,alpha.5,90,publish,25.050
+2,alpha.5,90,publish,25.051
+2,alpha.5,90,publish,25.051
+2,alpha.5,90,publish,25.850
+2,alpha.5,90,publish,26.922
+2,alpha.5,90,publish,30.477
+2,alpha.5,90,publish,30.880
+2,alpha.5,90,publish,33.948
+2,alpha.5,90,publish,35.493
+2,alpha.5,90,subscribe,18.705
+2,alpha.5,90,subscribe,19.455
+2,alpha.5,90,subscribe,20.047
+2,alpha.5,90,subscribe,20.811
+2,alpha.5,90,subscribe,22.458
+2,alpha.5,90,subscribe,24.856
+2,alpha.5,90,subscribe,32.351
+2,alpha.5,90,subscribe,37.207
