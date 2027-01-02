@@ -46,7 +46,16 @@ Subscriptions [recover or say so](../../README.md#subscriptions-that-recover-or-
 - [x] **Reconnect sooner** after a long interruption, and also after a sidecar that was killed. [Done](../evidence/reconnecting.md)
 - [x] **Upgrade and go back with every change.** The rehearsal does it [while events flow](../evidence/sidecar-upgrades.md#with-every-change), from the last release to the new version and back. We also wrote down [which versions work together](../operations/OPERATIONS.md#which-versions-work-together). The tests F4 to F6 at work come next. [The whole proposal](../design/SIDECAR-UPGRADES.md)
 
-## Next: a first pilot
+## Next up
+
+The [hardening plan](HARDENING.md) follows the [local checks on 2 January 2027](../evidence/hardening-baseline.md). Keep one sidecar per pod. Replace the whole worker through Git.
+
+- [ ] Cover batch shutdown, worker logging and order across overlapping runs with regression tests.
+- [ ] Compare configurations offline before rollout. Flag moves and incompatible pairs even when both files pass validation.
+- [ ] Hold a candidate that opens a stream but cannot use Kafka. Test a shared outage separately.
+- [ ] Keep the last working release available through a long repair and prove it can restart on a fresh node after rollback.
+
+## A first pilot
 
 - [ ] The [tests at work](../operations/WORK-TESTS.md), on a Mac and against Confluent Cloud. What they show decides the order of the rest.
 - [ ] **Schemas without copying fingerprints by hand.** A command that reads the registry and writes that part of the configuration.
@@ -65,7 +74,7 @@ Subscriptions [recover or say so](../../README.md#subscriptions-that-recover-or-
 - [ ] Use from plain Java, without Kotlin coroutines
 - [ ] Other schema formats, and sign-in methods other than the API keys of Confluent Cloud
 - [ ] Faster publishing, if a pilot needs it
-- [ ] Replacing only the sidecar, or changing its settings without a restart, [if a pilot needs it](../design/SIDECAR-UPGRADES.md#not-now)
+- [ ] Revisit [settings without a restart](../design/SIDECAR-UPGRADES.md#not-now) only if a pilot shows a recurring cost after hardening.
 - [ ] A shared deployment template, [autoscaling](../design/SCALING.md) on a live cluster and simpler tools for replay
 
 ## Before version 1.0

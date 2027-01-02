@@ -2,7 +2,7 @@
 
 [Architecture](ARCHITECTURE.md) · [Today's procedure](../operations/OPERATIONS.md#replay-upgrades-and-rollback) · [What we measured](../evidence/sidecar-upgrades.md)
 
-**Proposal for discussion.** Replace whole workers, one pod at a time, and go back the same way. Between real releases on simulated Kafka, this [lost nothing](../evidence/sidecar-upgrades.md#results). A failed upgrade can look healthy up to alpha.5. A new check in alpha.6 changes that, and the rehearsal repeats the upgrade on Kubernetes. What we wanted [before a pilot](#before-a-pilot) is done, and everything bigger [can wait](#not-now).
+**Decision for hardening.** Replace whole workers, one pod at a time, and go back the same way. Keep one sidecar per pod. The [local rehearsal](../evidence/sidecar-upgrades.md#with-every-change) covered a change of version and the way back. Alpha.6 detects a missing subscription. An open subscription can still [pass readiness without a Kafka reply](../evidence/hardening-baseline.md#readiness-without-kafka). The [hardening plan](../project/HARDENING.md) covers this gap and how to keep a working release available through a long repair.
 
 The platform decides when to upgrade or go back, and owns the credentials. Pillion checks its configuration, finishes its work when it is asked to stop and says which version runs. Applications recognize repeated events. So the sidecar needs no access to Kubernetes, does not update itself and offers no calls for administration.
 
@@ -28,16 +28,16 @@ In this order:
 3. **Upgrade and go back in the regular checks.** Done. The [rehearsal](../../bench/pilot/rehearse.sh) starts with the last release, changes to the new version and goes back, all [while events flow](../evidence/sidecar-upgrades.md#with-every-change).
 4. **Say which versions work together.** [Done](../operations/OPERATIONS.md#which-versions-work-together): every release should work with the one before it, in both directions, and its notes name any exception. The rehearsal also tries both mixed pairs.
 
-Then run the tests at work [F4 to F6](../operations/WORK-TESTS.md#f-operation) with the steps below. They cover a change, the way back and new credentials.
+Next, [compare configurations offline](../project/HARDENING.md#2-compare-configurations-before-deployment) and rehearse recovery after a failed change. The comparison tool is planned. Until then, review every changed binding by hand. The tests at work [F4 to F6](../operations/WORK-TESTS.md#f-operation) cover a change, the way back and new credentials.
 
 ## Step by step
 
 1. **Check the files.** Run the old and the new image with `-action check` on the old and the new configuration. This needs no network and no Secret. The new pair has to pass. If [another combination fails](../evidence/sidecar-upgrades.md#settings-that-another-version-refuses), image and configuration can only change together.
 2. **Put the image and its configuration in one commit.** The template gives every configuration its own name, so each pod gets the pair that was checked, and reverting the commit brings both back. Keep anything that [needs more than a rollout](#what-needs-more-than-a-rollout) out of it.
 3. **Run the [preflight Job](../../deployment/confluent/README.md#preflight-rollout-and-rollback)** in a test environment. It finds missing topics and wrong schemas, but not missing permission to read or write.
-4. **Start with a service that matters little.** Kubernetes stops by itself when a new pod does not become ready, and with the [readiness check](../operations/OPERATIONS.md#what-readiness-proves) that includes its subscriptions. Look at the first one anyway. Its subscriptions should be `OPEN`, and if events are waiting, the position of the group should move. A pod without a partition proves nothing yet.
+4. **Start with a service that matters little.** Check the first candidate before replacing working capacity. The [readiness check](../operations/OPERATIONS.md#what-readiness-proves) detects missing subscriptions. Check broker access separately and verify group progress when events are waiting. An idle pod can have no partition.
 5. **Go on, wait or go back.** Go back if the new version is the cause. If Kafka is down or the metrics are missing, wait, because replacing more pods does not help.
-6. **To go back, revert the commit.** Argo CD [cannot roll back](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/) an application that it syncs automatically. Then check the version, the subscriptions and the position again. Never reset offsets.
+6. **To go back, restore the working revision in Git.** Argo CD [cannot roll back](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/) an application that it syncs automatically. Check the version, probe, subscriptions and position again. Never reset offsets. Keep the restored release as desired state until a fix is accepted. The [retention and recovery drill](../project/HARDENING.md#4-keep-a-working-rollback-for-as-long-as-needed) is still to be tested.
 
 ## What needs more than a rollout
 
@@ -55,7 +55,5 @@ Going back does not take back published events or the work of a handler. An olde
 
 | Idea | Why it can wait | Look again if |
 | --- | --- | --- |
-| Change settings without a restart | Every setting needs its own rules. `PollRecords` and `PageSeconds` mostly change after slow handlers have stopped a subscription, and then the application has to start it again anyway. | a pilot changes settings often |
+| Change settings without a restart | Every setting needs its own rules. Keep configuration changes in whole-worker rollouts throughout hardening. | a pilot shows frequent changes with a measured cost |
 | Replace only the sidecar | The pauses are longer, and [handlers that publish](../evidence/sidecar-upgrades.md#only-the-sidecar-has-two-more-costs) fail while it stops. | restarting applications hurts in a pilot |
-| Two sidecars in one pod | They cannot share an address, each needs its own memory, and open streams still have to end. It also changes the rule of [one sidecar per pod](ARCHITECTURE.md#direction). | measured pauses are worth that |
-| A tool that compares two versions before a rollout | `-action check` answers the first question. | many teams have many configurations |

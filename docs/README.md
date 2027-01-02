@@ -20,6 +20,7 @@
 ## Project
 
 - [Roadmap](project/ROADMAP.md): where the project is and what comes next
+- [Hardening before the pilot](project/HARDENING.md) covers configuration comparison, rollout checks and keeping a working rollback available.
 - [Milestones](project/MILESTONES.md): decisions, and the original milestones with their evidence
 - [Verification](project/VERIFICATION.md): what must be tested before a pilot
 - [Engineering review](project/REVIEW.md): what the evidence supports and what is missing
@@ -42,7 +43,7 @@
 
 Raw results are in [evidence/data](evidence/data).
 
-- **Overview:** [a fresh look at the whole project](evidence/fresh-look.md), [a second opinion on alpha 3](evidence/second-opinion.md), [ASTRA round 2 handoff for alpha 4](evidence/ASTRA-round-2.md)
+- **Overview:** [checks before hardening](evidence/hardening-baseline.md), [a fresh look at the whole project](evidence/fresh-look.md), [a second opinion on alpha 3](evidence/second-opinion.md), [ASTRA round 2 handoff for alpha 4](evidence/ASTRA-round-2.md)
 - **Performance:** [throughput at a glance](evidence/throughput.md), [comparison with a native client](evidence/benchmark-comparison.md), [first benchmarks](evidence/M1-local.md), [Kotlin worker](evidence/worker-benchmark.md), [ordered backlog recovery](evidence/ordered-recovery.md) and its [improvement](evidence/ordered-catch-up.md), [more events per delivery](evidence/larger-deliveries.md), [evenly spread events](evidence/even-traffic.md), [order per key](evidence/order-per-key.md), [pod limits](evidence/pod-limits.md), [publishing at the pod limits](evidence/publish-limits.md), [broker failure while consuming](evidence/coordinator-loss.md)
 - **Correctness:** [contract](evidence/M2-local.md), [delivery engine](evidence/M3-local.md), [Kotlin SDK](evidence/M4-local.md), [compatibility](evidence/compatibility.md), [transactions, schemas and ordering](evidence/transactions.md), [failing handlers](evidence/handler-failures.md), [events that never finish](evidence/unfinished-events.md), [clear errors](evidence/clear-errors.md), [events from other applications](evidence/foreign-events.md)
 - **Operations:** [cloud wiring](evidence/M5-local.md), [broker recovery](evidence/M6-local.md), [rollout and monitoring](evidence/M7-local.md), [first run on Kubernetes](evidence/kubernetes.md), [restarts](evidence/lifecycle.md), [upgrades between releases](evidence/sidecar-upgrades.md), [reconnecting to the sidecar](evidence/reconnecting.md), [many publishers](evidence/many-publishers.md), [alerts](evidence/alerts.md), [workers that say when they are not ready](evidence/worker-readiness.md), [metrics outside the pod](evidence/metrics-outside.md), [overnight with two sidecars](evidence/overnight.md), [new broker after a failure](evidence/leader-change.md), [quiet topics](evidence/quiet-topics.md)

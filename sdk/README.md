@@ -166,7 +166,7 @@ A handler gets an event at most three times, with pauses of 50â€“99 ms and 100â€
 
 **A handler must return.** The SDK cancels a handler that is out of time, but cancelling only works in code that suspends. It cannot interrupt a blocking call, and it waits for running handlers before it reconnects. A handler that blocks forever therefore stops everything without an exception. Give each blocking call its own time limit. The sidecar logs `subscription_missing` after 30 seconds and sets the signal for a blocked subscription.
 
-`event.attempt` tells the handler which attempt this is. The sidecar logs failed attempts as `handler_failed`, with the partition, the offset, the attempt and the type of the exception. If very many fail, it writes only the first 30 in ten seconds and then `handler_failed_more`, while the [metric](../deployment/observability/README.md#interpret-the-data) counts them all. It never logs the exception's message, because that can contain customer data. Log it in the handler if you need every attempt. The SDK does not log.
+`event.attempt` tells the handler which attempt this is. The sidecar logs failed attempts as `handler_failed`, with the partition, the offset, the attempt and the type of the exception. If very many fail, it writes only the first 30 in ten seconds and then `handler_failed_more`, while the [metric](../deployment/observability/README.md#interpret-the-data) counts them all. The sidecar omits the exception message. In the application, `runWorker` can [print the exception and its causes](../docs/evidence/hardening-baseline.md#shutdown-and-logging) to standard error on terminal failure. Keep customer data out of exceptions and use `onFailure` to control what gets logged.
 
 With `subscribeBatch`, an exception is a failed attempt for every event in the batch. To fail only some of them, return `Decision.RETRY` or `Decision.REJECT` for those.
 
@@ -239,12 +239,12 @@ fun main() {
 
 | What happens | What `runWorker` does |
 | --- | --- |
-| The pod is stopped (SIGTERM) | No new handler starts. Running ones get `drainMillis` to finish, 30 seconds unless you change it. Keep this at least 20 seconds below the grace period of the pod, because the sidecar needs up to 15 seconds after the application. |
+| The pod is stopped (SIGTERM) | Running handlers get `drainMillis` to finish, 30 seconds unless you change it. Keep this at least 20 seconds below the grace period of the pod, because the sidecar needs up to 15 seconds after the application. |
 | The sidecar restarts | It opens the subscription again. Your process goes on. |
 | A subscription ends with an error, such as `HandlerFailed` or different schemas | The others finish their running handlers. Then the process ends with exit code 1, and Kubernetes starts it again. |
 | A handler never returns | The process ends anyway when `drainMillis` is over. The event is delivered again. |
 
-- Name as many subscriptions as you need. `subscribeBatch` works the same way.
+- Name as many subscriptions as you need. During drain, `subscribe` can return unstarted events to a sidecar that supports it. With `subscribeBatch`, [a batch already in flight can still start](../docs/evidence/hardening-baseline.md#shutdown-and-logging).
 - A handler that also publishes uses `messaging.publish` inside the block.
 - Failures go to standard error. Pass `onFailure = logger::error` to use your own log. The text can contain the message of your own exception, so keep customer data out of it.
 - Do not close what your handlers need, such as a database pool, in a shutdown hook of your own. Java runs all hooks at the same time, so it would close under running handlers.
