@@ -31,7 +31,11 @@ Pillion is a sidecar for Apache Kafka. A small Go process runs beside your appli
 **Publish** and get a receipt that says whether Kafka has the event.
 
 ```kotlin
-val event = Outgoing(id = "${order.id}-created", value = order, key = order.id.encodeToByteArray())
+val event = Outgoing(
+    id = "${order.id}-created",
+    value = order,
+    key = order.id.encodeToByteArray()
+)
 val receipt = messaging.publish("orders", orderCodec, event)
 ```
 
@@ -63,12 +67,12 @@ One pod, events of 1 KB, one local Kafka broker. Measured on 2 January 2027 with
 
 | | Events per second | MB per second | Share of native |
 | --- | ---: | ---: | ---: |
-| **Handlers that take 5 ms,** such as a database call | | | |
-| Native client | 10,700 | 11 | 100% |
-| Pillion | 10,500 | 11 | 98% |
-| **Handlers that do nothing** | | | |
-| Native client | 143,000 | 143 | 100% |
-| Pillion | 71,000 | 71 | 50% |
+| Native client, 5 ms of work per event | 10,700 | 11 | 100% |
+| Pillion, 5 ms of work per event | 10,500 | 11 | 98% |
+| Native client, no work | 143,000 | 143 | 100% |
+| Pillion, no work | 71,000 | 71 | 50% |
+
+Most handlers do some work, such as a database call, so the first two rows are the usual case.
 
 **Is that enough for you?** Few services need the maximum. These are averages over a day, so leave room for your peaks.
 
@@ -116,7 +120,7 @@ A Kafka client leaves hard decisions to every application: when to commit, what 
 
 ## What it can do
 
-Automated tests on local Kafka cover everything here. The numbers come from single machines, not from production.
+Automated tests on local or simulated Kafka cover everything here. The numbers come from single machines, not from production.
 
 | It can… | How we know |
 | --- | --- |
