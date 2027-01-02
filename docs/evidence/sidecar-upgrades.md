@@ -67,6 +67,8 @@ We killed the sidecar of 20 independent clients and started it again later. Eigh
 
 The line is `channel.resetConnectBackoff()` before each try to open the subscription, in a copy of the SDK. It did not help the clients that only published, so they need it as well. A whole new worker does not have this problem, because its application starts with a new connection.
 
+After these trials, the SDK got a [different repair](reconnecting.md) that also helps publishers.
+
 ## Settings that another version refuses
 
 We ran `-action check` of every release on the same files. It needs neither Kafka nor a Secret.
