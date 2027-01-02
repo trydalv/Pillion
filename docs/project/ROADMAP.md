@@ -30,7 +30,7 @@ A second reviewer read the whole project. [Each finding, and what became of it](
 
 ## Next: a first pilot
 
-The [ASTRA round 2 review of alpha 4](../evidence/ASTRA-round-2.md) lists open questions for the pilot. Start with the two cases where a quarantine or commit error may hide a handler's last failed attempt.
+The [round 2 follow-up](../evidence/ASTRA-round-2.md) records local fixes and simulator results for concurrent failures, identity handling and pilot reports. The [remaining checks](VERIFICATION.md#round-2-combined-failures) require release CI and isolated staging. These changes are outside the published alpha 4 build.
 
 - [ ] The [tests at work](../operations/WORK-TESTS.md), on a Mac and against Confluent Cloud. What they show decides the order of the rest.
 - [ ] **Schemas without copying fingerprints by hand.** A command that reads the registry and writes that part of the configuration.

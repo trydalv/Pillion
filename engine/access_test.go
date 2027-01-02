@@ -113,7 +113,7 @@ func TestMissingTopic(t *testing.T) {
 	if !blocked(s.metrics, "ledger") {
 		t.Error("no signal for the stopped subscription")
 	}
-	if !exposed(s.metrics, `sidecar_events_total{binding="transfers",operation="publish",result="refused"} 1`) {
+	if !exposed(s.metrics, `sidecar_events_total{binding="transfers",operation="publish_problem",result="refused"} 1`) {
 		t.Error("the refused event is not counted")
 	}
 	t.Logf("MISSING_TOPIC_OK stopped_ms=%d", time.Since(began).Milliseconds())
@@ -233,6 +233,38 @@ func TestLateTopic(t *testing.T) {
 	}
 	drain(t, sub)
 	finish(t, sub)
+}
+
+// The mock cluster has a fixed test login. Replace the client twice while a
+// record waits, first with unusable settings and then the correct settings.
+func TestBacklogAfterCredentialChange(t *testing.T) {
+	if os.Getenv("ACCESS_SIMULATOR") == "" {
+		t.Skip("requires the local SASL simulator")
+	}
+	const topic, group = "access-backlog", "access-backlog"
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	writer, cl := access(t, ctx, "admin", "admin", topic, group)
+	if r := send(t, ctx, cl, "queued"); r.Outcome != pb.Publication_PUBLICATION_PUBLISHED {
+		t.Fatal(r)
+	}
+	_, old := access(t, ctx, "admin", "expired", topic, group)
+	if err := stopped(t, ctx, old); status.Code(err) != codes.Unauthenticated {
+		t.Fatal(err)
+	}
+	if at := committed(t, ctx, writer.producer, topic, group, 0); at > 0 {
+		t.Fatal("advanced during outage", at)
+	}
+	_, current := access(t, ctx, "admin", "admin", topic, group)
+	sub, _, err := reopen(t, ctx, current, 1)
+	check(t, err)
+	d := m6Receive(t, sub, "queued")
+	ack(t, sub, d.Token, pb.Processing_PROCESSING_SUCCESS)
+	drain(t, sub)
+	finish(t, sub)
+	if at := committed(t, ctx, writer.producer, topic, group, 0); at != 1 {
+		t.Fatal("backlog remains", at)
+	}
 }
 
 func TestAccessDenied(t *testing.T) {

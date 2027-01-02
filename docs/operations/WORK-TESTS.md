@@ -101,7 +101,7 @@ Fill in the [files of the test application](../../bench/pilot/README.md#start-it
 | **B5**<br>**Must** | Start `pilot-consumer` with `MissingOffset` set to `stop` and a new consumer group. | Its subscription stops with `the group has no saved position`. |
 | **B6**<br>**Must** | Set it to `earliest`, and use `/publish?count=10`. | All 10 are `PUBLISHED` and arrive once. |
 
-The preflight job cannot tell whether the account may use the consumer group or write to the topic. B6 is the first test of that. Set `MissingOffset` back to `stop` when every partition has a saved position.
+The preflight job cannot tell whether the account may use the consumer group or write to the topic. B6 is the first test of that. Ten events do not exercise all six partitions. For the default keyed producer also run `/publish?count=15&keys=1000` to include `key-14`. Inspect the actual saved group offsets for every partition. Continue with `earliest` until all six have positions. Only then switch `MissingOffset` to `stop`, restart and confirm the group resumes.
 
 ## C. Correct results
 
@@ -113,7 +113,7 @@ The preflight job cannot tell whether the account may use the consumer group or 
 | **C4**<br>**Must** | Publish 10,000 events with `pilot-native`. | Pillion reads all of them with the right contents. `Keys in more than one partition` is 0. |
 | **C5**<br>**Must** | Publish once with `version=1` and once with `version=2`. | Old and new events are both read. |
 | **C6**<br>**Must** | Remove version 2 from `sidecar.json` and set `VERSIONS=1` for `pilot-consumer`. Publish with `version=2` from `pilot-native`. Then put version 2 back. | The subscription stops and names the schema ID. After the restart it continues with that event, and nothing is missing. |
-| **C7** | Publish with `count=1&size=1000000`, and then with `count=1&size=1100000`. | The first arrives. The second is `REJECTED` with `EVENT_TOO_LARGE`. |
+| **C7** | Publish with `count=1&size=1000000`, and then with `count=1&size=1100000`. | Check each `/report?run=ID` separately. The first is `PUBLISHED` and arrives intact at both readers. The second is `REJECTED EVENT_TOO_LARGE` and arrives at neither. |
 | **C8** | Publish with `count=100&tombstones=true`. These events have a key and no value. | All arrive. |
 
 C4 shows that Pillion and the Java client choose the same partition for a key. A client in another language, or one with a partitioner of its own, can choose differently. Then it must not write to the same topic as Pillion when order matters. To find out, publish an event with the key `key-1` to another topic with 6 partitions, and compare.
@@ -135,11 +135,13 @@ In every test here, **an event may come twice, but none may go missing** and no 
 | **D5**<br>**Must** | Cut it for 2 minutes. | Some receipts are `UNKNOWN`. None that says `PUBLISHED` is missing. It continues without help when the connection is back. |
 | **D6**<br>**Must** | Scale `pilot-consumer` to two pods, then three, then two again. | The partitions move, and every key stays in order. |
 | **D7** | Set `OnFailure` to `wait` and repeat D3, but repair the handler without a restart. | It tries again every 30 seconds, and continues after the repair. |
-| **D8** | Use the order `none`, set `QuarantineTopic` to `pillion-test-quarantine` and use `/handler?reject=500`. | The others continue. The report ends with `RESULT CHECK`, because event 500 is missing for each reader. Pillion put it in the quarantine topic. The native client just skips it. |
+| **D8** | Set order to `none`, set `QuarantineTopic` to `pillion-test-quarantine`, POST `/handler?reject=500` and publish 1,000 events. Save the run ID. | `/report?run=ID` ends with `RESULT CHECK` and only event 500 is missing from both readers. Independently check its quarantine envelope, source position and rejection reason. Reset with an empty `POST /handler`. Verify a new run by its own ID. The global report retains the earlier failure. |
 | **D9** | Take away the account's right to read the topic while it runs. | The log has `subscription_stopped` with a clear reason. |
 | **D10** | Leave it running overnight, with at most 200 events per second. | The next morning nothing is missing, and the memory has not kept growing. |
 
 For D4 and D5, turn off the Mac's network. That also cuts connections that are already open, which a network policy does not always do. The application and the sidecar still reach each other.
+
+For D10 record memory separately for the 512 MiB sidecar and the 1 GiB pilot during ingestion and report construction. At 200 events per second for eight hours the report covers 5,760,000 events. Record restarts, peak memory, JVM heap, report duration, journal size and lag. Use the run ID to exclude deliberate failures.
 
 Keep the Mac awake for D10, for example with `caffeinate -s` while it is plugged in. If it sleeps, the events stop and the test says nothing.
 
@@ -211,8 +213,8 @@ Choose a topic with at most two million events. With `earliest`, both readers re
 
 | | Do | Passes when |
 | --- | --- | --- |
-| **G1**<br>**Must** | List every schema version that the topic contains, configure them and read the whole topic. | It reaches the end without stopping. The report ends with `RESULT OK`. |
-| **G2**<br>**Must** | Compare the number of events in that report with the offsets in Confluent Cloud: the last minus the first, for all partitions together. | They are equal. Transactions and compaction leave gaps, so such a topic has fewer events. |
+| **G1**<br>**Must** | List every schema version that the topic contains, configure them and read the whole topic. | It reaches the end without stopping. Require an exact final line of `RESULT OK`. A qualified result needs another check. |
+| **G2**<br>**Must** | Use a fresh comparison and groups. Record each partition's start and the native report's exclusive cutoff. Compare distinct native positions to an independent read-committed scan of those bounds. | Explain any gaps from compaction or transactions. Compare group progress at the same cutoff. Unique identities and attempts cannot prove physical delivery. If per-position evidence for Pillion is unavailable record G2 as unverified, even when G1 passes. |
 | **G3** | Write down the typical and the largest event size, and events per second at a busy time. | Nothing is over 1 MiB. The sidecar's memory stays below its limit. |
 
 If G1 stops at an unknown schema, that is the intended behavior. Add the version and go on. Topics with JSON, Protobuf or Avro schemas that refer to other schemas do not work yet.

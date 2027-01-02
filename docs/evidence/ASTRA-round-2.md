@@ -1,6 +1,38 @@
 # ASTRA round 2 | Pillion alpha 4
 
-Reviewed on 2 January 2027 against `main` at `289b1c0ad374107ac8d5f7b34b05a713e44726d8` (0.1.0-alpha.4). This handoff records twelve findings. All are open at the reviewed revision. The branch contains documentation only.
+Reviewed on 2 January 2027 against `main` at `289b1c0ad374107ac8d5f7b34b05a713e44726d8` (0.1.0-alpha.4). This handoff records twelve findings. The individual findings below describe the original revision. The implementation notes record the follow-up changes and distinguish local evidence from outstanding qualification.
+
+## Implementation status on 2 January 2027
+
+| Findings | Change and evidence | Still to verify |
+| --- | --- | --- |
+| R2-01, R2-02 | [Engine tests](../../engine/recovery_boundary_test.go) cover reversed frames, separate frames with B first, commit deadlines, generation loss, cancellation and drain. The [simulator](../../engine/simulator/terminal_test.go) exercised the gRPC trailer, wait gate, uncertain metrics and unadvanced offsets in both failure modes. | Repeat on real brokers with the Kotlin client and coordinator failover. Only received results can establish a terminal decision. |
+| R2-03, R2-04 | Both readers fingerprint the entire source and ID. The native reader reconstructs generated IDs from Kafka metadata for headerless records. No source name is trusted or newly reserved. [Pilot tests](../../bench/pilot/src/test/kotlin/pilot/ReportTest.kt) and [offline replay tests](../../engine/cmd/replay-plan/main_test.go) passed. | Verify the original topic ID separately before any approved recovery. |
+| R2-05, R2-06 | Updates at the 1,000-position boundary preserve history. New failures at capacity stop with RESOURCE_EXHAUSTED. A different topic ID starts a fresh rejection window. Boundary tests passed. | Monitor how often group churn reaches the limit. Restarting clears process-local history. |
+| R2-07, R2-08 | Journals are scoped by COUNT_RUN. The current native process must reach a full assignment cutoff. Reports split attempts, identities and native positions. Tests cover stale completion markers, duplicate identities, privacy and both C7 outcomes. The rehearsal checks the exact final line and permits receipt uncertainty only in the interruption case. | G1 establishes content parity. G2 requires independent position evidence. The SDK does not expose physical positions. |
+| R2-09, R2-10 | Receipt outcomes and refusal diagnostics have separate operations. Clearing a block requires completed work after the failure. The six-partition key test passed. Both overlays rendered with two sidecars and three application images. | Check alerts on a real group, verify actual saved positions and replace both digest placeholders before deploying. |
+| R2-11 | The published alpha 4 Maven artifacts passed [the package checks](../../sdk/verify.ps1). The [new gate](../../tools/release/verify-bundle.ps1) verifies the signed ZIP before upload. [CI fixtures](../../tools/release/test-bundle.sh) cover missing signatures and notices, changed bytes and bad coordinates. | GnuPG could not start in the Windows sandbox. Confirm the fixture in Linux CI and configure the release environment's SIGNING_PUBLIC_KEY. No upload was attempted. |
+| R2-12 | Simulated handoff after an effect produced two deliveries with fresh tokens and one effect in a shared in-memory inbox. [The catalog test](../../engine/foreign_test.go) resumed after replacement and schema correction. [The login test](../../engine/access_test.go) resumed queued work after a client credential change. Report latency calculation now needs one fewer full-length array. | The inbox test models idempotency. It does not prove durability. Rolling upgrade, long shutdown, outage at peak load, actual secret rotation and the overnight run remain staging work. |
+
+### Follow-up checks
+
+Run from the root on a machine with the pinned toolchains. The Go tests and vet passed for the engine, contract, dependency tools and fixture. The new combined simulator test passed directly. All five simulator suites also passed using a temporary Go overlay to remove only the nested race flags because local Go had CGO disabled. CI retains the original race checks.
+
+```powershell
+go -C engine test -count=1 ./...
+go -C engine vet ./...
+go -C engine/simulator test -count=1 -run '^TestCombinedFailures$' .
+go -C engine/simulator vet ./...
+gradle -p bench/pilot '-PsdkVersion=0.1.0-alpha.4' test
+kubectl kustomize bench/pilot/k8s/local
+kubectl kustomize bench/pilot/k8s/confluent
+```
+
+All 21 pilot tests passed with Gradle 8.13, JDK 21 and the released alpha 4 SDK. Local plugin resolution used Maven Central. Docker access was denied. No real cluster, cloud, overnight, production replay or publication test was run.
+
+### Review and rollback
+
+The platform owner should review the failure precedence and the stop on retry-history overflow. The wire format and dependency versions are unchanged. The test application uses its existing Kafka client 4.3.2 to describe the configured topic in count-only mode. The release job uses GnuPG on the runner with the public key only for verification. No runtime signing capability is added. Revert the sidecar and pilot independently to their previous tested images if necessary. Start a fresh comparison with new groups when switching journal formats. Keep uploads paused if the release check fails. No throughput comparison was performed.
 
 ## Start here
 

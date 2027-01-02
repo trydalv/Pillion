@@ -56,9 +56,7 @@ class PillionClient(
             val codec = AvroCodec.fromSchemaJson<GenericRecord>(schemas.writer(schemas.latest), schemas.byWriter,
                 { _, _ -> error("This mode does not publish") }, { it })
             subscribe(codec, drain) { event ->
-                // Without an ID of its own, an event is called topic/partition/offset.
-                val name = if (event.source == "kafka") event.id.substringAfter('/') else Handler.name(event.source, event.id)
-                handler.count(name, event.key, event.value)
+                handler.count(event.source, event.id, event.key, event.value)
             }
         } else subscribe(codec(schemas.latest), drain) { event ->
             val id = event.headers.firstOrNull { it.name == TestId.HEADER }?.value

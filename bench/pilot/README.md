@@ -47,7 +47,8 @@ kubectl apply -k bench/pilot/k8s/local
 1. Register [1.avsc](schemas/1.avsc) and then [2.avsc](schemas/2.avsc) as versions 1 and 2 of the subject `pillion-test-value`, with the commands below or your own tools. Do not change the files. The sidecar checks that the registry returns exactly this text.
 2. Replace every name with `replace` in `sidecar.json`, `kustomization.yaml` and `credentials.yaml`. In `SCHEMA_IDS`, `1=100001` means that version 1 has the ID 100001 in the registry.
 3. Create the two [Secrets](../../deployment/confluent/README.md#replace-at-work) in the namespace.
-4. Run `kubectl apply -k` with that directory.
+4. Build the pilot with the matching released SDK. For alpha 4 use `docker build -f sdk/Dockerfile --target pilot --build-arg SDK_VERSION=0.1.0-alpha.4 -t pillion-pilot:local .` from the project root. Publish it to your approved test registry following your usual process.
+5. Set the overlay's two image digests and the pilot registry. Run `kubectl kustomize .` in the private overlay. Check both sidecars and all three applications for the expected digests. Stop if any placeholder or local tag remains. After deployment compare the actual pod image IDs with the selected builds.
 
 These commands register a schema. Run them from `bench/pilot/schemas`, first for `1.avsc` and then for `2.avsc`, with your own address and key. `curl` asks for the secret, so it does not end up in your shell history. The answer contains the ID for `SCHEMA_IDS`.
 
@@ -119,6 +120,7 @@ They are in `kustomization.yaml`, unless the table says otherwise.
 | `ORDERING` | `key`, `partition` or `none`. Change `Ordering` in `sidecar.json` too. |
 | `CONCURRENCY` | Events handled at once in each pod. The default is 64. |
 | `VERSIONS` | The schema versions that the application knows, such as `1`. The default is all of them. |
+| `COUNT_RUN` | Required in count-only mode. One shared comparison ID of 1 to 64 letters, digits, underscores or hyphens. Use a new ID with each new pair of groups. |
 | `COUNT_ONLY` | `true` for a [real topic](#read-a-real-topic) |
 | `CLIENT`, `CONSUME` | In `base/apps.yaml`: which client to use, and whether to consume |
 
@@ -129,13 +131,13 @@ If a subscription fails, the application ends and Kubernetes starts it again. Re
 Use a copy of the `confluent` directory for this, with a new namespace, new consumer groups and one pod for each reader. Use a Kafka account that can read this topic and can write to none. Then nothing here can change it, whatever goes wrong.
 
 1. Put the topic's schemas into a ConfigMap as `1.avsc`, `2.avsc` and so on, one for each version, exactly as the registry returns them. Mount it in `pilot-consumer` and `pilot-native`, and set `SCHEMAS` to the directory.
-2. Set `COUNT_ONLY=true`, `TOPIC` and `SCHEMA_IDS`. Set `WRITER` to the name in front of the version in `sidecar.json`, such as `orders` for `orders/1`.
+2. Set `COUNT_ONLY=true`, `COUNT_RUN` to the same fresh ID on both readers, `TOPIC` and `SCHEMA_IDS`. Set `WRITER` to the name in front of the version in `sidecar.json`, such as `orders` for `orders/1`.
 3. In `sidecar.json`, set the topic, the group and the pins. Remove `Destinations`, and do not add a `QuarantineTopic`.
 4. Set the publisher's replicas to 0. Ask the consumer for the report instead.
 5. Start both readers at the same time. Kafka deletes or compacts old events in many topics, and a reader that starts later can miss some of them.
 
 With `COUNT_ONLY` the application cannot publish. `/publish`, `/stop` and `/handler` do not exist, and answer `404`.
 
-The files contain no contents. For each event they have its partition and offset, a fingerprint of its key and value, and the time. If Pillion published the event, they have a fingerprint of its ID instead of the partition and offset. Somebody who guesses the whole event can check the guess against the fingerprint, so delete the files when you are done.
+Count-only journals store fingerprints of the full identity and the key and value, plus the observation time. The native reader also saves partition and offset and uses Kafka topic metadata to reconstruct identities for records without headers. Allow topic description. Keep the same topic incarnation and comparison ID across a restart. Use a fresh comparison ID and fresh groups after replacement. Somebody who guesses the whole event can check the guess against the fingerprint, so delete the files when you are done.
 
-The last line is `RESULT OK` if the native client has reached the end of the topic, and both readers have read the same events with the same contents. The order is not compared here. While new events arrive, one reader is always a little ahead, and the last line says how many events the other one still lacks. Ask again then. An event that only one of them has for more than ten seconds counts as missing. The report has room for about two million events.
+Only an exact final line of `RESULT OK` certifies content parity. The newest native journal must show a cutoff for the whole topic. Use one native reader. A split assignment cannot certify completion. Delivery attempts, unique names and distinct native positions are separate counts. Repeated business IDs can hide distinct Kafka records. Verify physical coverage independently for G2. The order is not compared here. While new events arrive, one reader is always a little ahead, and the last line says how many events the other one still lacks. Ask again then. An event that only one of them has for more than ten seconds counts as missing. The report has room for about two million events.

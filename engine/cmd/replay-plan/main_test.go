@@ -37,12 +37,19 @@ func TestPreview(t *testing.T) {
 	}
 	s.offset = 7
 	// An event that another application wrote has an ID from its place instead of headers.
-	foreign := strings.NewReplacer(`"Source":"test"`, `"Source":"kafka"`, `"ID":"1"`, `"ID":"ab/0/7"`, `{"Key":"sidecar.event-id","Value":"MQ=="},{"Key":"sidecar.source","Value":"dGVzdA=="}`, "").Replace(data)
+	foreign := strings.NewReplacer(`"Source":"test"`, `"Source":"kafka"`, `"ID":"1"`, `"ID":"ab000000000000000000000000000001/0/7"`, `{"Key":"sidecar.event-id","Value":"MQ=="},{"Key":"sidecar.source","Value":"dGVzdA=="}`, "").Replace(data)
 	if n, err := preview(s, strings.NewReader(foreign)); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
-	if _, err := preview(s, strings.NewReader(strings.Replace(foreign, "ab/0/7", "ab/0/8", 1))); err == nil {
+	if _, err := preview(s, strings.NewReader(strings.Replace(foreign, "ab000000000000000000000000000001/0/7", "ab000000000000000000000000000001/0/8", 1))); err == nil {
 		t.Fatal("accepted the ID of another event")
+	}
+	const topicID = "ab000000000000000000000000000001"
+	for _, bad := range []string{"/0/7", "ab/0/7", strings.Repeat("0", 32) + "/0/7", "not-a-topic-id/0/7",
+		strings.Repeat("z", 32) + "/0/7", strings.ToUpper(topicID) + "/0/7", topicID + "/00/7", topicID + "/1/7", topicID + "/x/0/7"} {
+		if _, err := preview(s, strings.NewReader(strings.Replace(foreign, topicID+"/0/7", bad, 1))); err == nil {
+			t.Errorf("accepted invalid generated identity %q", bad)
+		}
 	}
 	s.target = s.topic
 	if _, err := preview(s, strings.NewReader(data)); err == nil {
