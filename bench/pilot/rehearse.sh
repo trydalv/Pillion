@@ -17,9 +17,9 @@ for option in "$@"; do
 done
 
 # The last published release, where the upgrade starts. Change all three after a release.
-previous=0.1.0-alpha.5
-previous_image=ghcr.io/trydalv/pillion@sha256:72097173da01a316b49cd4d03200e2023bc85e218ab176e329e588118e6a174f
-previous_check=probe # Its readiness check. Use ready for a release after 0.1.0-alpha.5.
+previous=0.1.0-alpha.6
+previous_image=ghcr.io/trydalv/pillion@sha256:f68be43db1a141ebb742daad07c8248d415bc3b8fb0826d9e2e6d0dc0794f2b3
+previous_check=ready # Its readiness check. Releases before 0.1.0-alpha.6 need probe.
 
 cluster=pillion-rehearsal
 work=$(mktemp -d)
