@@ -30,6 +30,29 @@ kubectl kustomize bench/pilot/k8s/confluent
 
 All 21 pilot tests passed with Gradle 8.13, JDK 21 and the released alpha 4 SDK. Local plugin resolution used Maven Central. Docker access was denied. No real cluster, cloud, overnight, production replay or publication test was run.
 
+### Repeated runs of the combined simulator test
+
+`TestTerminalStream` sometimes failed with "unexpected delivery" because its first page held only A or only B. It needs both in one page. The uncertain write for A and the last failure of B only meet inside one page, and collecting several frames would test something else. The consumer can send its first fetch when it knows the position in only one of the two partitions. The [simulator test](../../engine/simulator/terminal_test.go) now refuses to open a fetch session for a single partition, so the client asks again until it names both. The engine and the checks of the token, trailer and wait gate are unchanged.
+
+Measured on 2 January 2027 on Linux with Go 1.27.5 and four CPUs. Each run was one `TestCombinedFailures` with its own kfake cluster, four at a time. Both test binaries were built once, and a stand-in for the nested `go test` command started the engine binary.
+
+| Variant | Runs | Result |
+| --- | ---: | --- |
+| Before, with a control function that only logs | 2,000 | 3 failures. Each followed a first fetch for one partition. |
+| After | 2,500 | No failures |
+| After, also counting refusals | 2,500 | No failures. A fetch for one partition was refused in 14 runs. |
+
+Each of these faults, put into a copy of the engine, failed all 20 runs:
+
+- a failed write for A replaces the last failure of B
+- an unconfirmed quarantine returns before the result of B is assessed
+- the trailer is missing
+- the trailer has the token of A
+- a new stream opens during the wait
+- earlier attempts at B are forgotten
+
+Open: this uses simulated Kafka only. The [checks on a real cluster](../project/VERIFICATION.md#round-2-combined-failures) remain.
+
 ### Review and rollback
 
 The platform owner should review the failure precedence and the stop on retry-history overflow. The wire format and dependency versions are unchanged. The test application uses its existing Kafka client 4.3.2 to describe the configured topic in count-only mode. The release job uses GnuPG on the runner with the public key only for verification. No runtime signing capability is added. Revert the sidecar and pilot independently to their previous tested images if necessary. Start a fresh comparison with new groups when switching journal formats. Keep uploads paused if the release check fails. No throughput comparison was performed.
