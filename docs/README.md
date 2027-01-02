@@ -7,13 +7,14 @@
 - [Architecture](design/ARCHITECTURE.md): decisions, scope, direction and failure handling
 - [Protocol](design/PROTOCOL.md): the gRPC, Kotlin and Avro contracts
 - [Scaling](design/SCALING.md): running more workers and autoscaling on lag
-- [Sidecar upgrades and live configuration](design/SIDECAR-UPGRADES.md) proposes when to reload, replace a worker or coordinate a migration.
+- [Upgrading the sidecar](design/SIDECAR-UPGRADES.md): a proposal for upgrades and the way back
 
 ## Operations
 
 - [Deployment and operations](operations/OPERATIONS.md): rollout, pod lifecycle and diagnostics
 - [Testing at work](operations/WORK-TESTS.md): every test from a work computer to a real topic, before a pilot. It uses the [test application](../bench/pilot/README.md)
 - [Recovery](operations/RECOVERY.md): failed records and controlled replay
+- [Moving to another topic or cluster](operations/MIGRATIONS.md): steps to plan for, not tried yet
 - [Releasing](operations/RELEASING.md): publish the image and the Kotlin SDK
 
 ## Project
@@ -28,9 +29,8 @@
 
 Raw results are in [evidence/data](evidence/data).
 
-- [Upgrade evidence and test plan](evidence/sidecar-upgrades.md) separates existing restart results from the proposed upgrade and rollback trials.
 - **Overview:** [a fresh look at the whole project](evidence/fresh-look.md), [a second opinion on alpha 3](evidence/second-opinion.md)
 - **Performance:** [comparison with a native client](evidence/benchmark-comparison.md), [first benchmarks](evidence/M1-local.md), [Kotlin worker](evidence/worker-benchmark.md), [ordered backlog recovery](evidence/ordered-recovery.md) and its [improvement](evidence/ordered-catch-up.md), [more events per delivery](evidence/larger-deliveries.md), [evenly spread events](evidence/even-traffic.md), [order per key](evidence/order-per-key.md), [pod limits](evidence/pod-limits.md), [publishing at the pod limits](evidence/publish-limits.md), [broker failure while consuming](evidence/coordinator-loss.md)
 - **Correctness:** [contract](evidence/M2-local.md), [delivery engine](evidence/M3-local.md), [Kotlin SDK](evidence/M4-local.md), [compatibility](evidence/compatibility.md), [transactions, schemas and ordering](evidence/transactions.md), [failing handlers](evidence/handler-failures.md), [events that never finish](evidence/unfinished-events.md), [clear errors](evidence/clear-errors.md), [events from other applications](evidence/foreign-events.md)
-- **Operations:** [cloud wiring](evidence/M5-local.md), [broker recovery](evidence/M6-local.md), [rollout and monitoring](evidence/M7-local.md), [first run on Kubernetes](evidence/kubernetes.md), [restarts](evidence/lifecycle.md), [many publishers](evidence/many-publishers.md), [alerts](evidence/alerts.md), [metrics outside the pod](evidence/metrics-outside.md), [overnight with two sidecars](evidence/overnight.md), [new broker after a failure](evidence/leader-change.md), [quiet topics](evidence/quiet-topics.md)
+- **Operations:** [cloud wiring](evidence/M5-local.md), [broker recovery](evidence/M6-local.md), [rollout and monitoring](evidence/M7-local.md), [first run on Kubernetes](evidence/kubernetes.md), [restarts](evidence/lifecycle.md), [upgrades between releases](evidence/sidecar-upgrades.md), [many publishers](evidence/many-publishers.md), [alerts](evidence/alerts.md), [metrics outside the pod](evidence/metrics-outside.md), [overnight with two sidecars](evidence/overnight.md), [new broker after a failure](evidence/leader-change.md), [quiet topics](evidence/quiet-topics.md)
 - **Dependencies:** [policy review](evidence/dependency-policy.md), [automated checks](evidence/dependency-checks.md), [first release review](evidence/release-review.md), [second release review](evidence/release-review-2.md), [third release review](evidence/release-review-3.md), [fourth release review](evidence/release-review-4.md), [reproducible builds](evidence/reproducible-builds.md), [vulnerability scans](evidence/vulnerability-scans.md), [build and test tools](evidence/tool-review.md)

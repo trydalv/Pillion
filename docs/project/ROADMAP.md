@@ -35,19 +35,21 @@ A second reviewer read the whole project. [Each finding, and what became of it](
 - [ ] **Generated Avro classes** as handler types, without writing a mapping.
 - [ ] **Help with the first application:** a way to test handlers without Kafka, a readiness check to copy, and a guide for moving a running consumer over and back.
 - [ ] **Waiting events per partition** as a metric.
-- [ ] **An alert for a subscription that cannot work.** While Kafka cannot be reached, or when the schemas differ, only the log says so. The signal for a blocked subscription should cover both.
+- [ ] **An alert for a subscription that cannot work.** While Kafka cannot be reached, or when the schemas differ, only the log says so. The signal for a blocked subscription should cover both, and also a subscription that [does not come back after an upgrade](../evidence/sidecar-upgrades.md#a-failed-upgrade-can-look-healthy).
+- [ ] **Reconnect sooner.** After a long interruption, the SDK can [wait half a minute](../evidence/sidecar-upgrades.md#reconnecting-takes-too-long) although the sidecar is back.
+- [ ] **Upgrade and go back with every change.** [By hand it works](../evidence/sidecar-upgrades.md) between real releases. The rehearsal should do it while events flow. Also write down which versions of the SDK and the sidecar work together. This and the two points above come before the tests F4 to F6 at work. [The whole proposal](../design/SIDECAR-UPGRADES.md)
 - [ ] **Slow handlers.** A time limit per event instead of one for up to 500 events together.
 - [ ] **Newer platforms:** Kafka 4 in the regular checks, and the SDK for Java 17.
 - [ ] **Another pair of eyes.** Somebody who did not build Pillion follows the guide alone, and somebody reads the delivery code.
 
 ## Later
 
-- [ ] **Evaluate [sidecar upgrades and live configuration](../design/SIDECAR-UPGRADES.md).** First [test two released versions under load](../evidence/sidecar-upgrades.md) and verify that publishing and consuming resume after rollback. Use the results to decide whether independent sidecar replacement is worth the extra work.
 - [ ] **New schemas without a rollout.** Today an unknown one stops the subscription.
 - [ ] **A second language.** "The same behavior in every language" is a promise until a second SDK passes the same tests.
 - [ ] Use from plain Java, without Kotlin coroutines
 - [ ] Other schema formats, and sign-in methods other than the API keys of Confluent Cloud
 - [ ] Faster publishing, if a pilot needs it
+- [ ] Replacing only the sidecar, or changing its settings without a restart, [if a pilot needs it](../design/SIDECAR-UPGRADES.md#not-now)
 - [ ] A shared deployment template, [autoscaling](../design/SCALING.md) on a live cluster and simpler tools for replay
 
 ## Before version 1.0

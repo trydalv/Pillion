@@ -1,77 +1,101 @@
-# Upgrade evidence and test plan
+# Upgrading between real releases
 
-2 January 2027 · Reviewed at `289b1c0` · [Design proposal](../design/SIDECAR-UPGRADES.md) · [Verification](../project/VERIFICATION.md) · [Tests at work](../operations/WORK-TESTS.md#f-operation)
+2 January 2027 · Versions 0.1.0-alpha.1 to alpha.4 · [Proposal](../design/SIDECAR-UPGRADES.md)
 
-**Current finding.** A Kotlin process has survived a sidecar restart locally. Whether it can survive an upgrade to a different released binary, a rejected configuration and a rollback under sustained traffic remains open. The next experiment should exercise two releases and verify application recovery from outside the worker.
+**Result.** On simulated Kafka, the sidecar was upgraded and taken back while events flowed. Every event that Kafka had confirmed arrived, and no key was out of order. Replacing the whole worker paused consuming for at most 0.6 seconds. Replacing only the sidecar took longer and left some events without a confirmation. But a failed upgrade [can look healthy](#a-failed-upgrade-can-look-healthy), and that should be repaired first.
 
-## Existing evidence
+## What we tried
 
-These are earlier project results. Follow the links for their fixtures and limitations.
+We built the sidecar of each release from its tag. The [test application](../../bench/pilot/README.md) published 300 events per second with 200 keys to 6 partitions and read them again, in order per key. It used the SDK of alpha.3 or alpha.4. A native Kafka client read the same events as an independent check.
 
-| Observation | Consequence for upgrades |
+Each run went from alpha.3 to alpha.4 and back. With only the sidecar, we also started from alpha.1 and alpha.2.
+
+For a whole worker, the new one started first. The old one ended after the new one was ready, first the application and then the sidecar, as in Kubernetes.
+
+## Results
+
+| What was replaced | Runs | Longest pause in publishing | Longest pause in consuming | Without a confirmation, per run | Came twice, per run |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| The whole worker | 6 | Up to 0.1 s | 0.1–0.6 s | None of about 6,500 to 7,900 | None |
+| Only the sidecar | 12 | 2.0–3.1 s | 1.2–5.9 s | 6–15 of about 5,750 | None |
+| Only the sidecar, killed | 3 | 1.0–1.2 s | 12.0–12.1 s | 6–7 of about 11,700 | 1–6 |
+| Only the sidecar. The new version refused its configuration three times, and the old one came back. | 3 | 9.1–10.1 s | 11.4–12.2 s | 4–8 of about 5,450 | None |
+
+- **Publishing.** The test application waits one second after an interruption, which is part of these pauses.
+- **After a kill,** Kafka keeps the partitions for the lost sidecar until its session ends. An [earlier test](lifecycle.md) needed 45 seconds. Since then, we have [shortened the session](pod-limits.md) from 45 to 12 seconds.
+- **Without a confirmation.** None of these events had arrived here. In our [cluster test](kubernetes.md#results), 20 of 189 had, so always check before you send one again.
+
+The same application kept working with every sidecar that we tried:
+
+| SDK | Sidecars |
 | --- | --- |
-| [One JVM with two subscriptions](lifecycle.md) reopened after both SIGTERM and SIGKILL. In one run, elapsed times to the post-restart offset checks were 4.392 s and 45.000 s respectively. | Preserve the running application in a sidecar-only trial. Measure both useful work and committed progress. The observations include startup, publication, group recovery and polling. They do not predict a production recovery time. |
-| [The same fixture](lifecycle.md) showed a failed decoder while the sidecar health probe succeeded. | Check the application's required jobs. A restored process can be healthy with no working subscription. |
-| [The Kubernetes rehearsal](kubernetes.md) restarted a killed native sidecar independently. Across a sequence of faults, 189 publications had `UNKNOWN` receipts. An independent client found 20 of those events in Kafka and 169 absent. | Account for each uncertain ID. Resending all 189 would risk duplicates. Treating them all as delivered would hide omissions. The run combined multiple failures. |
-| [The compatibility fixture](compatibility.md) let an older reader resume with the expanded catalog. The original catalog stopped at a newer writer. [The simulator](../../engine/rollback_test.go) held all seven committed positions at 1 and advanced them to 2 after restoration. | Keep retained writers available and check business meaning. The older reader omitted currency. Both configurations used the same engine binary. |
-| [Foreign event identity](foreign-events.md) includes topic ID, partition and offset. [Leader changes](leader-change.md) already recover within one cluster. | Distinguish ordinary broker recovery from a topic copy or cluster migration. A copied event may acquire a different identity. |
+| alpha.4 | alpha.2, alpha.3 and alpha.4, and alpha.1 in strict order |
+| alpha.3 | alpha.3 and alpha.4 |
 
-## Local checks for this review
+The release reviews had already tried each release with the one before on real Kafka, [the last time](release-review-4.md#compatibility) with 20,000 events in each direction. New here is the change from one to the other while events flow.
 
-Run from the repository root in PowerShell. These checks use local files, render placeholder manifests without applying them and disable Go module downloads for the test run.
+## A failed upgrade can look healthy
 
-```powershell
-kubectl kustomize deployment/confluent
-kubectl kustomize deployment/confluent/preflight
-kubectl kustomize deployment/scaled
-$env:GOPROXY = 'off'
-$env:GOTOOLCHAIN = 'local'
-$env:GOCACHE = Join-Path $env:TEMP 'go-build'
-go -C engine test -mod=readonly -count=1 ./internal/delivery github.com/trydalv/kafka-tcp-sidecar/contract/session
-```
+Here the application stayed alive after its subscription had ended, like a service that also does other work.
 
-- All three renders succeeded with kubectl v1.36.1 and Kustomize v5.8.1. The worker, preflight and scaled worker referenced the same generated ConfigMap. The Job and worker referenced the same example image and Secret names. The fixed worker rendered with zero replicas, `maxSurge: 1`, `maxUnavailable: 0` and a local sidecar readiness probe. The scaled overlay also rendered its separate bootstrap address, topic and group settings.
-- Both packages passed with Go 1.27.5 on Windows amd64. The [delivery tests](../../engine/internal/delivery/page_test.go) exercise safe progress through gaps. The [session tests](../../contract/go/session/window_test.go) cover drain, capacity, invalidation and reconnect behavior.
-- No image upgrade, live reload, Kafka integration test, Argo CD sync, KEDA run or Confluent Cloud operation took place in this review. Rendering the preflight manifest does not execute the Job.
+| What happened | Subscription | `sidecar_subscription_blocked` | `sidecar_streams` | Health check |
+| --- | --- | ---: | ---: | --- |
+| An event failed three times | `FAILED` | 1 | 0 | passes |
+| Then only the sidecar was replaced | `FAILED` | **0** | 0 | passes |
+| Or the whole worker was replaced | `FAILED` again | 1 | 0 | passes |
+| A new sidecar had another catalog name than its application, alone or in a new worker | `FAILED` | **0** | 0 | passes |
+| Then only the sidecar was replaced by a correct one | `FAILED` | **0** | 0 | passes |
 
-## First proposed trial
+Each case ran three times with the same result. Where the signal is 0, we had waited 45 seconds. The sidecar keeps it in memory, so a new one starts at 0. A refused subscription [never sets it](alerts.md#limits). The log has the reason once, and the log alert ends after five minutes.
 
-Use the [pilot](../../bench/pilot/README.md) in a disposable environment. Keep any new harness under `bench/`. Use synthetic records, isolated topics and local test credentials. Keep the [work-environment exercises](../operations/WORK-TESTS.md) with the maintainer. Never apply the unmodified examples to a live cluster.
+- **A rollout would go on.** The health check in the [template](../../deployment/confluent/worker.yaml) only asks whether the sidecar answers. Kubernetes would replace every pod.
+- **Ending helps.** The test application ends when its subscription fails. With the wrong catalog name that took about one second. Kubernetes would then restart it, and the new pod would not count as available.
+- **Open streams show every case.** `sidecar_streams` with the direction `subscribe` was 0 each time. An alert on it would also fire for a pod that has a subscription configured and never opens it.
 
-1. Select two actual released digests, A and B. Record the application image, SDK version, configuration, writer set, group, partition count, ordering and permitted rollback target. Confirm that both releases can open the same bindings. Keep the application image fixed for the first comparison.
-2. Start with one worker. Establish a baseline, then repeat with a second worker and several partitions. Include a hot key, an idle replica, unstarted deliveries and a handler that publishes before returning. Keep autoscaling disabled for the baseline.
-3. Run an independent source ledger and observer across the entire trial. Track source and event ID, sequence per key, caller receipt, actual destination, handler attempt, applied test effect and committed position. Keep payloads and secrets out of logs and committed results.
-4. Run A to B and B to A with traffic flowing on the same group. First roll whole pods. In a separate experiment replace only the sidecar, recording the application process identity and restart count. Inject a candidate failure before activation and another after first live work.
-5. Keep the observer running through recovery and catch-up. Check the last event before the change and the first after it on every affected partition. Send a fresh sentinel through every required binding after rollback. Repeat each scenario and publish the run count, range and environment.
-6. Compare time to first receipt, first successful handler, first confirmed commit and full catch-up. Record the longest publication gap, reconnects, rebalances, unknown receipts, repeated attempts, duplicate effects, memory, CPU and peak broker connections. Separate recovery delays from normal idle time.
+## Reconnecting takes too long
 
-## Failure cases to qualify
+The SDK tries to open its subscription again at least every five seconds. The gRPC connection below it has a pause of its own, which [grows up to about two minutes](https://github.com/grpc/grpc/blob/master/doc/connection-backoff.md) with every failed attempt. Until it is over, each try fails at once.
 
-All rows below are proposed tests. Use [F4 through F6](../operations/WORK-TESTS.md#f-operation) for the corresponding work-environment rollout, rollback and credential exercises.
+We killed the sidecar of 20 independent clients and started it again later. Eight of them had a subscription.
 
-| Case | Inject or change | Required observation |
-| --- | --- | --- |
-| Candidate rejection | Invalid JSON, duplicate setting, wrong pin, unavailable image or failed registry at cold start | Reject the candidate before live use. Verify an existing healthy worker continues and the platform reports the cause. |
-| Wrong destination | Valid credentials and matching schema on an unintended cluster or topic | Detect the identity mismatch before a business write. No topic is created. |
-| Permissions | Topic metadata visible but write or group access denied | Distinguish limited preflight success from failed operational access. Avoid a false promotion. |
-| SDK compatibility | Unexpected ordering, unsupported catalog or new frame on an old peer | Refuse incompatible work before dispatch. Verify a terminally failed job is restored explicitly after repair. |
-| Live publishers | Idle long-lived stream, full batch, interrupted callback or lost receipt | Bound drain time. Preserve confirmed receipts and reconcile all uncertain IDs. Never replay a partially successful batch wholesale. |
-| Consumer handover | Slow handler, returned unstarted work, crash after effect, rebalance during commit | Commit only the resolved prefix, reject stale tokens and preserve the requested order. The test sink tolerates repeated attempts. |
-| Retry state | Retire a worker after a failed attempt and again after a blocked event | Report any reset of in-memory attempts or breaker history. Avoid an upgrade loop that repeatedly runs a failing handler. |
-| Shared outage | Broker, coordinator or monitoring unavailable during rollout | Compare stable and candidate behavior. Pause on insufficient evidence. No repeated rollback or dependency-driven restart storm. |
-| Live settings | Two revisions arrive during the same poll, one invalid. Restart after rejection. | Preserve the current page deadline, reject stale changes and recover a valid baseline on cold start. A rejected file cannot break the active probe. |
-| Credential rotation | Overlap credentials, verify new connections, then revoke old credentials in the fixture | Prove cold startup and renewal. Exclude any rollback target requiring the revoked credentials. |
-| Schema rollback | Write a new retained version before restoring the old reader | Keep required writers and verify field meaning. Refuse an unsafe fallback and preserve the group's progress. |
-| Topic cutover | Delay one publisher on the old route, then lose a receipt at the boundary | Hold the cutover until writers and uncertain outcomes are accounted for. Verify both topics, downstream order and scaler configuration. |
-| Cluster migration | A copied topic, mismatched schema IDs or unsynchronized offsets | Block promotion until history, identity, offset and registry checks pass. Demonstrate a separate recovery plan for writes after promotion. |
-| Resource and lifecycle limits | Saturated worker, unavailable broker and a handler that consumes the shutdown budget | Record peak surge costs, forced exits, replays and caller-visible errors. Verify the next worker resumes. |
+| Without a sidecar for | Publishing worked again after | The subscription was open again after | The same with one more line in the SDK |
+| --- | ---: | ---: | ---: |
+| 10 s | 0.1–7.5 s, median 5.6 s | 1.8–10.0 s, median 7.6 s | 1.8–3.8 s |
+| 20 s | 4.0–10.0 s, median 7.0 s | 5.3–11.4 s, median 8.9 s | 0.8–4.6 s |
+| 45 s | 0.2–27.3 s, median 22.3 s | 1.1–27.4 s, median 21.9 s | 1.8–5.0 s |
+| 90 s | 10.9–36.4 s, median 21.4 s | 13.0–30.8 s, median 25.6 s | 0.3–3.7 s |
 
-## Decision after each trial
+The line is `channel.resetConnectBackoff()` before each try to open the subscription, in a copy of the SDK. It did not help the clients that only published, so they need it as well. A whole new worker does not have this problem, because its application starts with a new connection.
 
-**Stop on a correctness failure.** Investigate any missing confirmed event, false success, unexpected destination, commit past a gap, accepted stale token, forbidden ordering violation or duplicate business effect in the idempotent fixture. A redelivery alone is compatible with at-least-once delivery. Reconcile every unknown publication independently.
+## Settings that another version refuses
 
-**Pause on missing evidence.** A quiet subscription can be healthy and a candidate may have no partition. Use isolated synthetic checks and compare per-partition progress where backlog exists. Do not promote a candidate solely because its local listener answers. A shared outage cannot identify a regression by itself.
+We ran `-action check` of every release on the same files. It needs neither Kafka nor a Secret.
 
-**Verify the fallback.** Confirm the actual application and sidecar versions, active configuration, credential validity and retained writer coverage. Require a working publication path and all required subscriptions after restoration. Do not reset offsets to make a test pass.
+| In the configuration | alpha.1 | alpha.2 | alpha.3 | alpha.4 |
+| --- | --- | --- | --- | --- |
+| `Ordering` set to `key` | Refused | Valid | Valid | Valid |
+| `OnFailure` | Refused | Valid | Valid | Valid |
+| `OpenToNetwork`, for development only | Refused | Refused | Valid | Valid |
+| A setting that is there twice | Valid | Valid | Valid | Refused |
 
-**Report the remaining tradeoffs.** The [current shutdown sequence](../operations/OPERATIONS.md#what-readiness-currently-proves) shares the pod grace period with the application. [Native sidecar termination](https://kubernetes.io/docs/concepts/workloads/pods/sidecar-containers/) can leave little time after the application exits. Measure this under failure. Use pilot results to set interruption budgets, observation windows, surge limits and rollback criteria before automating a fleet rollout.
+So an older image may not start with a newer configuration, or the other way around. In the [template](../../deployment/confluent/README.md) they change together. We rendered it with Kustomize 5.8.1, and the worker, the preflight Job and the scaled worker name the same configuration.
+
+## Only the sidecar has two more costs
+
+- **Handlers that publish fail while it stops.** It takes no new events by then. In each of four runs, this happened to all four running handlers. The subscription went on afterwards.
+- **A publish stream with nothing to send holds it up.** One open `publishAll` kept the sidecar from stopping for the full 15 seconds, and the subscription was gone for 16 to 29 seconds in four runs. In Kubernetes, the application of a deleted pod [ends first](https://kubernetes.io/docs/concepts/workloads/pods/sidecar-containers/), which closes the stream.
+
+## Still to be tested
+
+- Kubernetes with the published images, and then [F4 to F6](../operations/WORK-TESTS.md#f-operation) on Confluent Cloud
+- Kafka that cannot be reached in the middle of a rollout
+- A handler that uses up the time a pod has to end, because the sidecar only gets what is left
+- A new schema version, and then the way back to an older sidecar. [Our test](compatibility.md) of this used one version of the sidecar.
+- The [count of failed attempts](../operations/RECOVERY.md#failure-handling), which starts again in every new sidecar. Faults in that count are being repaired separately, so this comes after them.
+
+## Limits
+
+- Everything ran on one machine with 4 CPUs, on simulated Kafka. Kubernetes, Argo CD and Confluent Cloud took no part.
+- We did not use the published images.
+- The reconnect test ran once for each length. Its 20 clients were in one process, each with its own connection.
+- The script for these trials is not in the repository. The [step in the rehearsal](../design/SIDECAR-UPGRADES.md#before-a-pilot) should take its place.
