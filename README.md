@@ -162,6 +162,13 @@ Measured with 12 partitions, 256 keys and 64 events at once. The [SDK guide](sdk
 
 Versions are rolled out, sidecars restart and handlers fail. From version 0.1.0-alpha.6, a worker gets its subscriptions back by itself, or it ends and Kubernetes hears about it.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/subscriptions-dark.svg">
+  <img src="docs/assets/subscriptions-light.svg" width="840" alt="Three situations over time. A new version starts: in the new pod, Pillion starts, the application opens its subscriptions and the pod becomes ready. Only then does the old pod finish its work and stop. A new version cannot open its subscriptions: its pod is not ready, the rollout stops and the old pod keeps reading events. Pillion restarts: the application keeps running and looks for Pillion, the pod is not ready meanwhile, and then the subscriptions open again.">
+</picture>
+
+A missing topic shows only after about ten seconds. So the [template](deployment/confluent/worker.yaml) lets a new pod stay ready for 30 seconds before the old one stops.
+
 **What it supports now**
 
 | | What it does | What we saw |

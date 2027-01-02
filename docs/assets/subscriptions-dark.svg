@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 588" width="840" height="588" role="img" aria-labelledby="t" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif">
+<title id="t">How subscriptions open and recover when a version or Pillion changes</title>
+<rect x="22" y="10" width="20" height="20" rx="5" fill="#5b54ea"/>
+<text x="50" y="24.5" font-size="13" fill="#e6edf3" font-weight="500">Your application</text>
+<rect x="178" y="10" width="20" height="20" rx="5" fill="#0f9d90"/>
+<text x="206" y="24.5" font-size="13" fill="#e6edf3" font-weight="500">Pillion</text>
+<rect x="272" y="10" width="20" height="20" rx="5" fill="#3f8a30"/>
+<path d="M277 20.5L280.8 24L287 16.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="300" y="24.5" font-size="13" fill="#e6edf3" font-weight="500">Pod is ready</text>
+<rect x="404" y="10" width="20" height="20" rx="5" fill="#ad6a14"/>
+<path d="M410 16L418 24M418 16L410 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="432" y="24.5" font-size="13" fill="#e6edf3" font-weight="500">Pod is not ready</text>
+<text x="773" y="24.5" font-size="12.5" fill="#9da7b3" text-anchor="end">time</text>
+<path d="M782 20H808" fill="none" stroke="#6e7681" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M816 20L807.2 25L807.2 15Z" fill="#6e7681" stroke="#6e7681" stroke-width="1" stroke-linejoin="round"/>
+<rect x="4" y="46" width="832" height="152" rx="12" fill="#151b23" stroke="#30363d" stroke-width="1.5"/>
+<text x="22" y="74" font-size="16" fill="#e6edf3" font-weight="700">A new version starts</text>
+<text x="22" y="93" font-size="13" fill="#9da7b3">The old pod stops only after the new one is ready.</text>
+<text x="22" y="128.5" font-size="13" fill="#e6edf3" font-weight="600">Old pod</text>
+<text x="22" y="170.5" font-size="13" fill="#e6edf3" font-weight="600">New pod</text>
+<rect x="112" y="108" width="508" height="32" rx="6" fill="#3f8a30"/>
+<path d="M124 124.5L127.8 128L134 120.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="142" y="128.5" font-size="13" fill="#fff" font-weight="600">Reads events</text>
+<rect x="624" y="108" width="194" height="32" rx="6" fill="#526079"/>
+<text x="721.0" y="128.5" font-size="13" fill="#fff" font-weight="600" text-anchor="middle">Finishes its work and stops</text>
+<rect x="112" y="150" width="116" height="32" rx="6" fill="#0f9d90"/>
+<text x="170.0" y="170.5" font-size="13" fill="#fff" font-weight="600" text-anchor="middle">Pillion starts</text>
+<rect x="232" y="150" width="218" height="32" rx="6" fill="#5b54ea"/>
+<text x="341.0" y="170.5" font-size="13" fill="#fff" font-weight="600" text-anchor="middle">Opens its subscriptions</text>
+<rect x="454" y="150" width="364" height="32" rx="6" fill="#3f8a30"/>
+<path d="M466 166.5L469.8 170L476 162.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="484" y="170.5" font-size="13" fill="#fff" font-weight="600">Reads events</text>
+<rect x="4" y="214" width="832" height="152" rx="12" fill="#151b23" stroke="#30363d" stroke-width="1.5"/>
+<text x="22" y="242" font-size="16" fill="#e6edf3" font-weight="700">A new version cannot open its subscriptions</text>
+<text x="22" y="261" font-size="13" fill="#9da7b3">The rollout stops there. The old pod goes on while you go back or repair it.</text>
+<text x="22" y="296.5" font-size="13" fill="#e6edf3" font-weight="600">Old pod</text>
+<text x="22" y="338.5" font-size="13" fill="#e6edf3" font-weight="600">New pod</text>
+<rect x="112" y="276" width="706" height="32" rx="6" fill="#3f8a30"/>
+<path d="M124 292.5L127.8 296L134 288.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="142" y="296.5" font-size="13" fill="#fff" font-weight="600">Keeps reading events</text>
+<rect x="112" y="318" width="116" height="32" rx="6" fill="#0f9d90"/>
+<text x="170.0" y="338.5" font-size="13" fill="#fff" font-weight="600" text-anchor="middle">Pillion starts</text>
+<rect x="232" y="318" width="218" height="32" rx="6" fill="#5b54ea"/>
+<text x="341.0" y="338.5" font-size="13" fill="#fff" font-weight="600" text-anchor="middle">Cannot open them</text>
+<rect x="454" y="318" width="364" height="32" rx="6" fill="#ad6a14"/>
+<path d="M467 330L475 338M475 330L467 338" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="484" y="338.5" font-size="13" fill="#fff" font-weight="600">Does not replace the old pod</text>
+<rect x="4" y="382" width="832" height="202" rx="12" fill="#151b23" stroke="#30363d" stroke-width="1.5"/>
+<text x="22" y="410" font-size="16" fill="#e6edf3" font-weight="700">Pillion restarts</text>
+<text x="22" y="429" font-size="13" fill="#9da7b3">The application finds it again and does not have to restart.</text>
+<text x="22" y="464.5" font-size="13" fill="#e6edf3" font-weight="600">Application</text>
+<text x="22" y="506.5" font-size="13" fill="#e6edf3" font-weight="600">Pillion</text>
+<text x="22" y="558.5" font-size="13" fill="#e6edf3" font-weight="600">Pod</text>
+<rect x="112" y="444" width="188" height="32" rx="6" fill="#5b54ea"/>
+<text x="206.0" y="464.5" font-size="13" fill="#fff" font-weight="600" text-anchor="middle">Runs</text>
+<rect x="304" y="444" width="286" height="32" rx="6" fill="#5b54ea"/>
+<text x="447.0" y="464.5" font-size="13" fill="#fff" font-weight="600" text-anchor="middle">Runs and looks for Pillion</text>
+<rect x="594" y="444" width="224" height="32" rx="6" fill="#5b54ea"/>
+<text x="706.0" y="464.5" font-size="13" fill="#fff" font-weight="600" text-anchor="middle">Runs</text>
+<rect x="112" y="486" width="188" height="32" rx="6" fill="#0f9d90"/>
+<text x="206.0" y="506.5" font-size="13" fill="#fff" font-weight="600" text-anchor="middle">Subscriptions open</text>
+<rect x="304" y="486" width="142" height="32" rx="6" fill="#0d1117" stroke="#30363d" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="375.0" y="506.5" font-size="13" fill="#9da7b3" font-weight="500" text-anchor="middle">Away</text>
+<rect x="450" y="486" width="140" height="32" rx="6" fill="#0f9d90"/>
+<text x="520.0" y="506.5" font-size="13" fill="#fff" font-weight="600" text-anchor="middle">Starts</text>
+<rect x="594" y="486" width="224" height="32" rx="6" fill="#0f9d90"/>
+<text x="706.0" y="506.5" font-size="13" fill="#fff" font-weight="600" text-anchor="middle">Subscriptions open again</text>
+<path d="M22 528H818" fill="none" stroke="#30363d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="112" y="538" width="188" height="32" rx="6" fill="#3f8a30"/>
+<path d="M124 554.5L127.8 558L134 550.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="142" y="558.5" font-size="13" fill="#fff" font-weight="600">Ready</text>
+<rect x="304" y="538" width="286" height="32" rx="6" fill="#ad6a14"/>
+<path d="M317 550L325 558M325 550L317 558" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="334" y="558.5" font-size="13" fill="#fff" font-weight="600">Not ready</text>
+<rect x="594" y="538" width="224" height="32" rx="6" fill="#3f8a30"/>
+<path d="M606 554.5L609.8 558L616 550.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="624" y="558.5" font-size="13" fill="#fff" font-weight="600">Ready</text>
+</svg>
