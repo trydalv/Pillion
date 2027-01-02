@@ -92,9 +92,15 @@ func (s *server) open(o *pb.Open, kind, topic string) (*pb.Opened, error) {
 var version = "dev"
 
 func main() {
-	action := flag.String("action", "serve", "serve, check, preflight, probe, or ready")
+	action := flag.String("action", "serve", "serve, check, compare, preflight, probe, or ready")
 	requireCloud := flag.Bool("require-cloud", false, "reject local mode")
 	flag.Parse()
+	if *action == "compare" {
+		if !compareFiles(flag.Args(), *requireCloud, os.Stdout) {
+			os.Exit(1)
+		}
+		return
+	}
 	if flag.NArg() != 1 {
 		log.Fatal("usage: sidecar config.json")
 	}

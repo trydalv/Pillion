@@ -18,7 +18,7 @@ class ReportTest {
         val seen: String = shape, val late: Int = 0, val end: String = ""
     )
 
-    private fun write(run: Run) {
+    private fun write(run: Run, base: Int = 0) {
         if (run.recorded) Journal(directory, "sent-${run.id}.pod").use {
             it.write("RUN", run.id, 2, "pillion", run.order, run.shape, run.wanted, 1000)
             for (n in all) {
@@ -34,8 +34,8 @@ class ReportTest {
                 arrivals.forEachIndexed { i, n ->
                     // Only one event of one client is different, so the report has to look at every one.
                     val odd = client == "pillion" && n == 7
-                    it.write(TestId(run.id, n, 2), 5000 + i, 1000 + n + if (odd) run.late else 0, if (odd) run.seen else run.shape,
-                        if (client == "native") run.partition(n) else null, if (client == "native") n else null)
+                    it.write(TestId(run.id, n, 2), 5000 + base + i, 1000 + n + if (odd) run.late else 0, if (odd) run.seen else run.shape,
+                        if (client == "native") run.partition(n) else null, if (client == "native") base + n else null)
                 }
             }
             File(directory, "got-$client.pod.1.log").appendText(run.end)
@@ -44,7 +44,7 @@ class ReportTest {
 
     private fun report(runs: List<Run>, only: String? = null): List<String> {
         clean()
-        runs.forEach(::write)
+        runs.forEachIndexed { i, run -> write(run, i * 100) }
         return RunReport(directory, only).text().trimEnd().lines()
     }
 
@@ -140,6 +140,41 @@ class ReportTest {
         accepts(report(listOf(partition, Run(id = "s", order = "partition", partition = { 0 }))))
         refuses(report(listOf(Run(), Run(id = "s", pillion = keys))), "  Out of order within a key: 1 (4)")
         accepts(report(listOf(Run(), Run(id = "s", pillion = keys)), only = "r"))
+    }
+
+    @Test fun `compares offsets for overlapping runs across publishers`() {
+        fun compare(order: String, sequence: String, keys: Int = 1, split: Boolean = false, tie: Boolean = false): String {
+            clean()
+            for (run in listOf("A", "B")) Journal(directory, "sent-$run.pod").use {
+                it.write("RUN", run, keys, if (run == "A") "native" else "pillion", order, "1/200", 2, 1000)
+                for (n in 0..1) {
+                    it.write("S", n, 1000 + n)
+                    it.write("R", n, "P", "", 2000 + n)
+                }
+                it.write("END", 3000)
+            }
+            for (reader in listOf("native", "pillion")) {
+                val native = reader == "native"
+                val events = if (native) "A0 A1 B0 B1" else sequence
+                events.split(" ").forEachIndexed { i, event ->
+                    val n = event.last().digitToInt()
+                    val node = if (split && i > 1) "other" else "first"
+                    Journal(directory, "got-$reader.$node.1.node-$node").use {
+                        val time = if (!native && tie && i == 2) 5001 else 5000 + i
+                        it.write(TestId(event.take(1), n, keys), time, 1000 + n, "1/200",
+                            if (native) 0 else null, if (native) 100 + i else null)
+                    }
+                }
+            }
+            return RunReport(directory).text()
+        }
+        assertTrue(compare("key", "A0 A1 B0 B1 A0").contains("RESULT OK"))
+        assertTrue(compare("key", "A0 B0 A1 B1").contains("RESULT CHECK"))
+        assertTrue(compare("none", "A0 B0 A1 B1").contains("RESULT OK"))
+        assertTrue(compare("key", "A0 B0 A1 B1", keys = 2).contains("RESULT OK"))
+        assertTrue(compare("partition", "A0 B0 A1 B1", keys = 2).contains("RESULT CHECK"))
+        assertTrue(compare("key", "A0 A1 B0 B1", split = true).contains("inconclusive"))
+        assertTrue(compare("key", "A0 A1 B0 B1", tie = true).contains("inconclusive"))
     }
 
     @Test fun `repeats are counted and do not change the order`() =

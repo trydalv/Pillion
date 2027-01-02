@@ -166,7 +166,7 @@ A handler gets an event at most three times, with pauses of 50â€“99 ms and 100â€
 
 **A handler must return.** The SDK cancels a handler that is out of time, but cancelling only works in code that suspends. It cannot interrupt a blocking call, and it waits for running handlers before it reconnects. A handler that blocks forever therefore stops everything without an exception. Give each blocking call its own time limit. The sidecar logs `subscription_missing` after 30 seconds and sets the signal for a blocked subscription.
 
-`event.attempt` tells the handler which attempt this is. The sidecar logs failed attempts as `handler_failed`, with the partition, the offset, the attempt and the type of the exception. If very many fail, it writes only the first 30 in ten seconds and then `handler_failed_more`, while the [metric](../deployment/observability/README.md#interpret-the-data) counts them all. The sidecar omits the exception message. In the application, `runWorker` can [print the exception and its causes](../docs/evidence/hardening-baseline.md#shutdown-and-logging) to standard error on terminal failure. Keep customer data out of exceptions and use `onFailure` to control what gets logged.
+`event.attempt` tells the handler which attempt this is. The sidecar logs failed attempts as `handler_failed`, with the partition, the offset, the attempt and the type of the exception. If very many fail, it writes only the first 30 in ten seconds and then `handler_failed_more`, while the [metric](../deployment/observability/README.md#interpret-the-data) counts them all. The sidecar omits the exception message. The alpha.6 worker can [print the exception and its causes](../docs/evidence/hardening-baseline.md#shutdown-and-logging). In current source, the default reporter prints the failure type or gRPC status code. Keep customer data out of exceptions and subscription names.
 
 With `subscribeBatch`, an exception is a failed attempt for every event in the batch. To fail only some of them, return `Decision.RETRY` or `Decision.REJECT` for those.
 
@@ -244,9 +244,9 @@ fun main() {
 | A subscription ends with an error, such as `HandlerFailed` or different schemas | The others finish their running handlers. Then the process ends with exit code 1, and Kubernetes starts it again. |
 | A handler never returns | The process ends anyway when `drainMillis` is over. The event is delivered again. |
 
-- Name as many subscriptions as you need. During drain, `subscribe` can return unstarted events to a sidecar that supports it. With `subscribeBatch`, [a batch already in flight can still start](../docs/evidence/hardening-baseline.md#shutdown-and-logging).
+- Name as many subscriptions as you need. During drain, the current source returns unstarted events for both single and batch handlers when the sidecar supports it. Older peers need the handler to process admitted events. In alpha.6 [a batch already in flight can still start](../docs/evidence/hardening-baseline.md#shutdown-and-logging).
 - A handler that also publishes uses `messaging.publish` inside the block.
-- Failures go to standard error. Pass `onFailure = logger::error` to use your own log. The text can contain the message of your own exception, so keep customer data out of it.
+- The default reporter writes to standard error. A custom `onFailure` receives the [original exception chain](../docs/evidence/hardening-local.md). Filter sensitive details before logging.
 - Do not close what your handlers need, such as a database pool, in a shutdown hook of your own. Java runs all hooks at the same time, so it would close under running handlers.
 
 With the [readiness check of the sidecar](../docs/operations/OPERATIONS.md#what-readiness-proves), a new version that cannot open its subscriptions does not replace the old one. The application needs no check of its own. [What we tested](../docs/evidence/worker-readiness.md)

@@ -76,6 +76,9 @@ func TestReturnUnstarted(t *testing.T) {
 		m, err := second.Recv()
 		check(t, err)
 		for _, d := range m.GetBatch().GetRecords() {
+			if d.Attempt != 1 {
+				t.Fatalf("unstarted event %s arrived on attempt %d", d.Event.Id, d.Attempt)
+			}
 			if d.Event.Id == done || seen[d.Event.Id] {
 				t.Fatalf("event %s delivered again", d.Event.Id)
 			}
@@ -159,7 +162,11 @@ func TestShutdownReturn(t *testing.T) {
 	_, err = second.Recv()
 	check(t, err)
 	for i := 1; i < count; i++ {
-		ack(t, second, m6Receive(t, second, fmt.Sprint(i)).Token, pb.Processing_PROCESSING_SUCCESS)
+		d := m6Receive(t, second, fmt.Sprint(i))
+		if d.Attempt != 1 {
+			t.Fatalf("unstarted event %s arrived on attempt %d", d.Event.Id, d.Attempt)
+		}
+		ack(t, second, d.Token, pb.Processing_PROCESSING_SUCCESS)
 	}
 	drain(t, second)
 	finish(t, second)

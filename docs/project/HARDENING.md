@@ -4,7 +4,7 @@
 
 **Direction as of 2 January 2027.** Keep one sidecar per pod. Roll out the application, sidecar and configuration together. The platform owns promotion and rollback in Git. Pillion needs no updater, Kubernetes access or live administration API. Defer dynamic configuration. Revisit it only if a pilot shows that ordinary rollouts are a recurring problem.
 
-The first objective is to keep a known working release usable even when a fix takes weeks. The second is to catch changes that look harmless in a file but change where events go. The following work is open. Each step needs a failing example, a passing control and evidence before it counts as done.
+The first objective is to keep a known working release usable even when a fix takes weeks. The second is to catch changes that look harmless in a file but change where events go. [Local results](../evidence/hardening-local.md) cover the first regression tests and the offline comparison in source. Release checks, rollout protection and recovery drills remain open.
 
 ## 1. Make the tests catch a bad release
 

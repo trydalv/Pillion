@@ -60,6 +60,7 @@ class RunReport(directory: File, private val only: String? = null) : Report(dire
     }
 
     private val runs = linkedMapOf<String, Run>()
+    private val clocks = mutableMapOf<String, MutableSet<String>>()
 
     private fun load() {
         for (file in journals("sent")) {
@@ -88,11 +89,15 @@ class RunReport(directory: File, private val only: String? = null) : Report(dire
         }
         for (file in journals("got")) {
             val client = subject(file)
+            // Without node metadata, only observations in this one process share a clock.
+            val clock = file.nameWithoutExtension.substringAfter(".node-", file.name)
+            val observed = clocks.getOrPut(client) { mutableSetOf() }
             Journal.read(file) { line ->
                 val id = TestId.parse(line[0])
                 if (only != null && id.run != only) return@read
                 val run = runs.getOrPut(id.run) { Run(id.run, id.keys, null, "unknown", "", 0) }
                 val reader = run.readers.getValue(client)
+                if (run.order != "none") observed.add(clock)
                 val number = id.number
                 val at = line[1].toLong()
                 if (reader.arrived[number]) reader.repeats++
@@ -101,7 +106,10 @@ class RunReport(directory: File, private val only: String? = null) : Report(dire
                 val intact = run.sent[number] && id.keys == run.keys && line[3] == run.shape &&
                     (line[3] == NO_VALUE || line[2].toLong() == run.sentAt[number])
                 if (!intact) reader.wrong.set(number)
-                if (line[4] != "-") reader.place[number] = (line[4].toLong() shl 48) + line[5].toLong()
+                if (line[4] != "-") {
+                    val place = (line[4].toLong() shl 48) + line[5].toLong()
+                    if (reader.place[number] < 0 || place < reader.place[number]) reader.place[number] = place
+                }
             }
         }
     }
@@ -116,9 +124,51 @@ class RunReport(directory: File, private val only: String? = null) : Report(dire
         }
         val split = partitions.values.count { it.size > 1 }
         if (partitions.isNotEmpty()) line("Keys in more than one partition: $split of ${partitions.size}", split == 0)
+        if (passed) compareRuns()
         val unconfirmed = runs.values.sumOf { (it.sent - it.confirmed - it.rejected).cardinality() }
         if (unconfirmed > 0) reservation = ", but Kafka never confirmed $unconfirmed of ${runs.values.sumOf { it.sent.cardinality() }} events. " +
             "Expect that only after an interruption."
+    }
+
+    private class Observation(val run: Run, val number: Int, val place: Long)
+
+    /** Different publishers have independent counters. Only the native offsets order their records. */
+    private fun compareRuns() {
+        val ordered = runs.values.filter { it.order != "none" && !it.confirmed.isEmpty }
+        if (ordered.size < 2) return
+        if (clocks.values.any { it.size > 1 }) {
+            return line("Order across runs is inconclusive: readers used multiple clocks.", false)
+        }
+        val events = ArrayList<Observation>()
+        for (run in ordered) {
+            val native = run.readers.getValue("native")
+            var number = native.arrived.nextSetBit(0)
+            while (number >= 0) {
+                val place = native.place[number]
+                if (place < 0) return line("Order across runs is inconclusive: missing native offset.", false)
+                events.add(Observation(run, number, place))
+                number = native.arrived.nextSetBit(number + 1)
+            }
+        }
+        events.sortBy { it.place }
+        for (client in listOf("native", "pillion")) {
+            val latestKey = Column()
+            val latestPartition = Column()
+            var previous = -1L
+            for (event in events) {
+                if (event.place == previous) return line("Order across runs is inconclusive: duplicate native offset.", false)
+                previous = event.place
+                val at = event.run.readers.getValue(client).firstAt[event.number]
+                val key = event.number % event.run.keys
+                val partition = (event.place shr 48).toInt()
+                val strict = event.run.order == "partition"
+                val last = if (strict) maxOf(latestKey[key], latestPartition[partition]) else latestKey[key]
+                if (at == last) return line("Order across runs is inconclusive: tied observations for $client.", false)
+                if (at < last) return line("Out of order across runs for $client at ${event.run.id}/${event.number}", false)
+                latestKey[key] = at
+                if (strict) latestPartition[partition] = at
+            }
+        }
     }
 
     private fun describe(run: Run) {

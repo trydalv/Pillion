@@ -28,7 +28,7 @@ In this order:
 3. **Upgrade and go back in the regular checks.** Done. The [rehearsal](../../bench/pilot/rehearse.sh) starts with the last release, changes to the new version and goes back, all [while events flow](../evidence/sidecar-upgrades.md#with-every-change).
 4. **Say which versions work together.** [Done](../operations/OPERATIONS.md#which-versions-work-together): every release should work with the one before it, in both directions, and its notes name any exception. The rehearsal also tries both mixed pairs.
 
-Next, [compare configurations offline](../project/HARDENING.md#2-compare-configurations-before-deployment) and rehearse recovery after a failed change. The comparison tool is planned. Until then, review every changed binding by hand. The tests at work [F4 to F6](../operations/WORK-TESTS.md#f-operation) cover a change, the way back and new credentials.
+Use the current source to [compare configurations offline](../../engine/README.md#compare-configurations-offline) before checking all four image and file pairs. Review every changed binding by hand on older releases. The tests at work [F4 to F6](../operations/WORK-TESTS.md#f-operation) cover a change, the way back and new credentials.
 
 ## Step by step
 

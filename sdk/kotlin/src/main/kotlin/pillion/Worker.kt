@@ -46,8 +46,8 @@ class Worker internal constructor(
  *   process exits with code 1. Kubernetes then starts it again, and a rollout does not go on.
  *   A lost connection to the sidecar is not such a reason. The subscription opens again.
  *
- * [onFailure] gets every failure at once, for example as `logger::error`. Without it they go
- * to standard error.
+ * A custom [onFailure] receives the original exception. By default the worker reports
+ * the failure type or gRPC status to standard error and omits exception messages.
  */
 fun runWorker(
     catalog: String, port: Int = 7000, drainMillis: Long = 30_000,
@@ -96,5 +96,12 @@ private fun Worker.run(stop: CompletableDeferred<Unit>, drainMillis: Long, onFai
         IllegalStateException("They did not finish within $drainMillis ms. Their events are delivered again."))
 }
 
-private fun printFailure(message: String, failure: Throwable) =
-    System.err.println("$message: ${failure.stackTraceToString()}")
+private fun printFailure(message: String, failure: Throwable) {
+    // Exception messages, status descriptions and nested causes can contain application data.
+    val reason = when (failure) {
+        is io.grpc.StatusException -> failure.status.code.name
+        is io.grpc.StatusRuntimeException -> failure.status.code.name
+        else -> failure.javaClass.name.substringAfterLast('.').take(64)
+    }
+    System.err.println("$message: $reason")
+}

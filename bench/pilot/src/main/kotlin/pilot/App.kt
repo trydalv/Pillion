@@ -84,7 +84,8 @@ fun main() {
     println("Started with ${client.name}, ordering $order, consuming $consumes")
 
     val subscription = if (!consumes) null else scope.async {
-        val journal = Journal(data, "${if (countOnly) "seen" else "got"}-${client.name}.$pod.${micros()}")
+        val clock = if (countOnly) "" else System.getenv("PILOT_NODE")?.let { ".node-$it" }.orEmpty()
+        val journal = Journal(data, "${if (countOnly) "seen" else "got"}-${client.name}.$pod.${micros()}$clock")
         journal.use { client.consume(drain, Handler(it, control, countOnly)) }
     }
     Runtime.getRuntime().addShutdownHook(Thread {

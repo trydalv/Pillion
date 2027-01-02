@@ -65,8 +65,18 @@ object WorkerApplication {
     @JvmStatic fun main(args: Array<String>) {
         val names = args.drop(2)
         thread { Thread.sleep(600_000) } // must not keep the process alive
+        if ("callback" in names) {
+            val original = IllegalStateException("handler-marker")
+            runWorker("test", args[0].toInt(), onFailure = { _, error ->
+                if (error is HandlerFailed && error.cause === original) println("Original cause received")
+            }) { subscribe("callback", Plain) { throw original } }
+        }
         runWorker("test", args[0].toInt(), drainMillis = args[1].toLong()) {
+            if ("unsafe" in names) throw IllegalStateException("outer-marker", Exception("cause-marker")).apply {
+                addSuppressed(Exception("suppressed-marker"))
+            }
             for (name in names) when (name) {
+                "throwing" -> subscribe(name, Plain) { throw IllegalStateException("handler-marker", Exception("nested-marker")) }
                 "batch" -> subscribeBatch(name, Plain, EventOrder.KEY) { events -> println("HANDLED $name"); events.map { Decision.SUCCESS } }
                 "strict" -> subscribe(name, Plain, EventOrder.PARTITION) { }
                 else -> subscribe(name, Plain) {
@@ -104,8 +114,9 @@ class WorkerTest {
 
     private fun run(vararg names: String, drainMillis: Long = 10_000, test: (WorkerPeer, Application) -> Unit) {
         val peer = WorkerPeer()
+        val service = if ("throwing" in names || "callback" in names) FailurePeer("event") else peer
         val server = io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder
-            .forAddress(java.net.InetSocketAddress("127.0.0.1", 0)).addService(peer).build().start()
+            .forAddress(java.net.InetSocketAddress("127.0.0.1", 0)).addService(service).build().start()
         val process = ProcessBuilder(File(System.getProperty("java.home"), "bin/java").path, "-cp", System.getProperty("java.class.path"),
             "pillion.WorkerApplication", "${server.port}", "$drainMillis", *names).redirectErrorStream(true).start()
         try { test(peer, Application(process)) } finally {
@@ -132,7 +143,8 @@ class WorkerTest {
         peer.refuse.complete(Unit)
         val (code, output) = application.exit()
         assertEquals(1, code, output)
-        assertTrue("Subscription refused failed" in output && "the topic is missing" in output, output)
+        assertTrue("Subscription refused failed" in output && "FAILED_PRECONDITION" in output, output)
+        assertFalse("the topic is missing" in output, output)
         assertEquals(listOf("slow"), peer.results.toList())
         assertEquals(listOf("slow"), peer.drained.toList())
     }
@@ -158,15 +170,26 @@ class WorkerTest {
         assertEquals(terminated, application.exit().first)
     }
 
+    @Test fun terminalFailureKeepsCausesPrivateUnlessRequested() {
+        for (name in listOf("throwing", "callback")) run(name) { _, application ->
+            val (code, output) = application.exit()
+            assertEquals(1, code, output)
+            assertFalse("-marker" in output, output)
+            assertContains(output, if (name == "callback") "Original cause received" else "HandlerFailed")
+        }
+    }
+
     @Test fun mistakesInTheSetupEndTheProcess() {
         for ((names, message) in mapOf(
-            emptyList<String>() to "The worker has no subscription",
-            listOf("slow", "slow") to "Subscription slow is there twice",
-            listOf("strict") to "requires partition ordering"
+            emptyList<String>() to "IllegalArgumentException",
+            listOf("slow", "slow") to "IllegalArgumentException",
+            listOf("strict") to "IllegalStateException",
+            listOf("unsafe") to "IllegalStateException"
         )) run(*names.toTypedArray()) { _, application ->
             val (code, output) = application.exit()
             assertEquals(1, code, output)
             assertTrue(message in output, output)
+            assertFalse("-marker" in output, output)
         }
     }
 }

@@ -154,6 +154,9 @@ spec:
           env:
             - {name: CLIENT, value: pillion}
             - {name: CONSUME, value: "true"}
+            - name: PILOT_NODE
+              valueFrom:
+                fieldRef: {fieldPath: spec.nodeName}
           ports:
             - name: control
               containerPort: 8080
@@ -205,6 +208,9 @@ spec:
           env:
             - {name: CLIENT, value: native}
             - {name: CONSUME, value: "true"}
+            - name: PILOT_NODE
+              valueFrom:
+                fieldRef: {fieldPath: spec.nodeName}
           ports:
             - name: control
               containerPort: 8080

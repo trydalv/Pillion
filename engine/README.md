@@ -2,6 +2,29 @@
 
 The engine uses the [v1 contract](../docs/design/PROTOCOL.md). Select an explicit Mode. The local configuration uses plaintext Kafka and a synthetic transfer catalog for isolated development. The [Confluent Cloud template](../deployment/confluent/README.md) uses TLS, mounted credentials and pinned registry lookups. Production qualification remains open.
 
+## Compare configurations offline
+
+Build the current source and pass two rendered JSON files, current first. From the repository root in PowerShell, for example,
+
+```powershell
+go -C engine build -o build/sidecar.exe .
+./engine/build/sidecar.exe -action=compare engine/local.json engine/local.json
+```
+
+The same invocation in a Linux image uses `/sidecar -action=compare current.json proposed.json`. Add `-require-cloud` before the paths to require Confluent mode on both sides. This action is new since alpha.6. It reads up to 4 MiB per file and uses the engine validator. It needs no mounted credentials, registry or broker.
+
+| Result | How to act |
+| --- | --- |
+| `UNCHANGED` | No effective difference under this build's rules. |
+| `TUNING` | Review poll size and page time against memory and handler cost. |
+| `REVIEW` | Hold for operator review. For a changed broker address verify the cluster ID independently. A different cluster requires migration. |
+| `MIGRATION` | Stop ordinary rollout. Check the [migration procedure](../docs/operations/MIGRATIONS.md). A removal or rename also stops rollout. |
+| `INVALID` | Check each file privately with `-action=check`. Check paths, size and mode too. |
+
+Only `UNCHANGED` and `TUNING` exit successfully. This is a local convention pending CI review. The strictest finding wins even when output stops after 64 details. Binding numbers start at one in the sorted union of logical names for that section across both files. This keeps arbitrary names, addresses and values out of the output. For example, `Subscriptions[2].Group` in the local fixture means `ledger`, after `analytics`.
+
+The comparison uses one build's defaults. Check all four [image and file pairs](../docs/project/HARDENING.md#2-compare-configurations-before-deployment) separately and hold for review if defaults differ or are unknown. The command cannot establish access, cluster identity, reader compatibility or rollout safety.
+
 ## Run the Kafka test
 
 From the root of the project in PowerShell with Docker Desktop running Linux containers, run

@@ -198,7 +198,7 @@ These are plans without dates. The [roadmap](docs/project/ROADMAP.md) has the re
 | **Next, before a first pilot** | |
 | Proof in production | It has run on [a small Kubernetes cluster](docs/evidence/kubernetes.md), but not with real users or Confluent Cloud. |
 | Upgrades on a real platform | Every code change is tested by [upgrading and going back](docs/evidence/sidecar-upgrades.md#with-every-change) on a small Kubernetes cluster while events flow. Argo CD and Confluent Cloud took no part. |
-| Rollout checks | An open subscription [can pass readiness without a Kafka reply](docs/evidence/hardening-baseline.md#readiness-without-kafka). A [batch can still start during shutdown](docs/evidence/hardening-baseline.md#shutdown-and-logging). Both are in the [hardening plan](docs/project/HARDENING.md). |
+| Rollout checks | An open subscription [can pass readiness without a Kafka reply](docs/evidence/hardening-baseline.md#readiness-without-kafka). The [first hardening changes](docs/evidence/hardening-local.md) cover batch shutdown and offline configuration comparison in source. Alpha.6 still has the batch issue. |
 | Slow handlers | Up to 500 events share a limit of 10 seconds, or 15 if you set it. An event that is not finished [three times](docs/evidence/unfinished-events.md) stops the subscription. |
 | **Later** | |
 | Other formats | Only Avro works, without schema references on Confluent. |

@@ -301,6 +301,7 @@ class Messaging(
         tx.send(SubscribeRequest.newBuilder().setOpen(open).build())
         var opened = false
         var drained = false
+        var returnsUnstarted = false
         var watcher: Job? = null
         val drainLock = Mutex()
         // Set before our Drain is queued, since the sidecar can answer it at once.
@@ -357,12 +358,17 @@ class Messaging(
         // Credit bounds both queues. Events wait here until one of the handlers is free.
         val ready = Channel<Delivery>(Channel.UNLIMITED)
         val settled = Channel<ProcessingResult>(Channel.UNLIMITED)
-        fun startHandlers(work: Single<T>, returnsUnstarted: Boolean) {
+        // Decide at handler admission, including deliveries that crossed the drain in transit.
+        suspend fun returnUnstarted(): Boolean {
+            if (!returnsUnstarted) return false
+            if (drain?.isCompleted == true) beginDrain()
+            return draining.get()
+        }
+        fun startHandlers(work: Single<T>) {
             repeat(concurrency) {
                 launch {
                     for (delivery in ready) {
-                        if (returnsUnstarted && drain?.isCompleted == true) beginDrain()
-                        settled.send(if (returnsUnstarted && draining.get()) {
+                        settled.send(if (returnUnstarted()) {
                             result(delivery, Processing.PROCESSING_NOT_STARTED)
                         } else handling {
                             val event = delivery.event.read(codec, delivery.attempt)
@@ -412,7 +418,8 @@ class Messaging(
                         // Keep events waiting behind the running handlers, so that one
                         // exchange carries many and a free handler never waits for one.
                         // Without a way to return them, shutdown would have to handle all.
-                        val prefetch = work is Single && reply.opened.returnsUnstarted
+                        returnsUnstarted = reply.opened.returnsUnstarted
+                        val prefetch = work is Single && returnsUnstarted
                         val limit = reply.opened.stream.limits.ceiling
                         credit = minOf(if (prefetch) concurrency + PREFETCH else concurrency, limit.records)
                         val bytes = minOf(16L shl 20, limit.bytesLimit)
@@ -435,7 +442,7 @@ class Messaging(
                         }
                         opened = true
                         transition(name, SubscriptionState.OPEN)
-                        if (work is Single) startHandlers(work, reply.opened.returnsUnstarted)
+                        if (work is Single) startHandlers(work)
                         if (drain != null) watcher = launch {
                             drain.join()
                             beginDrain()
@@ -451,6 +458,10 @@ class Messaging(
                                 permits.acquire()
                                 launch {
                                     try {
+                                        if (returnUnstarted()) {
+                                            report(deliveries.map { result(it, Processing.PROCESSING_NOT_STARTED) })
+                                            return@launch
+                                        }
                                         handling {
                                             val events = deliveries.map { it.event.read(codec, it.attempt) }
                                             deliveries.forEach { failures.running[it.token] = it.event.id }

@@ -99,6 +99,10 @@ Wait a few seconds after the last event before you ask for the report. Without `
 
 So it is never `RESULT OK` while only one of the readers runs. Repeats are counted, but they are not errors.
 
+Use `/report` without a run filter to check overlapping publishers. The report orders events by the native partition and offset, then compares first observation times for each reader across ordered runs. It checks shared keys and, for partition order, shared partitions. Unordered runs are excluded. A filter checks only the selected run.
+
+The pilot records the node name in synthetic reader journal filenames using `PILOT_NODE`. Keep each reader on a common clock throughout the test. Multiple nodes for one reader, ambiguous times, or missing reference offsets can make cross-run order inconclusive. This fails the report. Old journal files without node information are treated as separate clocks. Count-only comparisons are unchanged.
+
 When something is interrupted, the answer to some events gets lost, and nobody knows whether Kafka has them. The last line is then `RESULT OK, but Kafka never confirmed 12 of 100000 events`. That is fine after you broke something, and worth a look when you did not.
 
 To start over, wait until both readers have read everything, and delete the files. Otherwise old events turn up in the next report. The pods write new files when they start again.

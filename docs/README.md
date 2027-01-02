@@ -41,6 +41,8 @@
 
 ## Evidence
 
+The [first local hardening results](evidence/hardening-local.md) follow the [baseline](evidence/hardening-baseline.md).
+
 Raw results are in [evidence/data](evidence/data).
 
 - **Overview:** [checks before hardening](evidence/hardening-baseline.md), [a fresh look at the whole project](evidence/fresh-look.md), [a second opinion on alpha 3](evidence/second-opinion.md), [ASTRA round 2 handoff for alpha 4](evidence/ASTRA-round-2.md)

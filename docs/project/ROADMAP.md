@@ -50,8 +50,9 @@ Subscriptions [recover or say so](../../README.md#subscriptions-that-recover-or-
 
 The [hardening plan](HARDENING.md) follows the [local checks on 2 January 2027](../evidence/hardening-baseline.md). Keep one sidecar per pod. Replace the whole worker through Git.
 
-- [ ] Cover batch shutdown, worker logging and order across overlapping runs with regression tests.
-- [ ] Compare configurations offline before rollout. Flag moves and incompatible pairs even when both files pass validation.
+- [x] Cover batch shutdown, worker logging and order across overlapping runs with [local regression tests](../evidence/hardening-local.md). Repeat with Linux signals and the packaged SDK before release.
+- [x] [Compare rendered configurations offline](../../engine/README.md#compare-configurations-offline) and flag moves even when both files pass validation. [Local checks](../evidence/hardening-local.md).
+- [ ] Verify all four image and file combinations, version-specific defaults and probes in release checks.
 - [ ] Hold a candidate that opens a stream but cannot use Kafka. Test a shared outage separately.
 - [ ] Keep the last working release available through a long repair and prove it can restart on a fresh node after rollback.
 
