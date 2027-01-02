@@ -160,5 +160,21 @@ func TestForeignEvents(t *testing.T) {
 	if _, err := sub.Recv(); status.Code(err) != codes.FailedPrecondition || !strings.Contains(err.Error(), "partition 0 offset 4 has schema ID 57, which is not configured") {
 		t.Fatal(err)
 	}
+	// A fresh sidecar with the corrected local mapping must resume at the
+	// unknown record. The bytes still use the same synthetic transfer schema.
+	repaired, replacement := access(t, ctx, "admin", "admin", topic, name.Group)
+	repaired.cfg.Writers["transfer/2"] = 57
+	sub, _, err = reopen(t, ctx, replacement, 1)
+	check(t, err)
+	d = next(sub)
+	if d.Event.Id != again+"/0/4" || d.Event.Writer != "transfer/2" || d.Attempt != 1 {
+		t.Fatal("wrong restart after catalog correction", d)
+	}
+	ack(t, sub, d.Token, pb.Processing_PROCESSING_SUCCESS)
+	drain(t, sub)
+	finish(t, sub)
+	if at := committed(t, ctx, repaired.producer, topic, name.Group, 0); at != 5 {
+		t.Fatal("wrong position after repair", at)
+	}
 	t.Log("FOREIGN_OK events=9")
 }

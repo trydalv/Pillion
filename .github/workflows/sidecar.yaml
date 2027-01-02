@@ -102,7 +102,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: go -C engine/simulator test -count=1 -v -run '^(TestLeaders|TestAccess|TestLeaderChange|TestSilentLeader)$' .
+      - run: go -C engine/simulator test -count=1 -v -run '^(TestCombinedFailures|TestLeaders|TestAccess|TestLeaderChange|TestSilentLeader)$' .
       # The sidecar says which version it is. A release has the number from its tag.
       - run: |
           [ "$GITHUB_REF_TYPE" = tag ] && version=${GITHUB_REF_NAME#v} || version=dev-${GITHUB_SHA::12}
@@ -181,6 +181,7 @@ jobs:
         with:
           persist-credentials: false
       - run: pwsh -File sdk/test.ps1
+      - run: bash tools/release/test-bundle.sh
       - name: Build and test the test application
         run: docker build -f sdk/Dockerfile --target pilot .
       - name: Check published Kotlin API and runtime dependencies

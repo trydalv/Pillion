@@ -161,6 +161,7 @@ These are the limits today, sorted by what happens with them. If you run into on
 
 | Nothing decided yet | How it is today |
 | --- | --- |
+| **Retry history** | In the [round 2 changes](docs/evidence/ASTRA-round-2.md), each subscription remembers up to 1,000 unresolved failed positions across reconnects. Another distinct failure at capacity stops the stream for investigation. |
 | **Slow events** | The sidecar takes up to **500 events** at a time and finishes them before it takes more. After **10 seconds**, or 15 if you set it, unfinished events are delivered again. One that is not finished [three times](docs/evidence/unfinished-events.md) stops the subscription. |
 | **Publishing speed** | It reaches [**77%**](docs/evidence/benchmark-comparison.md#as-fast-as-possible) of a native client's rate. Each stream waits until one batch is confirmed before it sends the next. |
 | **Long Kafka outages** | After about **15 seconds** without Kafka, receipts can be unknown. After about **25 seconds**, events can be delivered again. |

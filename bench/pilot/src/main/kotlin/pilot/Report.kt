@@ -128,8 +128,13 @@ class RunReport(directory: File, private val only: String? = null) : Report(dire
         val open = run.sent - run.confirmed - run.rejected - run.unknown
         line("Sent $sent: ${run.confirmed.cardinality()} PUBLISHED, ${run.rejected.cardinality()} REJECTED, " +
             "${run.unknown.cardinality()} UNKNOWN, ${open.cardinality()} without a receipt")
-        // The limit is 1 MiB. Nothing else here may be rejected.
-        val large = (run.shape.substringAfter('/').toIntOrNull() ?: 0) >= 1_000_000
+        val size = run.shape.substringAfter('/').toIntOrNull() ?: 0
+        val large = size > 1_048_576
+        // C7 has a positive control and a required negative result.
+        if (size == 1_000_000 && run.confirmed != run.sent)
+            line("C7 requires every 1000000-byte event to be published.", false)
+        if (large && run.rejected != run.sent)
+            line("Every oversized payload must be rejected.", false)
         for ((reason, count) in run.reasons) line("$reason: $count", reason.startsWith("UNKNOWN") || large && reason == "REJECTED EVENT_TOO_LARGE")
         if (!run.oddReceipts.isEmpty) show("Receipts that came twice or fit no event", run.oddReceipts)
         if (!run.ended) line("This run has not ended. It still publishes, or its pod was killed.", false)
@@ -156,11 +161,19 @@ class RunReport(directory: File, private val only: String? = null) : Report(dire
             val placed = numbers.filter { place[it] >= 0 }.sortedBy { place[it] }
             show("  Out of order within a partition", early(reader, placed) { (place[it] shr 48).toInt() })
         }
-        val times = LongArray(numbers.size) { reader.firstAt[numbers[it]] }
-        val waits = LongArray(numbers.size) { times[it] - run.sentAt[numbers[it]] }.apply { sort() }
+        // D10 can have millions of entries. Only the percentiles need an array.
+        var first = Long.MAX_VALUE
+        var last = Long.MIN_VALUE
+        val waits = LongArray(numbers.size) {
+            val n = numbers[it]
+            val at = reader.firstAt[n]
+            first = minOf(first, at)
+            last = maxOf(last, at)
+            at - run.sentAt[n]
+        }.apply { sort() }
         fun wait(share: Double) = "%.1f ms".format(Locale.ROOT, waits[(ceil(waits.size * share).toInt() - 1).coerceAtLeast(0)] / 1000.0)
         line("  From publishing to processed: typical ${wait(0.5)}, 99% ${wait(0.99)}, longest ${wait(1.0)}")
-        rate(numbers.size, times.max() - times.min())?.let { line("  Rate: $it") }
+        rate(numbers.size, last - first)?.let { line("  Rate: $it") }
     }
 
     /** Events that arrived before an earlier one of the same group. The [events] are in the right order. */
@@ -206,19 +219,32 @@ class TopicReport(directory: File, private val now: Long = micros()) : Report(di
 
     override fun compare() {
         val events = HashMap<String, Event>()
-        var atEnd = false
+        val files = journals("seen")
+        val latest = files.filter { subject(it) == "native" }.maxByOrNull {
+            it.nameWithoutExtension.substringAfterLast('.').toLongOrNull() ?: 0L
+        }
+        var cutoff: String? = null
+        // Different records may have identical business identities. Count the
+        // native reader's coordinates independently, even across redeliveries.
+        val positions = HashMap<Pair<Int, Long>, BitSet>()
         for ((client, name) in listOf("native", "pillion").withIndex()) {
             var different = 0
             var repeats = 0
-            for (file in journals("seen").filter { subject(it) == name }) {
+            var attempts = 0L
+            for (file in files.filter { subject(it) == name }) {
                 var backlog = name == "native" // until this client has reached the end
                 Journal.read(file) { line ->
-                    if (line[0] == Handler.END) {
-                        backlog = false
-                        atEnd = true
+                    if (line[0] == Handler.END || line[0] == Handler.PENDING) {
+                        backlog = line[0] == Handler.PENDING
+                        if (file == latest) cutoff = if (backlog) null else line.getOrNull(1)?.takeIf { it.isNotBlank() }
                         return@read
                     }
-                    sameVersion(file, line.size == 3)
+                    sameVersion(file, line.size == if (name == "native") 5 else 3)
+                    attempts++
+                    if (name == "native") {
+                        val offset = line[4].toLong()
+                        positions.getOrPut(line[3].toInt() to (offset ushr 16)) { BitSet() }.set((offset and 65535L).toInt())
+                    }
                     val prints = events.getOrPut(line[0]) { Event(if (backlog) 0 else line[2].toLong()) }.prints
                     val print = java.lang.Long.parseUnsignedLong(line[1], 16)
                     if (prints[client].isEmpty()) different++
@@ -226,6 +252,7 @@ class TopicReport(directory: File, private val now: Long = micros()) : Report(di
                     else prints[client] = (prints[client] + print).apply { sort() }
                 }
             }
+            line("Reader $name delivery attempts: $attempts")
             line("Reader $name: $different different events, $repeats repeats", different > 0)
         }
         val (one, both) = events.entries.partition { (_, event) -> event.prints.any { it.isEmpty() } }
@@ -234,12 +261,14 @@ class TopicReport(directory: File, private val now: Long = micros()) : Report(di
         val (new, missing) = one.partition { (_, event) -> now - event.newSince < 10_000_000 }
         show("Read by only one of them", missing)
         if (new.isNotEmpty()) reservation = ", but only one of them has read ${new.size} of the newest events so far. Ask again."
+        line("Native distinct physical positions: ${positions.values.sumOf { it.cardinality().toLong() }}")
+        line("Pillion physical coverage unverified. Compare positions independently for G2.")
+        cutoff?.let { line("Native end offsets (exclusive): $it") }
+        val atEnd = cutoff != null
         line("The native client has ${if (atEnd) "" else "not "}reached the end of the topic.", atEnd)
     }
 
-    /** Names places such as 3/41, for partition 3 and offset 41. Nothing else says anything to the reader. */
     private fun show(what: String, events: List<Map.Entry<String, *>>) {
-        val some = events.asSequence().map { it.key }.filter { '/' in it }.take(5).joinToString()
-        line("$what: ${events.size}" + if (some.isEmpty()) "" else ", such as $some", events.isEmpty())
+        line("$what: ${events.size}", events.isEmpty())
     }
 }

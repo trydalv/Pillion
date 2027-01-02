@@ -235,6 +235,15 @@ func (p *poll) commit(ctx context.Context, c *kgo.Client, s *server, name string
 	})
 }
 
+// Preserve the first terminal handler decision across unrelated transport
+// failures. A caller that requested drain or cancelled owns its shutdown.
+func (s *server) terminal(ctx context.Context, name string, cfg Subscription, state *recoveryState, p *poll, err error) error {
+	if p != nil && p.failure != nil && !p.Draining() && ctx.Err() == nil && interrupted(err) {
+		return s.giveUp(ctx, name, cfg, state, p.failure)
+	}
+	return err
+}
+
 func (s *server) Subscribe(stream pb.EventService_SubscribeServer) (err error) {
 	first, err := stream.Recv()
 	if err != nil {
@@ -285,6 +294,7 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) (err error) {
 	var p *poll
 	broken := false // a failed or stalled send may still run, and another must not overlap
 	defer func() {
+		err = s.terminal(stream.Context(), name, cfg, state, p, err)
 		state.ended(s.metrics, name, err, stream.Context().Err() != nil, time.Now())
 		owner.closing.Store(true)
 		// After an error, events can still wait in the application. Keep it from
@@ -324,7 +334,7 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) (err error) {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if c != nil && check == nil {
+		if c != nil && check == nil && p == nil && capacity.Records > 0 && capacity.BytesLimit > 0 && !owner.closing.Load() {
 			state.recovered(s.metrics, name, time.Now())
 		}
 		if p != nil {
@@ -340,7 +350,7 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) (err error) {
 			}
 			if !time.Now().Before(p.retryAt) && (p.retrying() || p.Done() || p.Stalled() || w.Drained() || time.Since(p.lastCommit) >= 250*time.Millisecond) {
 				// Shutdown and blocked partitions keep their prompt outcome.
-				retry := !owner.closing.Load() && !p.Stalled()
+				retry := !owner.closing.Load() && p.failure == nil
 				if err := p.commit(ctx, c, s, name, state, retry); err == errRetryCommit {
 					continue
 				} else if err != nil {
@@ -352,6 +362,7 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) (err error) {
 					return s.giveUp(ctx, name, cfg, state, p.failure)
 				}
 				if p.Done() {
+					state.progress = true
 					c.AllowRebalance()
 					p = nil
 				}

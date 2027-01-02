@@ -30,6 +30,7 @@ type recoveryState struct {
 	lastFailure string
 	// Set while an event that failed for the last time holds the subscription.
 	blockedAt time.Time
+	progress  bool // A clean page was committed since the last block.
 	// The topic that this stream reads. A new topic can have the name of a deleted one.
 	topicID [16]byte
 	// No new consumer before this time, with OnFailure "wait".
@@ -60,13 +61,14 @@ var waiting = status.Error(codes.Unavailable, "waiting after failed attempts")
 // block records that an event failed for the last time.
 func (r *recoveryState) block(m *telemetry, name string, now time.Time) {
 	r.blockedAt = now
+	r.progress = false
 	m.block(name, 1)
 }
 
 // recovered clears the signal once the stream has worked for a while. The event may
 // also have moved to another pod, which this one cannot see.
 func (r *recoveryState) recovered(m *telemetry, name string, now time.Time) {
-	if !r.blockedAt.IsZero() && now.Sub(r.blockedAt) >= steadyAfter {
+	if r.progress && r.lostAt.IsZero() && !r.blockedAt.IsZero() && now.Sub(r.blockedAt) >= steadyAfter {
 		r.blockedAt = time.Time{}
 		m.block(name, 0)
 	}
@@ -74,12 +76,20 @@ func (r *recoveryState) recovered(m *telemetry, name string, now time.Time) {
 
 // carry remembers the attempts at an event for the next stream. Without that, an
 // event that no stream can finish would start from the beginning each time.
-func (r *recoveryState) carry(record *kgo.Record, tries int) {
-	if r.tried == nil || len(r.tried) >= 1000 { // other pods may finish some of them
+func (r *recoveryState) carry(record *kgo.Record, tries int) bool {
+	if r.tried == nil {
 		r.tried = map[delivery.Position]int{}
 	}
-	r.tried[position(record)] = tries
+	pos := position(record)
+	if _, known := r.tried[pos]; !known && len(r.tried) >= 1000 {
+		// Other pods can finish records. We cannot safely guess which ones.
+		return false
+	}
+	r.tried[pos] = tries
+	return true
 }
+
+var historyFull = status.Error(codes.ResourceExhausted, "retry history full at 1000 positions, check group ownership before restarting the sidecar")
 
 func position(r *kgo.Record) delivery.Position {
 	return delivery.Position{Partition: r.Partition, Offset: r.Offset}
@@ -142,7 +152,9 @@ func (s *server) expired(ctx context.Context, name string, cfg Subscription, sta
 	s.metrics.count(name, "handler", "timeout", 1)
 	state.failed(name, r, decision{tries: oldest.Attempt, reason: "TIMEOUT"}, now)
 	if oldest.Attempt < delivery.MaxAttempts {
-		state.carry(r, oldest.Attempt)
+		if !state.carry(r, oldest.Attempt) {
+			return historyFull
+		}
 		return status.Error(codes.DeadlineExceeded, "poll processing expired")
 	}
 	s.blockEvent(name, state, r, oldest.Attempt, now)
@@ -246,6 +258,8 @@ func (s *server) findTopics(ctx context.Context, name string, cfg Subscription) 
 func (r *recoveryState) started(id [16]byte, now time.Time) {
 	if r.topicID != id {
 		r.topicID, r.tried = id, nil
+		r.breaker = delivery.Breaker{}
+		r.progress = false
 	}
 	if !r.blockedAt.IsZero() {
 		r.blockedAt = now // from here on, the stream has to prove that it recovered
@@ -575,21 +589,22 @@ func (s *server) resolve(ctx context.Context, name string, cfg Subscription, sta
 		state.block(s.metrics, name, now)
 		return s.giveUp(ctx, name, cfg, state, outage)
 	}
-	// Remember every failure now, because this stream can end in many ways. Below, an
-	// event that is finished or stops the subscription is forgotten again.
-	for _, d := range work {
-		if d.result == delivery.Retry || d.result == delivery.Reject {
-			state.carry(p.records[d.index], d.tries)
-		}
-	}
+	// An uncertain write must not discard terminal decisions elsewhere in this
+	// frame. Leave that token unresolved and finish assessing the other results.
+	var pending error
 	for _, d := range work {
 		r, problem := p.records[d.index], ""
 		if d.result == delivery.Reject && quarantines {
 			if err := s.quarantine(ctx, name, cfg, p, d.index, d.tries); err == nil {
 				d.result = delivery.Success
 			} else if problem = quarantineProblem(err); problem == "" {
-				if ctx.Err() != nil || d.tries < delivery.MaxAttempts {
-					return status.Error(codes.Unavailable, "quarantine unconfirmed")
+				if d.tries < delivery.MaxAttempts {
+					if !state.carry(r, d.tries) {
+						pending = historyFull
+					} else if pending == nil {
+						pending = status.Error(codes.Unavailable, "quarantine unconfirmed")
+					}
+					continue
 				}
 				problem = fmt.Sprintf("Kafka did not confirm it in quarantine, %d times", d.tries)
 			}
@@ -611,7 +626,9 @@ func (s *server) resolve(ctx context.Context, name string, cfg Subscription, sta
 			return fmt.Errorf("delivery result: %w", err)
 		} else if d.result == delivery.Success {
 			delete(state.tried, position(r))
+		} else if d.result == delivery.Retry && !state.carry(r, d.tries) {
+			pending = historyFull
 		}
 	}
-	return nil
+	return pending
 }
