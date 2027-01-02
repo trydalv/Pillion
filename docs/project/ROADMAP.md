@@ -4,7 +4,7 @@
 
 Written on 1 January 2027, after [a fresh look at the whole project](../evidence/fresh-look.md). These are plans without dates, not promises. The order matters more than the speed.
 
-**Where Pillion is.** The core does what it promises on local Kafka and on a small Kubernetes cluster: nothing was lost in any test, order holds and it keeps up with a native client when handlers do real work. Four alphas are published. It has not been used by anyone outside the project, run against Confluent Cloud or handled a real workload.
+**Where Pillion is.** The core does what it promises on local Kafka and on a small Kubernetes cluster: nothing was lost in any test, order holds and it keeps up with a native client when handlers do real work. Five alphas are published. It has not been used by anyone outside the project, run against Confluent Cloud or handled a real workload.
 
 **What it should be known for.** A receipt for every event you publish, order per key, a clear stop when something is wrong, and the same behavior in every service. Raw speed is not the goal. An easy start is.
 
@@ -28,9 +28,15 @@ A second reviewer read the whole project. [Each finding, and what became of it](
 - [x] **A test application that cannot pass by mistake** and cannot write to a real topic. [Done](../../bench/pilot/README.md)
 - [x] **A first example that never waits for nothing.** [Done](../../examples/orders/README.md)
 
-## Next: a first pilot
+## Done in alpha 5
 
-The [round 2 follow-up](../evidence/ASTRA-round-2.md) records local fixes and simulator results for concurrent failures, identity handling and pilot reports. The [remaining checks](VERIFICATION.md#round-2-combined-failures) require release CI and isolated staging. These changes are outside the published alpha 4 build.
+A [second round of review](../evidence/ASTRA-round-2.md) looked at what happens when several things fail at once. The [remaining checks](VERIFICATION.md#round-2-combined-failures) need an isolated staging cluster.
+
+- [x] **Keep the last failure of an event**, also when Kafka does not confirm a write for another partition at that moment.
+- [x] **Keep the other retry counts** when one of them changes, and stop when 1,000 are remembered.
+- [x] **Check the signed SDK** before it is uploaded. [Done](../operations/RELEASING.md)
+
+## Next: a first pilot
 
 - [ ] The [tests at work](../operations/WORK-TESTS.md), on a Mac and against Confluent Cloud. What they show decides the order of the rest.
 - [ ] **Schemas without copying fingerprints by hand.** A command that reads the registry and writes that part of the configuration.

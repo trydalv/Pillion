@@ -2,7 +2,7 @@
 
 [![Sidecar checks](https://github.com/trydalv/Pillion/actions/workflows/sidecar.yaml/badge.svg?branch=main)](https://github.com/trydalv/Pillion/actions/workflows/sidecar.yaml?query=branch%3Amain)
 [![Weekly vulnerability scan](https://github.com/trydalv/Pillion/actions/workflows/scan.yaml/badge.svg?branch=main)](https://github.com/trydalv/Pillion/actions/workflows/scan.yaml)
-[![Version 0.1.0-alpha.4](docs/assets/version.svg)](https://github.com/trydalv/Pillion/releases/tag/v0.1.0-alpha.4)
+[![Version 0.1.0-alpha.5](docs/assets/version.svg)](https://github.com/trydalv/Pillion/releases/tag/v0.1.0-alpha.5)
 [![License Apache 2.0](docs/assets/license.svg)](LICENSE)
 
 **Publish to Kafka and process events safely and in order, without putting a Kafka client in your application.**
@@ -161,7 +161,7 @@ These are the limits today, sorted by what happens with them. If you run into on
 
 | Nothing decided yet | How it is today |
 | --- | --- |
-| **Retry history** | In the [round 2 changes](docs/evidence/ASTRA-round-2.md), each subscription remembers up to 1,000 unresolved failed positions across reconnects. Another distinct failure at capacity stops the stream for investigation. |
+| **Retry history** | Each subscription [remembers](docs/evidence/ASTRA-round-2.md) up to 1,000 unresolved failed positions across reconnects. Another distinct failure at capacity stops the stream for investigation. |
 | **Slow events** | The sidecar takes up to **500 events** at a time and finishes them before it takes more. After **10 seconds**, or 15 if you set it, unfinished events are delivered again. One that is not finished [three times](docs/evidence/unfinished-events.md) stops the subscription. |
 | **Publishing speed** | It reaches [**77%**](docs/evidence/benchmark-comparison.md#as-fast-as-possible) of a native client's rate. Each stream waits until one batch is confirmed before it sends the next. |
 | **Long Kafka outages** | After about **15 seconds** without Kafka, receipts can be unknown. After about **25 seconds**, events can be delivered again. |
@@ -223,17 +223,17 @@ Use the same version of both parts.
 
 ```kotlin
 dependencies {
-    implementation("io.github.trydalv:pillion-kotlin:0.1.0-alpha.4")
+    implementation("io.github.trydalv:pillion-kotlin:0.1.0-alpha.5")
 }
 ```
 
 **The sidecar image** is on GitHub's container registry. It runs on Linux, on x86-64 and ARM processors. Docker picks the right one.
 
 ```bash
-docker pull ghcr.io/trydalv/pillion:0.1.0-alpha.4
+docker pull ghcr.io/trydalv/pillion:0.1.0-alpha.5
 ```
 
-The sidecar needs a configuration that names your topics, consumer groups and schemas. Start from the [Kubernetes template](deployment/confluent/README.md) and pin the image by the digest in the [release notes](https://github.com/trydalv/Pillion/releases/tag/v0.1.0-alpha.4).
+The sidecar needs a configuration that names your topics, consumer groups and schemas. Start from the [Kubernetes template](deployment/confluent/README.md) and pin the image by the digest in the [release notes](https://github.com/trydalv/Pillion/releases/tag/v0.1.0-alpha.5).
 
 ## Try it
 
