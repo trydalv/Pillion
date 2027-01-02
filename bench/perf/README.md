@@ -21,9 +21,10 @@ Look for **Verified both workers**. Keep the matching log and CSV under `bench/p
 .\bench\perf\test.ps1 -Count 65536 -Rate 5000 -Partitions 12 -SlowEvery 500 -SlowMs 25
 .\bench\perf\test.ps1 -Count 8192 -Partitions 12 -Callers 32
 .\bench\perf\test.ps1 -Count 32768 -Rate 1000 -Partitions 12 -Concurrency 64 -Even
+.\bench\perf\test.ps1 -Count 262144 -Partitions 12 -Concurrency 64 -Streams 16 -EventBytes 1000
 ```
 
-Choose rates from pilot measurements. Reverse client order to check for broker warm-up effects. Use 3-10 measured runs and 64-262144 records in multiples of 64. A positive rate schedules bursts of 64 against a monotonic clock. With `-Even` the events come one by one at equal distances instead. `-LingerMs` sets how long the SDK waits to fill a batch. Pacing waits run on the IO dispatcher so the receipt loop can continue. Late submissions retain their original due time. This bounded producer can fall behind. Inspect schedule delay and achieved rate before comparing latencies. A zero rate timestamps individual submissions as the producer accepts work, so it cannot reveal a growing upstream queue.
+Choose rates from pilot measurements. Reverse client order to check for broker warm-up effects. Use 3-10 measured runs and 64-262144 records in multiples of 64. A positive rate schedules bursts of 64 against a monotonic clock. With `-Even` the events come one by one at equal distances instead. `-LingerMs` sets how long the SDK waits to fill a batch. Pacing waits run on the IO dispatcher so the receipt loop can continue. Late submissions retain their original due time. This bounded producer can fall behind. Inspect schedule delay and achieved rate before comparing latencies. With `-Streams`, nobody waits for earlier events. The SDK uses that many streams, and the native producer sends as fast as it can with batches of up to 128 KiB. Without it, both wait after every 64 events, which holds the native producer back. `-EventBytes` adds a text of that length to every event, half of it random. A zero rate timestamps individual submissions as the producer accepts work, so it cannot reveal a growing upstream queue.
 
 With `-Ordering key`, both clients handle one event per key at a time. The events rotate through 256 keys. `-HotKey` gives them all the same key, so they run one after another.
 
