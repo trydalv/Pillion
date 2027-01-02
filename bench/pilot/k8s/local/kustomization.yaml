@@ -3,6 +3,17 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: pillion-test
 resources: [../base, kafka.yaml]
+patches:
+  # Not in the base, because the published 0.1.0-alpha.5 does not know this check. The
+  # publisher has the same configuration but opens no subscription, so it must not use it.
+  - target: {kind: Deployment, name: pilot-consumer}
+    patch: |
+      - op: add
+        path: /spec/template/spec/initContainers/0/readinessProbe
+        value:
+          exec: {command: ["/sidecar", "-action=ready", "/etc/sidecar/sidecar.json"]}
+          timeoutSeconds: 4
+          periodSeconds: 2
 configMapGenerator:
   - name: pilot-sidecar
     files: [sidecar.json]

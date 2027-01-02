@@ -325,6 +325,8 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) (err error) {
 	if err := stream.Send(&pb.SubscribeResponse{Frame: &pb.SubscribeResponse_Opened{Opened: opened}}); err != nil {
 		return err
 	}
+	s.setOpen(name, true)
+	defer s.setOpen(name, false)
 	ch := make(chan input, 1)
 	go receive(ctx, stream, ch)
 	stop := s.stop

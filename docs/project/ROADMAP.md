@@ -41,11 +41,14 @@ A [second round of review](../evidence/ASTRA-round-2.md) looked at what happens 
 - [ ] The [tests at work](../operations/WORK-TESTS.md), on a Mac and against Confluent Cloud. What they show decides the order of the rest.
 - [ ] **Schemas without copying fingerprints by hand.** A command that reads the registry and writes that part of the configuration.
 - [ ] **Generated Avro classes** as handler types, without writing a mapping.
-- [ ] **Help with the first application:** a way to test handlers without Kafka, a readiness check to copy, and a guide for moving a running consumer over and back.
+- [ ] **Help with the first application:** a way to test handlers without Kafka, and a guide for moving a running consumer over and back.
 - [ ] **Waiting events per partition** as a metric.
-- [ ] **An alert for a subscription that cannot work.** While Kafka cannot be reached, or when the schemas differ, only the log says so. The signal for a blocked subscription should cover both, and also a subscription that [does not come back after an upgrade](../evidence/sidecar-upgrades.md#a-failed-upgrade-can-look-healthy).
+- [x] **An alert for a subscription that is not open**, because the schemas differ or because it does not come back after an upgrade. [Done](../evidence/alerts.md#a-subscription-that-does-not-come-back)
+- [ ] **An alert while Kafka cannot be reached.** Only the log says so.
+- [ ] **A rollout that stops by itself** when a new pod does not open its subscription. [Built and tested without a cluster](../evidence/worker-readiness.md). The [rehearsal](../../bench/pilot/rehearse.sh) now tries it on Kubernetes and has to pass once.
+- [x] **One function for a whole worker** in the SDK, with an orderly stop and an exit code. [Done](../evidence/worker-readiness.md)
 - [ ] **Reconnect sooner.** After a long interruption, the SDK can [wait half a minute](../evidence/sidecar-upgrades.md#reconnecting-takes-too-long) although the sidecar is back.
-- [ ] **Upgrade and go back with every change.** [By hand it works](../evidence/sidecar-upgrades.md) between real releases. The rehearsal should do it while events flow. Also write down which versions of the SDK and the sidecar work together. This and the two points above come before the tests F4 to F6 at work. [The whole proposal](../design/SIDECAR-UPGRADES.md)
+- [ ] **Upgrade and go back with every change.** [By hand it works](../evidence/sidecar-upgrades.md) between real releases. The rehearsal should do it while events flow. Also write down which versions of the SDK and the sidecar work together. This, the rollout that stops by itself and the faster reconnect come before the tests F4 to F6 at work. [The whole proposal](../design/SIDECAR-UPGRADES.md)
 - [ ] **Slow handlers.** A time limit per event instead of one for up to 500 events together.
 - [ ] **Newer platforms:** Kafka 4 in the regular checks, and the SDK for Java 17.
 - [ ] **Another pair of eyes.** Somebody who did not build Pillion follows the guide alone, and somebody reads the delivery code.

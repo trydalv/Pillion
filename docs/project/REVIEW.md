@@ -27,7 +27,7 @@
 
 At review time, [Messaging.kt](../../sdk/kotlin/src/main/kotlin/pillion/Messaging.kt) returned normally after a server-initiated drain. A new stream racing the previous consumer's cleanup could receive ALREADY_EXISTS. The [worker](../../deployment/confluent/worker.yaml) checks local gRPC health and has no application readiness check. A long-lived application could stay up without its required subscription. The local baseline reproduced this risk. No production incident was reported.
 
-The SDK now reopens after peer drain unless the application is stopping. The engine distinguishes a retiring consumer from a live competitor. The [Kotlin example](../../sdk/README.md#supervise-a-worker) shows how to observe terminal failures and bound shutdown. A pilot still needs application readiness and an operator signal for a lost required subscription, along with evidence of progress when a backlog exists.
+The SDK now reopens after peer drain unless the application is stopping. The engine distinguishes a retiring consumer from a live competitor. [`runWorker`](../../sdk/README.md#run-a-worker) ends the process after a terminal failure and bounds shutdown. The sidecar [reports a lost subscription](../evidence/worker-readiness.md) to Kubernetes. A pilot still needs evidence of progress when a backlog exists.
 
 The [stall rule](../../deployment/observability/rules.yaml) needs positive in-flight work. A closed stream has zero. A single handler success can also mask one stalled partition. Monitor required subscription state and independent group progress alongside the existing counters. A healthy idle replica can own no partitions.
 

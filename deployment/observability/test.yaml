@@ -19,6 +19,18 @@ tests:
       # A topic that is missing for four minutes.
       - series: 'sidecar_events_total{namespace="dev",workload="worker",pod="a",binding="payments",operation="publish_problem",result="refused"}'
         values: '0 5 10 15 20 20x10'
+      # Pod a says itself that it has stopped. Pod d reconnects within a minute. Pod e is
+      # new and does not open its subscription until a repair at 6m. Pod g only publishes.
+      - series: 'sidecar_streams{namespace="dev",workload="worker",pod="a",binding="orders",direction="subscribe"}'
+        values: '1 1 0 0 0 1 1'
+      - series: 'sidecar_streams{namespace="dev",workload="worker",pod="d",binding="orders",direction="subscribe"}'
+        values: '1 1 0 0 1 1 1'
+      - series: 'sidecar_streams{namespace="dev",workload="worker",pod="e",binding="orders",direction="subscribe"}'
+        values: '_ 0 0 0 0 0 1'
+      - series: 'sidecar_subscription_blocked{namespace="dev",workload="worker",pod="e",binding="orders"}'
+        values: '_ 0 0 0 0 0 0'
+      - series: 'sidecar_streams{namespace="dev",workload="worker",pod="g",binding="orders",direction="publish"}'
+        values: '0x6'
       - series: 'up{job="pillion",pod="c"}'
         values: '1 0 0 0 0 1'
     alert_rule_test:
@@ -36,6 +48,24 @@ tests:
         exp_alerts: *blocked
       - eval_time: 6m
         alertname: SidecarSubscriptionBlocked
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: SidecarSubscriptionNotOpen
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: SidecarSubscriptionNotOpen
+        exp_alerts: &closed
+          - exp_labels: {namespace: dev, workload: worker, pod: e, binding: orders, direction: subscribe, severity: warning}
+            exp_annotations:
+              summary: e has not opened orders. Check the log of the application, and look for subscription_stopped in that of the sidecar
+      - eval_time: 4m
+        alertname: SidecarSubscriptionNotOpen
+        exp_alerts: *closed
+      - eval_time: 5m
+        alertname: SidecarSubscriptionNotOpen
+        exp_alerts: *closed
+      - eval_time: 6m
+        alertname: SidecarSubscriptionNotOpen
         exp_alerts: []
       - eval_time: 3m
         alertname: SidecarRecoveryRequired

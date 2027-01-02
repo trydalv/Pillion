@@ -151,7 +151,7 @@ These are the limits today, sorted by what happens with them. If you run into on
 | Next, before a first pilot | How it is today |
 | --- | --- |
 | **Proof in production** | It has not run with real users. It has run [on a small Kubernetes cluster](docs/evidence/kubernetes.md), but the Confluent Cloud login, its [template](deployment/confluent/README.md) and [autoscaling](#autoscaling) have not been tried on a live one. |
-| **A clear sign of a failed upgrade** | Going to a new version and back [lost nothing](docs/evidence/sidecar-upgrades.md) between real releases on simulated Kafka. But a subscription that does not come back [can go unnoticed](docs/evidence/sidecar-upgrades.md#a-failed-upgrade-can-look-healthy). |
+| **A clear sign of a failed upgrade** | Going to a new version and back [lost nothing](docs/evidence/sidecar-upgrades.md) between real releases on simulated Kafka. But with 0.1.0-alpha.5, a pod whose subscription does not come back [still looks healthy](docs/evidence/sidecar-upgrades.md#a-failed-upgrade-can-look-healthy) to Kubernetes. The next release has a [check that stops the rollout](docs/evidence/worker-readiness.md). An [alert](docs/evidence/alerts.md#a-subscription-that-does-not-come-back) reports it after about three minutes. |
 
 | Later | How it is today |
 | --- | --- |
@@ -194,7 +194,7 @@ The hope is that a team can start with Pillion on its own, and that it comes clo
 
 - Less setup for schemas, and help with testing and with moving a running consumer
 - More time for slow handlers
-- An alert for a subscription that cannot reach Kafka or does not come back after an upgrade
+- An alert for a subscription that cannot reach Kafka
 
 **Later**
 
