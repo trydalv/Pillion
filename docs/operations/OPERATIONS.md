@@ -139,8 +139,10 @@ The platform updates the sidecar and each team updates its SDK, so the two diffe
 
 | SDK | Sidecar | Tried |
 | --- | --- | --- |
-| The next version | 0.1.0-alpha.5 | [With every change to the code](../evidence/sidecar-upgrades.md#with-every-change), on Kubernetes while events flow |
-| 0.1.0-alpha.5 | The next version | The same |
+| The next version | 0.1.0-alpha.6 | [With every change to the code](../evidence/sidecar-upgrades.md#with-every-change), on Kubernetes while events flow |
+| 0.1.0-alpha.6 | The next version | The same |
+| alpha.6 | alpha.5 | The same, [before the release](../evidence/release-review-6.md#compatibility) |
+| alpha.5 | alpha.6 | The same |
 | alpha.4 | alpha.2 to alpha.5, and alpha.1 in strict order | [Once](../evidence/sidecar-upgrades.md#results), on simulated Kafka |
 | alpha.3 | alpha.3 and alpha.4 | The same |
 

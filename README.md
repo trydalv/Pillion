@@ -2,7 +2,7 @@
 
 [![Sidecar checks](https://github.com/trydalv/Pillion/actions/workflows/sidecar.yaml/badge.svg?branch=main)](https://github.com/trydalv/Pillion/actions/workflows/sidecar.yaml?query=branch%3Amain)
 [![Weekly vulnerability scan](https://github.com/trydalv/Pillion/actions/workflows/scan.yaml/badge.svg?branch=main)](https://github.com/trydalv/Pillion/actions/workflows/scan.yaml)
-[![Version 0.1.0-alpha.5](docs/assets/version.svg)](https://github.com/trydalv/Pillion/releases/tag/v0.1.0-alpha.5)
+[![Version 0.1.0-alpha.6](docs/assets/version.svg)](https://github.com/trydalv/Pillion/releases/tag/v0.1.0-alpha.6)
 [![License Apache 2.0](docs/assets/license.svg)](LICENSE)
 
 **Publish to Kafka and process events safely and in order, without putting a Kafka client in your application.**
@@ -238,17 +238,17 @@ Use the same version of both parts. The SDK needs JDK 21. The image runs on Linu
 
 ```kotlin
 dependencies {
-    implementation("io.github.trydalv:pillion-kotlin:0.1.0-alpha.5")
+    implementation("io.github.trydalv:pillion-kotlin:0.1.0-alpha.6")
 }
 ```
 
 ```bash
-docker pull ghcr.io/trydalv/pillion:0.1.0-alpha.5
+docker pull ghcr.io/trydalv/pillion:0.1.0-alpha.6
 ```
 
 **Try it first.** The [orders example](examples/orders/README.md) starts Kafka and Pillion with one command, and the application runs in your editor. Continue with the [SDK guide](sdk/README.md).
 
-**In a cluster**, start from the [Kubernetes template](deployment/confluent/README.md) and pin the image by the digest in the [release notes](https://github.com/trydalv/Pillion/releases/tag/v0.1.0-alpha.5). There is also an optional template for [autoscaling](deployment/scaled/README.md) by the number of waiting events. It has not been tried on a live cluster.
+**In a cluster**, start from the [Kubernetes template](deployment/confluent/README.md) and pin the image by the digest in the [release notes](https://github.com/trydalv/Pillion/releases/tag/v0.1.0-alpha.6). There is also an optional template for [autoscaling](deployment/scaled/README.md) by the number of waiting events. It has not been tried on a live cluster.
 
 ## Alternatives
 

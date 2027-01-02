@@ -135,6 +135,13 @@ spec:
             timeoutSeconds: 4
             periodSeconds: 5
             failureThreshold: 12
+          # The publisher has the same configuration but opens no subscription, so it must
+          # not use this check.
+          readinessProbe:
+            exec:
+              command: ["/sidecar", "-action=ready", "/etc/sidecar/sidecar.json"]
+            timeoutSeconds: 4
+            periodSeconds: 2
           volumeMounts:
             - name: config
               mountPath: /etc/sidecar

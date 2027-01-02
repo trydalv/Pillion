@@ -4,7 +4,7 @@
 
 Written on 1 January 2027, after [a fresh look at the whole project](../evidence/fresh-look.md). These are plans without dates, not promises. The order matters more than the speed.
 
-**Where Pillion is.** The core does what it promises on local Kafka and on a small Kubernetes cluster: nothing was lost in any test, order holds and it keeps up with a native client when handlers do real work. Five alphas are published. It has not been used by anyone outside the project, run against Confluent Cloud or handled a real workload.
+**Where Pillion is.** The core does what it promises on local Kafka and on a small Kubernetes cluster: nothing was lost in any test, order holds and it keeps up with a native client when handlers do real work. Six alphas are published. It has not been used by anyone outside the project, run against Confluent Cloud or handled a real workload.
 
 **What it should be known for.** A receipt for every event you publish, order per key, a clear stop when something is wrong, and the same behavior in every service. Raw speed is not the goal. An easy start is.
 
@@ -36,6 +36,16 @@ A [second round of review](../evidence/ASTRA-round-2.md) looked at what happens 
 - [x] **Keep the other retry counts** when one of them changes, and stop when 1,000 are remembered.
 - [x] **Check the signed SDK** before it is uploaded. [Done](../operations/RELEASING.md)
 
+## Done in alpha 6
+
+Subscriptions [recover or say so](../../README.md#subscriptions-that-recover-or-say-so), and every change is tested with an upgrade and the way back.
+
+- [x] **An alert for a subscription that is not open**, because the schemas differ or because it does not come back after an upgrade. [Done](../evidence/alerts.md#a-subscription-that-does-not-come-back)
+- [x] **A rollout that stops by itself** when a new pod does not open its subscription. [Done](../evidence/worker-readiness.md#on-kubernetes), and the [rehearsal](../../bench/pilot/rehearse.sh) repeats it for every change to the code.
+- [x] **One function for a whole worker** in the SDK, with an orderly stop and an exit code. [Done](../evidence/worker-readiness.md)
+- [x] **Reconnect sooner** after a long interruption, and also after a sidecar that was killed. [Done](../evidence/reconnecting.md)
+- [x] **Upgrade and go back with every change.** The rehearsal does it [while events flow](../evidence/sidecar-upgrades.md#with-every-change), from the last release to the new version and back. We also wrote down [which versions work together](../operations/OPERATIONS.md#which-versions-work-together). The tests F4 to F6 at work come next. [The whole proposal](../design/SIDECAR-UPGRADES.md)
+
 ## Next: a first pilot
 
 - [ ] The [tests at work](../operations/WORK-TESTS.md), on a Mac and against Confluent Cloud. What they show decides the order of the rest.
@@ -43,12 +53,7 @@ A [second round of review](../evidence/ASTRA-round-2.md) looked at what happens 
 - [ ] **Generated Avro classes** as handler types, without writing a mapping.
 - [ ] **Help with the first application:** a way to test handlers without Kafka, and a guide for moving a running consumer over and back.
 - [ ] **Waiting events per partition** as a metric.
-- [x] **An alert for a subscription that is not open**, because the schemas differ or because it does not come back after an upgrade. [Done](../evidence/alerts.md#a-subscription-that-does-not-come-back)
 - [ ] **An alert while Kafka cannot be reached.** Only the log says so.
-- [x] **A rollout that stops by itself** when a new pod does not open its subscription. [Done](../evidence/worker-readiness.md#on-kubernetes), and the [rehearsal](../../bench/pilot/rehearse.sh) repeats it for every change to the code.
-- [x] **One function for a whole worker** in the SDK, with an orderly stop and an exit code. [Done](../evidence/worker-readiness.md)
-- [x] **Reconnect sooner** after a long interruption, and also after a sidecar that was killed. [Done](../evidence/reconnecting.md)
-- [x] **Upgrade and go back with every change.** The rehearsal does it [while events flow](../evidence/sidecar-upgrades.md#with-every-change), from the last release to the new version and back. We also wrote down [which versions work together](../operations/OPERATIONS.md#which-versions-work-together). The tests F4 to F6 at work come next. [The whole proposal](../design/SIDECAR-UPGRADES.md)
 - [ ] **Slow handlers.** A time limit per event instead of one for up to 500 events together.
 - [ ] **Newer platforms:** Kafka 4 in the regular checks, and the SDK for Java 17.
 - [ ] **Another pair of eyes.** Somebody who did not build Pillion follows the guide alone, and somebody reads the delivery code.

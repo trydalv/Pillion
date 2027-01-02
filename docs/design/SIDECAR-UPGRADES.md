@@ -23,8 +23,8 @@ The numbers come from [local trials](../evidence/sidecar-upgrades.md#results), n
 
 In this order:
 
-1. **Notice a subscription that is not open.** Up to alpha.5, an application can [receive nothing](../evidence/sidecar-upgrades.md#a-failed-upgrade-can-look-healthy) while its pod passes the health check, so a rollout goes on and replaces every pod. Now the sidecar can [say that a subscription is missing](../evidence/worker-readiness.md), which keeps the old pods, and `runWorker` ends an application whose subscription has failed. An [alert](../evidence/alerts.md#a-subscription-that-does-not-come-back) covers what happens later. This comes with alpha.6.
-2. **Reconnect sooner.** Up to alpha.5, the SDK [waits too long](../evidence/sidecar-upgrades.md#reconnecting-takes-too-long) after a long interruption until it tries again. Now it [tries every second](../evidence/reconnecting.md), also in applications that only publish. This comes with alpha.6.
+1. **Notice a subscription that is not open.** Up to alpha.5, an application can [receive nothing](../evidence/sidecar-upgrades.md#a-failed-upgrade-can-look-healthy) while its pod passes the health check, so a rollout goes on and replaces every pod. Now the sidecar can [say that a subscription is missing](../evidence/worker-readiness.md), which keeps the old pods, and `runWorker` ends an application whose subscription has failed. An [alert](../evidence/alerts.md#a-subscription-that-does-not-come-back) covers what happens later. Alpha.6 has it.
+2. **Reconnect sooner.** Up to alpha.5, the SDK [waits too long](../evidence/sidecar-upgrades.md#reconnecting-takes-too-long) after a long interruption until it tries again. Now it [tries every second](../evidence/reconnecting.md), also in applications that only publish. Alpha.6 has it.
 3. **Upgrade and go back in the regular checks.** Done. The [rehearsal](../../bench/pilot/rehearse.sh) starts with the last release, changes to the new version and goes back, all [while events flow](../evidence/sidecar-upgrades.md#with-every-change).
 4. **Say which versions work together.** [Done](../operations/OPERATIONS.md#which-versions-work-together): every release should work with the one before it, in both directions, and its notes name any exception. The rehearsal also tries both mixed pairs.
 
@@ -46,7 +46,7 @@ Then run the tests at work [F4 to F6](../operations/WORK-TESTS.md#f-operation) w
 | A new schema version | Change the application and its sidecar in the same commit, because they compare their schemas. Every reader needs the new version before the first event is written with it, and as long as such events remain, also after going back. |
 | The order of a subscription | The SDK may have to come first. See [switching to order per key](../operations/OPERATIONS.md#replay-upgrades-and-rollback). |
 | Credentials | Add the new ones, roll out, then remove the old ones. After that, you cannot go back to a version that needs them. |
-| How a group shares its partitions | All five alphas do it the same way. A release that changes it needs its own steps, because old and new pods have to agree in between. |
+| How a group shares its partitions | All six alphas do it the same way. A release that changes it needs its own steps, because old and new pods have to agree in between. |
 | Another topic, group, `Source` or cluster | This is a [move](../operations/MIGRATIONS.md), not an upgrade. |
 
 Going back does not take back published events or the work of a handler. An older application can also lose something in newer events. In [our test](../evidence/compatibility.md) it read them, but without the currency.

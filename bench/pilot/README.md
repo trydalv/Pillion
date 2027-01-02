@@ -24,7 +24,7 @@ docker build -f deployment/confluent/Dockerfile -t pillion:local .
 docker build -f sdk/Dockerfile --target pilot -t pillion-pilot:local .
 ```
 
-The second image uses the SDK of your copy of this repository. To use a released SDK from Maven Central instead, add `--build-arg SDK_VERSION=0.1.0-alpha.5`.
+The second image uses the SDK of your copy of this repository. To use a released SDK from Maven Central instead, add `--build-arg SDK_VERSION=0.1.0-alpha.6`.
 
 With kind, also load them into the cluster:
 
@@ -47,7 +47,7 @@ kubectl apply -k bench/pilot/k8s/local
 1. Register [1.avsc](schemas/1.avsc) and then [2.avsc](schemas/2.avsc) as versions 1 and 2 of the subject `pillion-test-value`, with the commands below or your own tools. Do not change the files. The sidecar checks that the registry returns exactly this text.
 2. Replace every name with `replace` in `sidecar.json`, `kustomization.yaml` and `credentials.yaml`. In `SCHEMA_IDS`, `1=100001` means that version 1 has the ID 100001 in the registry.
 3. Create the two [Secrets](../../deployment/confluent/README.md#replace-at-work) in the namespace.
-4. Build the pilot with the matching released SDK. For alpha 5 use `docker build -f sdk/Dockerfile --target pilot --build-arg SDK_VERSION=0.1.0-alpha.5 -t pillion-pilot:local .` from the project root. Publish it to your approved test registry following your usual process.
+4. Build the pilot with the matching released SDK. For alpha 6 use `docker build -f sdk/Dockerfile --target pilot --build-arg SDK_VERSION=0.1.0-alpha.6 -t pillion-pilot:local .` from the project root. Publish it to your approved test registry following your usual process.
 5. Set the overlay's two image digests and the pilot registry. Run `kubectl kustomize .` in the private overlay. Check both sidecars and all three applications for the expected digests. Stop if any placeholder or local tag remains. After deployment compare the actual pod image IDs with the selected builds.
 
 These commands register a schema. Run them from `bench/pilot/schemas`, first for `1.avsc` and then for `2.avsc`, with your own address and key. `curl` asks for the secret, so it does not end up in your shell history. The answer contains the ID for `SCHEMA_IDS`.
