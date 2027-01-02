@@ -45,5 +45,5 @@ func TestProbe(t *testing.T) {
 	g := s.rpc()
 	go g.Serve(l)
 	defer g.Stop()
-	check(t, probe(l.Addr().String()))
+	check(t, probe(l.Addr().String(), ""))
 }

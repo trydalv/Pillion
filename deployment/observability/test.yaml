@@ -55,7 +55,7 @@ tests:
       - eval_time: 3m
         alertname: SidecarSubscriptionNotOpen
         exp_alerts: &closed
-          - exp_labels: {namespace: dev, workload: worker, pod: e, binding: orders, direction: subscribe, severity: critical}
+          - exp_labels: {namespace: dev, workload: worker, pod: e, binding: orders, direction: subscribe, severity: warning}
             exp_annotations:
               summary: e has not opened orders. Check the log of the application, and look for subscription_stopped in that of the sidecar
       - eval_time: 4m

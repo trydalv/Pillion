@@ -47,7 +47,7 @@ The engine commits the last successful record in each contiguous partition prefi
 
 A client drain stops new dispatch and permits outstanding results. The SDK can return events that no handler has seen, which uses no retry. Unsent records and unresolved retries replay on the next subscription. SIGTERM requests subscriber drain and gives gRPC 15 seconds before forced stop. Idle publishers should send drain before shutdown. Missing receipts remain uncertain.
 
-The engine holds the subscription name through consumer close. A second live owner gets ALREADY_EXISTS. During drain or after RPC cancellation the engine returns UNAVAILABLE until cleanup completes. The [Kotlin SDK](../sdk/README.md#supervise-a-worker) reopens after a sidecar drain. To pause longer than a page budget, drain the client and reopen later. Setting credit to zero mid-page leaves the original deadline in force. See [restart and pause results](../docs/evidence/lifecycle.md).
+The engine holds the subscription name through consumer close. A second live owner gets ALREADY_EXISTS. During drain or after RPC cancellation the engine returns UNAVAILABLE until cleanup completes. The [Kotlin SDK](../sdk/README.md#subscribe-in-an-application-that-does-more) reopens after a sidecar drain. To pause longer than a page budget, drain the client and reopen later. Setting credit to zero mid-page leaves the original deadline in force. See [restart and pause results](../docs/evidence/lifecycle.md).
 
 ## Limits to qualify
 

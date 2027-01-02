@@ -5,7 +5,9 @@ metadata:
 spec:
   # Set replicas in your environment overlay only after preflight.
   replicas: 0
-  minReadySeconds: 10
+  # A missing topic ends a subscription about ten seconds after it opened. A new pod
+  # has to stay ready for longer than that before it replaces an old one.
+  minReadySeconds: 30
   progressDeadlineSeconds: 600
   strategy:
     type: RollingUpdate
@@ -51,17 +53,24 @@ spec:
             limits:
               cpu: "1"
               memory: 512Mi
+          # The application starts after this one, so it must not wait for a subscription.
           startupProbe:
             exec:
               command: ["/sidecar", "-action=probe", "/etc/sidecar/sidecar.json"]
             timeoutSeconds: 4
             periodSeconds: 5
             failureThreshold: 12
+          # Passes only while the application has every configured subscription open.
+          # Without that, a rollout stops and the old pods go on. Needs a sidecar
+          # after 0.1.0-alpha.5.
           readinessProbe:
             exec:
-              command: ["/sidecar", "-action=probe", "/etc/sidecar/sidecar.json"]
+              command: ["/sidecar", "-action=ready", "/etc/sidecar/sidecar.json"]
             timeoutSeconds: 4
-            periodSeconds: 10
+            # Two failures in a row, so that the pod stops being ready well within
+            # minReadySeconds, even if the application itself stays alive.
+            periodSeconds: 5
+            failureThreshold: 2
           volumeMounts:
             - name: config
               mountPath: /etc/sidecar

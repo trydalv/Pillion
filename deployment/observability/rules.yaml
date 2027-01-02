@@ -24,7 +24,7 @@ groups:
           sidecar_subscription_blocked > 0
         for: 2m
         labels:
-          severity: critical
+          severity: warning
         annotations:
           summary: "{{ $labels.pod }} has not opened {{ $labels.binding }}. Check the log of the application, and look for subscription_stopped in that of the sidecar"
       - alert: SidecarDeliveryStalled

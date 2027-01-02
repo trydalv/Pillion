@@ -48,11 +48,27 @@ See the [matching KEDA overlay and fixed-count rollback](../../deployment/scaled
 - On application drain, the SDK stops taking new work, requests stream drain and returns events that no handler has started. Only running handlers need time to finish. Keep publication open for finishing handlers within the remaining deadline. Flush receipts, commit safe progress, leave groups and close clients. Reserve time in the pod grace period. An abrupt kill must still recover safely.
 - Reuse Kafka clients. Estimate fleet costs with replicas × active subscriptions and measured broker connections per client, including deployment surge. Check the actual Confluent Cloud tier's throughput, connection, request and message limits. Stagger rollouts and jitter retries.
 
-### What readiness currently proves
+### What readiness proves
 
-The worker template checks local gRPC health. It has no application readiness probe. The sidecar can report SERVING before Kafka assigns partitions, after a required subscription exits or during a broker outage. Registry resolution happens at startup, so an unavailable registry can block a replacement pod even while old pods continue with pinned mappings.
+*The check `ready` is not in 0.1.0-alpha.5. An older sidecar answers it with `unknown action`, so a pod that uses it never becomes ready. Change the image first, or both together.*
 
-Use the Kotlin [subscription state example](../../sdk/README.md#supervise-a-worker) for the application readiness check. Declare the required names in the application. A missing name, CONNECTING, DRAINING, RECONNECTING, FAILED or STOPPED means that stream is unavailable. Report terminal failure immediately. Treat reconnecting as recoverable and observe its duration. Keep broker outages out of liveness probes. A service may keep endpoints with independent capabilities available.
+The sidecar has two checks. Kubernetes runs them in its container.
+
+| Command | Passes when | Use it for |
+| --- | --- | --- |
+| `/sidecar -action=probe …` | The sidecar answers | `startupProbe`. The application starts after it, so it must not wait for a subscription. |
+| `/sidecar -action=ready …` | The application has **every** configured subscription open, or none is configured | `readinessProbe`. A rollout then waits until the new version has opened them. |
+
+The [worker template](../../deployment/confluent/worker.yaml) uses both. Kubernetes counts a pod as ready only if its sidecar is. So a version that cannot open its subscriptions does not replace the old one.
+
+- **Ready does not mean that Kafka works.** A worker that starts without Kafka is ready. One that loses Kafka stops being ready once, after about 35 seconds and [for about half a minute](../evidence/worker-readiness.md#what-we-tried), and then opens its subscription again. Nothing restarts because of that.
+- **A missing topic shows late.** The sidecar waits about ten seconds for it, and the pod is ready in the meantime. So the template sets `minReadySeconds` to 30. Keep it above 20.
+- **Every configured subscription counts.** Leave out what an application does not use. One that only publishes has none and is always ready.
+- **Do not use it for `livenessProbe`.** Kubernetes would restart the sidecar because of a problem in the application.
+- **If the application also answers requests** through a Service, an interrupted subscription takes the pod out of that Service for a moment. Keep `-action=probe` there if the two should not depend on each other, and watch the alert.
+- **With `OnFailure` set to `wait`**, the subscription opens for a moment at each new attempt. Without `minReadySeconds`, that moment would be enough for a rollout to go on.
+
+An application that only handles events should use [`runWorker`](../../sdk/README.md#run-a-worker). It ends when a subscription fails, so Kubernetes starts it again.
 
 OPEN confirms a stream handshake. An idle replica may have no partition assigned. For a nonempty backlog compare per-partition committed offsets with broker log end and retention headroom. Alert when a required handler disappears even if in-flight work falls to zero. Verify the [lifecycle scenarios](../project/VERIFICATION.md#subscription-lifecycle) before relying on readiness to gate rollout.
 
@@ -67,7 +83,7 @@ Export Prometheus metrics, structured Go logs and OpenTelemetry traces. Propagat
 | Lag or oldest unprocessed age rising | Compare handler latency, retries, credits, hot partitions and broker throttling. Escalate before retention is exhausted. |
 | No progress on one ordered partition | Identify the failing record via authorized metadata. Repair the handler or dependency. Resume under the agreed ordering policy. |
 | `sidecar_subscription_blocked` is 1 | The subscription stopped or waits. Read the reason in the log line `subscription_stopped` or `subscription_waiting`. |
-| `SidecarSubscriptionNotOpen` fires | The pod runs, but its application has not had the subscription open for two minutes. Stop a rollout that is going on. Read the error in the log of the application and `subscription_stopped` in that of the sidecar. Correct the cause and restart the application, because a new sidecar alone does not start the subscription again. |
+| `SidecarSubscriptionNotOpen` fires | The pod runs, but its application has not had the subscription open for two minutes. Stop a rollout that is going on. Read the error in the log of the application and `subscription_stopped` in that of the sidecar. Correct the cause and restart the application, because a new sidecar alone does not start the subscription again. With the [readiness check](#what-readiness-proves), a rollout stops before this fires. |
 | Subscription stopped with `HandlerFailed` | One event failed three times, was not finished in time three times or was rejected. Follow the blocked event steps below. |
 | `subscription_missing` in the log | The application did not open its subscription again within 30 seconds after an interruption. Usually a handler never returns. Take a thread dump, then restart the pod. |
 | `kafka_unreachable` in the log | A subscription waits for Kafka. Check the address, the network and the TLS settings. |

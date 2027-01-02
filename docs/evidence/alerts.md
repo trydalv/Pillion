@@ -34,6 +34,8 @@ We let Prometheus 3.5.0 read five sidecars of alpha.5 every 15 seconds, with the
 | A subscription that works | Quiet |
 | No subscription in the configuration | Quiet |
 
+The alert is a warning. The [readiness check](worker-readiness.md) notices the same problem within seconds and stops a rollout. The alert is there for what happens later, and for pods without that check.
+
 We did not raise `sidecar_subscription_blocked` from a new sidecar instead. That signal only clears after events were processed, so an application that starts slowly on a quiet topic would keep a false alarm.
 
 ## Safety checks
@@ -46,6 +48,6 @@ We did not raise `sidecar_subscription_blocked` from a new sidecar instead. That
 
 - A subscription that is refused because of [different schemas](../../sdk/README.md#when-a-subscription-cannot-run) or an unknown name is in the log and in the application's error, but does not set `sidecar_subscription_blocked`. `SidecarSubscriptionNotOpen` covers it.
 - A subscription that is open but cannot reach Kafka raises neither of the two.
-- `SidecarSubscriptionNotOpen` needs about three minutes. It does not stop a rollout, which can be faster than that.
+- `SidecarSubscriptionNotOpen` needs about three minutes. It does not stop a rollout. The [readiness check](worker-readiness.md) does.
 - It also fires for a pod that never opens a subscription in its configuration, such as the [publisher of the test application](../operations/WORK-TESTS.md#f-operation).
 - The log alerts look back five minutes. Use the metric for a problem that lasts.

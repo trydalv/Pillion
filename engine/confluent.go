@@ -100,7 +100,7 @@ func checkTopics(ctx context.Context, client *kgo.Client, c Config) error {
 }
 
 // The probe runs inside the sidecar. No dependency on remote broker health.
-func probe(address string) error {
+func probe(address, service string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	conn, err := grpc.NewClient(address, grpc.WithTransportCredentials(insecure.NewCredentials()))
@@ -108,7 +108,7 @@ func probe(address string) error {
 		return err
 	}
 	defer conn.Close()
-	reply, err := healthpb.NewHealthClient(conn).Check(ctx, &healthpb.HealthCheckRequest{})
+	reply, err := healthpb.NewHealthClient(conn).Check(ctx, &healthpb.HealthCheckRequest{Service: service})
 	if err != nil {
 		return err
 	}

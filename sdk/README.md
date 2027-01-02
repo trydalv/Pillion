@@ -218,41 +218,48 @@ The [measurements](../docs/evidence/order-per-key.md) used 12 partitions, 256 ke
 
 Set `requireOrder` on `subscribe` or `subscribeBatch` when a handler relies on order. `EventOrder.KEY` accepts order per key and strict order. `EventOrder.PARTITION` accepts only strict order, and `requirePartitionOrder = true` means the same. The SDK checks the sidecar's response on each open, including reconnects, and fails before any delivery if the order is weaker. Without this option it accepts every setting. `requireOrder` needs version 0.1.0-alpha.2 or later. No setting keeps order across partitions.
 
-## Supervise a worker
+## Run a worker
 
-Keep one subscription job per logical name. The SDK reopens after a sidecar drain or a subscription RPC ending with UNAVAILABLE or DEADLINE_EXCEEDED. Each attempt uses a fresh stream. The retry delay starts at 50–100 ms and doubles up to a jittered ceiling of five seconds. This bounds the delay between attempts. Kafka reassignment and channel recovery can take longer. Do not wrap this call in another automatic retry loop.
+*Not in 0.1.0-alpha.5. It comes with the next release.*
 
-The following example lets a required worker fail its enclosing scope on a terminal error. Use a separate supervisor when other capabilities must stay available. Have the process shutdown hook complete a shared `CompletableDeferred<Unit>`. Pass a drain budget shorter than the pod's remaining grace period and wait for the worker before closing the shared client.
+If your application only handles events, write the handler and call `runWorker`. It runs the whole process.
 
 ```kotlin
-import kotlinx.coroutines.*
-import kotlinx.coroutines.selects.select
 import pillion.*
 
-fun ledgerStreamReady(sdk: Messaging): Boolean =
-    sdk.subscriptionStates.value["ledger"] == SubscriptionState.OPEN
-
-suspend fun <T : Any> runLedger(
-    sdk: Messaging, codec: Codec<T>, shutdown: Deferred<Unit>,
-    drainMillis: Long, handle: suspend (Incoming<T>) -> Unit
-) = coroutineScope {
-    val worker = async {
-        sdk.subscribe(
-            "ledger",
-            codec,
-            requirePartitionOrder = true,
-            drain = shutdown,
-            handler = handle
-        )
-    }
-    select<Unit> {
-        worker.onAwait { }
-        shutdown.onJoin { withTimeout(drainMillis) { worker.await() } }
+fun main() {
+    val codec = transferCodec(loadSchemas())
+    runWorker("transfers-v1") {
+        subscribe("ledger", codec, EventOrder.KEY) { event ->
+            save(event.source, event.id, event.value)
+        }
     }
 }
 ```
 
-Read `subscriptionStates.value` from your application readiness check or collect the state flow for changes. Check each required name explicitly. A name is absent until first used. OPEN means that the sidecar accepted this stream. Track Kafka progress separately. CONNECTING and RECONNECTING indicate startup and recovery. DRAINING covers either peer's drain. STOPPED covers deliberate completion or cancellation. FAILED retains a terminal failure until the application explicitly starts a new subscription. Capture the exception at the worker boundary for diagnosis.
+| What happens | What `runWorker` does |
+| --- | --- |
+| The pod is stopped (SIGTERM) | No new handler starts. Running ones get `drainMillis` to finish, 30 seconds unless you change it. Keep this at least 20 seconds below the grace period of the pod, because the sidecar needs up to 15 seconds after the application. |
+| The sidecar restarts | It opens the subscription again. Your process goes on. |
+| A subscription ends with an error, such as `HandlerFailed` or different schemas | The others finish their running handlers. Then the process ends with exit code 1, and Kubernetes starts it again. |
+| A handler never returns | The process ends anyway when `drainMillis` is over. The event is delivered again. |
+
+- Name as many subscriptions as you need. `subscribeBatch` works the same way.
+- A handler that also publishes uses `messaging.publish` inside the block.
+- Failures go to standard error. Pass `onFailure = logger::error` to use your own log. The text can contain the message of your own exception, so keep customer data out of it.
+- Do not close what your handlers need, such as a database pool, in a shutdown hook of your own. Java runs all hooks at the same time, so it would close under running handlers.
+
+With the [readiness check of the sidecar](../docs/operations/OPERATIONS.md#what-readiness-proves), a new version that cannot open its subscriptions does not replace the old one. The application needs no check of its own. [What we tested](../docs/evidence/worker-readiness.md)
+
+## Subscribe in an application that does more
+
+Use `subscribe` directly if the process also does other work, such as answering web requests. Then it is up to you to notice when a subscription ends, and to stop it in an orderly way.
+
+- Keep one job per logical name. `subscribe` returns only when it was stopped, and throws if it cannot go on.
+- Pass a `CompletableDeferred<Unit>` as `drain`, and complete it when your application stops. Wait for the job with a time limit before you close `Messaging`.
+- The SDK opens the stream again after a sidecar drain or a subscription RPC ending with UNAVAILABLE or DEADLINE_EXCEEDED. Each attempt uses a fresh stream. The retry delay starts at 50–100 ms and doubles up to a jittered ceiling of five seconds. This bounds the delay between attempts. Kafka reassignment and channel recovery can take longer. Do not wrap the call in another automatic retry loop.
+
+Read `subscriptionStates.value` to show the state, or collect the flow for changes. Check each required name explicitly. A name is absent until first used. OPEN means that the sidecar accepted this stream. Track Kafka progress separately. CONNECTING and RECONNECTING indicate startup and recovery. DRAINING covers either peer's drain. STOPPED covers deliberate completion or cancellation. FAILED retains a terminal failure until the application explicitly starts a new subscription. Capture the exception at the worker boundary for diagnosis.
 
 Completing the shutdown signal during backoff stops retries. An interrupted drain can still throw. Cancellation aborts unfinished work and can cause redelivery after a business effect. A competing live owner, bad catalog, decoder error or `HandlerFailed` requires investigation. If a handler's own gRPC call fails with UNAVAILABLE, that is a failed attempt and never a lost sidecar.
 

@@ -133,6 +133,24 @@ ready
 post stop
 passes "report?run=$run" interrupted
 
+say "Roll out a version that never opens its subscription"
+# The application itself says that it is ready. Only the sidecar knows better.
+start 'publish?count=0&rate=200'
+old=$(k get pods -l app.kubernetes.io/name=pilot-consumer -o name)
+test "$(echo "$old" | wc -w)" -eq 1
+k set env deployment/pilot-consumer -c application CONSUME=false
+if k rollout status deployment/pilot-consumer --timeout=45s; then echo "The rollout went on" >&2; exit 1; fi
+new=$(k get pods -l app.kubernetes.io/name=pilot-consumer -o name | grep -vx "$old")
+is_ready() { k get "$1" -o "jsonpath={.status.$2[?(@.name=='$3')].ready}"; }
+test "$(is_ready "$new" containerStatuses application)" = true
+test "$(is_ready "$new" initContainerStatuses pillion)" = false
+test "$(is_ready "$old" initContainerStatuses pillion)" = true
+post stop
+passes "report?run=$run" # the old pod still reads everything
+k rollout undo deployment/pilot-consumer
+ready
+test "$(is_ready "$old" initContainerStatuses pillion)" = true # never replaced
+
 say "Check the size boundary in both directions"
 for size in 1000000 1100000; do
   start "publish?count=1&size=$size"

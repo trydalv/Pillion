@@ -29,6 +29,7 @@ type server struct {
 	cfg        Config
 	metrics    *telemetry
 	health     *health.Server
+	ready      readiness
 	catalog    cloud.Catalog
 	kafka      []kgo.Opt
 	producer   *kgo.Client
@@ -66,6 +67,7 @@ func (s *server) rpc() *grpc.Server {
 	pb.RegisterEventServiceServer(g, s)
 	s.health = health.NewServer()
 	healthpb.RegisterHealthServer(g, s.health)
+	s.reportReady()
 	return g
 }
 func invalid() error { return status.Error(codes.InvalidArgument, "invalid frame") }
@@ -90,7 +92,7 @@ func (s *server) open(o *pb.Open, kind, topic string) (*pb.Opened, error) {
 var version = "dev"
 
 func main() {
-	action := flag.String("action", "serve", "serve, check, preflight, or probe")
+	action := flag.String("action", "serve", "serve, check, preflight, probe, or ready")
 	requireCloud := flag.Bool("require-cloud", false, "reject local mode")
 	flag.Parse()
 	if flag.NArg() != 1 {
@@ -113,8 +115,13 @@ func main() {
 		log.Print("configuration valid")
 		return
 	case "probe":
-		if err := probe(c.Listen); err != nil {
+		if err := probe(c.Listen, ""); err != nil {
 			log.Fatal("loopback health check failed")
+		}
+		return
+	case "ready":
+		if err := probe(c.Listen, subscriptionsOpen); err != nil {
+			log.Fatal("not every subscription is open")
 		}
 		return
 	case "preflight":
