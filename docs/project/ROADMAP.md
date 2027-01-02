@@ -42,6 +42,7 @@ A second reviewer read the whole project. [Each finding, and what became of it](
 
 ## Later
 
+- [ ] **Evaluate [sidecar upgrades and live configuration](../design/SIDECAR-UPGRADES.md).** First [test two released versions under load](../evidence/sidecar-upgrades.md) and verify that publishing and consuming resume after rollback. Use the results to decide whether independent sidecar replacement is worth the extra work.
 - [ ] **New schemas without a rollout.** Today an unknown one stops the subscription.
 - [ ] **A second language.** "The same behavior in every language" is a promise until a second SDK passes the same tests.
 - [ ] Use from plain Java, without Kotlin coroutines

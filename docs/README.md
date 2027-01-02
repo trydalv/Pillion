@@ -7,6 +7,7 @@
 - [Architecture](design/ARCHITECTURE.md): decisions, scope, direction and failure handling
 - [Protocol](design/PROTOCOL.md): the gRPC, Kotlin and Avro contracts
 - [Scaling](design/SCALING.md): running more workers and autoscaling on lag
+- [Sidecar upgrades and live configuration](design/SIDECAR-UPGRADES.md) proposes when to reload, replace a worker or coordinate a migration.
 
 ## Operations
 
@@ -27,6 +28,7 @@
 
 Raw results are in [evidence/data](evidence/data).
 
+- [Upgrade evidence and test plan](evidence/sidecar-upgrades.md) separates existing restart results from the proposed upgrade and rollback trials.
 - **Overview:** [a fresh look at the whole project](evidence/fresh-look.md), [a second opinion on alpha 3](evidence/second-opinion.md)
 - **Performance:** [comparison with a native client](evidence/benchmark-comparison.md), [first benchmarks](evidence/M1-local.md), [Kotlin worker](evidence/worker-benchmark.md), [ordered backlog recovery](evidence/ordered-recovery.md) and its [improvement](evidence/ordered-catch-up.md), [more events per delivery](evidence/larger-deliveries.md), [evenly spread events](evidence/even-traffic.md), [order per key](evidence/order-per-key.md), [pod limits](evidence/pod-limits.md), [publishing at the pod limits](evidence/publish-limits.md), [broker failure while consuming](evidence/coordinator-loss.md)
 - **Correctness:** [contract](evidence/M2-local.md), [delivery engine](evidence/M3-local.md), [Kotlin SDK](evidence/M4-local.md), [compatibility](evidence/compatibility.md), [transactions, schemas and ordering](evidence/transactions.md), [failing handlers](evidence/handler-failures.md), [events that never finish](evidence/unfinished-events.md), [clear errors](evidence/clear-errors.md), [events from other applications](evidence/foreign-events.md)
