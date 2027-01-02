@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Rehearses the test application in a new local Kubernetes cluster and deletes the
 # cluster afterwards. Needs Docker, kind, kubectl and curl. No account is used.
-#   --no-build  use the images pillion:local and pillion-pilot:local as they are
+#   --no-build  use the images pillion:local, pillion-pilot:local and
+#               pillion-pilot:previous as they are
 #   --keep      keep the cluster, to look around
 # KIND_CONFIG can name a configuration file for kind.
 set -euo pipefail
@@ -14,6 +15,11 @@ for option in "$@"; do
     *) echo "Unknown option $option" >&2; exit 2 ;;
   esac
 done
+
+# The last published release, where the upgrade starts. Change all three after a release.
+previous=0.1.0-alpha.5
+previous_image=ghcr.io/trydalv/pillion@sha256:72097173da01a316b49cd4d03200e2023bc85e218ab176e329e588118e6a174f
+previous_check=probe # Its readiness check. Use ready for a release after 0.1.0-alpha.5.
 
 cluster=pillion-rehearsal
 work=$(mktemp -d)
@@ -56,7 +62,15 @@ if [ "$build" = true ]; then
   say "Build the images"
   docker build -q -f deployment/confluent/Dockerfile -t pillion:local .
   docker build -q -f sdk/Dockerfile --target pilot -t pillion-pilot:local .
+  docker build -q -f sdk/Dockerfile --target pilot --build-arg "SDK_VERSION=$previous" -t pillion-pilot:previous .
 fi
+# kind can fail to load an image for several platforms. Building on it gives one for this machine.
+echo "FROM $previous_image" | docker build -q -t pillion:previous -
+
+say "Check the configuration with both versions"
+for version in previous local; do
+  docker run --rm --network none -v "$PWD/bench/pilot/k8s/local:/etc/sidecar:ro" "pillion:$version" -action check /etc/sidecar/sidecar.json
+done
 
 say "Create the cluster"
 if [ -n "${KIND_CONFIG:-}" ]; then
@@ -64,11 +78,22 @@ if [ -n "${KIND_CONFIG:-}" ]; then
 else
   kind create cluster --name "$cluster" --wait 120s
 fi
-kind load docker-image --name "$cluster" pillion:local pillion-pilot:local
+kind load docker-image --name "$cluster" pillion:local pillion:previous pillion-pilot:local pillion-pilot:previous
 
-say "Start Kafka and the test application"
+# Applies everything with these versions of the sidecar and the SDK, each "previous" or
+# "local", like a commit in Git. The native client never changes, so that it can compare.
+deploy() {
+  local check=ready
+  if [ "$1" = previous ]; then check=$previous_check; fi
+  kubectl kustomize bench/pilot/k8s/local | sed \
+    -e "s|image: pillion:local|image: pillion:$1|" -e "s|-action=ready|-action=$check|" \
+    -e "/^  name: pilot-native\$/,/^---\$/!s|image: pillion-pilot:local|image: pillion-pilot:$2|" |
+    kubectl apply -f -
+}
+
+say "Start Kafka and the test application with $previous"
 kubectl create namespace pillion-test
-kubectl apply -k bench/pilot/k8s/local
+deploy previous previous
 ready() { for name in kafka pilot-publisher pilot-consumer pilot-native; do k rollout status "deployment/$name" --timeout=240s; done; }
 ready
 
@@ -85,7 +110,6 @@ connect() {
   echo "No connection to $1" >&2
   return 1
 }
-connect pilot-publisher # It is never restarted here, so one connection is enough.
 api() { curl --silent --show-error --fail-with-body --noproxy '*' --max-time 60 "$@"; }
 post() { api -X POST "localhost:$port/$1"; }
 
@@ -107,6 +131,58 @@ passes() {
   return 1
 }
 start() { run=$(post "$1" | sed -n 's/^Run \([^ ]*\).*/\1/p'); test -n "$run"; }
+
+pod() { k get pods -l "app.kubernetes.io/name=$1" -o name; }
+# Fails unless the only pod of this deployment runs these versions.
+runs() {
+  local name sidecar=dev sdk=0.1.0-SNAPSHOT
+  if [ "$2" = previous ]; then sidecar=$previous; fi
+  if [ "$3" = previous ]; then sdk=$previous; fi
+  name=$(pod "$1")
+  k logs "$name" -c pillion | grep '"serving"' | grep -F "\"version\":\"$sidecar\"" > /dev/null
+  k exec "$name" -c application -- test -f "lib/pillion-kotlin-$sdk.jar"
+}
+# Waits until the consumer that runs now has handled 200 events of this run.
+handles() {
+  local name count
+  name=$(pod pilot-consumer)
+  for _ in $(seq 60); do
+    count=$(k exec "$name" -c application -- sh -c "cat /data/got-pillion.${name#pod/}.*.log | grep -c '^$1/' || true")
+    if [ "${count:-0}" -ge 200 ]; then return; fi
+    sleep 1
+  done
+  echo "The new consumer handled only ${count:-0} events of run $1" >&2
+  return 1
+}
+
+say "Upgrade and go back while events flow"
+# The native client publishes without a break. Pillion publishes until its pod is replaced.
+connect pilot-native
+start 'publish?count=0&rate=100'
+steady=$run
+connect pilot-publisher
+start 'publish?count=0&rate=100'
+handles "$steady"
+handles "$run"
+for versions in "local local" "previous previous" "local previous" "previous local" "local local"; do
+  read -r sidecar sdk <<< "$versions"
+  say "- sidecar $sidecar, SDK $sdk"
+  old=$(pod pilot-publisher; pod pilot-consumer)
+  deploy "$sidecar" "$sdk"
+  ready
+  # shellcheck disable=SC2086 # two names
+  k wait --for=delete $old --timeout=90s
+  for name in pilot-publisher pilot-consumer; do runs "$name" "$sidecar" "$sdk"; done
+  connect pilot-publisher
+  start 'publish?count=0&rate=100'
+  handles "$steady"
+  handles "$run"
+done
+post stop
+connect pilot-native
+post stop
+passes report # of all runs. Kafka has to confirm every event, because no pod was killed.
+connect pilot-publisher # It is not replaced from here on, so one connection is enough.
 
 say "Publish while pods are deleted, added and killed"
 start 'publish?count=0&rate=200'
