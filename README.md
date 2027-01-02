@@ -151,6 +151,7 @@ These are the limits today, sorted by what happens with them. If you run into on
 | Next, before a first pilot | How it is today |
 | --- | --- |
 | **Proof in production** | It has not run with real users. It has run [on a small Kubernetes cluster](docs/evidence/kubernetes.md), but the Confluent Cloud login, its [template](deployment/confluent/README.md) and [autoscaling](#autoscaling) have not been tried on a live one. |
+| **A clear sign of a failed upgrade** | Going to a new version and back [lost nothing](docs/evidence/sidecar-upgrades.md) between real releases on simulated Kafka. But a subscription that does not come back [can go unnoticed](docs/evidence/sidecar-upgrades.md#a-failed-upgrade-can-look-healthy). |
 
 | Later | How it is today |
 | --- | --- |
@@ -193,7 +194,7 @@ The hope is that a team can start with Pillion on its own, and that it comes clo
 
 - Less setup for schemas, and help with testing and with moving a running consumer
 - More time for slow handlers
-- An alert for a subscription that cannot reach Kafka
+- An alert for a subscription that cannot reach Kafka or does not come back after an upgrade
 
 **Later**
 
