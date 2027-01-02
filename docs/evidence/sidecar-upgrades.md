@@ -2,7 +2,7 @@
 
 2 January 2027 · Versions 0.1.0-alpha.1 to alpha.5 · [Proposal](../design/SIDECAR-UPGRADES.md)
 
-**Result.** On simulated Kafka, the sidecar was upgraded and taken back while events flowed. Every event that Kafka had confirmed arrived, and no key was out of order. Replacing the whole worker paused consuming for at most 0.6 seconds. Replacing only the sidecar took longer and left some events without a confirmation. But a failed upgrade [can look healthy](#a-failed-upgrade-can-look-healthy), and that should be repaired first.
+**Result.** On simulated Kafka, the sidecar was upgraded and taken back while events flowed. Every event that Kafka had confirmed arrived, and no key was out of order. Replacing the whole worker paused consuming for at most 0.6 seconds. Replacing only the sidecar took longer and left some events without a confirmation. But a failed upgrade [can look healthy](#a-failed-upgrade-can-look-healthy), and that should be repaired first. An [alert](alerts.md#a-subscription-that-does-not-come-back) now reports it.
 
 ## What we tried
 
@@ -50,7 +50,7 @@ Each case ran at least three times with alpha.4 and with alpha.5, always with th
 
 - **A rollout would go on.** The health check in the [template](../../deployment/confluent/worker.yaml) only asks whether the sidecar answers. Kubernetes would replace every pod.
 - **Ending helps.** The test application ends when its subscription fails. With the wrong catalog name that took about one second. Kubernetes would then restart it, and the new pod would not count as available.
-- **Open streams show every case.** `sidecar_streams` with the direction `subscribe` was 0 each time. An alert on it would also fire for a pod that has a subscription configured and never opens it.
+- **Open streams show every case.** `sidecar_streams` with the direction `subscribe` was 0 each time. An [alert](alerts.md#a-subscription-that-does-not-come-back) now uses it. It also fires for a pod that has a subscription configured and never opens it.
 
 ## Reconnecting takes too long
 

@@ -43,9 +43,11 @@ A [second round of review](../evidence/ASTRA-round-2.md) looked at what happens 
 - [ ] **Generated Avro classes** as handler types, without writing a mapping.
 - [ ] **Help with the first application:** a way to test handlers without Kafka, a readiness check to copy, and a guide for moving a running consumer over and back.
 - [ ] **Waiting events per partition** as a metric.
-- [ ] **An alert for a subscription that cannot work.** While Kafka cannot be reached, or when the schemas differ, only the log says so. The signal for a blocked subscription should cover both, and also a subscription that [does not come back after an upgrade](../evidence/sidecar-upgrades.md#a-failed-upgrade-can-look-healthy).
+- [x] **An alert for a subscription that is not open**, because the schemas differ or because it does not come back after an upgrade. [Done](../evidence/alerts.md#a-subscription-that-does-not-come-back)
+- [ ] **An alert while Kafka cannot be reached.** Only the log says so.
+- [ ] **A rollout that stops by itself** when a new pod does not open its subscription. The pod [looks healthy](../evidence/sidecar-upgrades.md#a-failed-upgrade-can-look-healthy) today, so the application has to end or report that it is not ready.
 - [ ] **Reconnect sooner.** After a long interruption, the SDK can [wait half a minute](../evidence/sidecar-upgrades.md#reconnecting-takes-too-long) although the sidecar is back.
-- [ ] **Upgrade and go back with every change.** [By hand it works](../evidence/sidecar-upgrades.md) between real releases. The rehearsal should do it while events flow. Also write down which versions of the SDK and the sidecar work together. This and the two points above come before the tests F4 to F6 at work. [The whole proposal](../design/SIDECAR-UPGRADES.md)
+- [ ] **Upgrade and go back with every change.** [By hand it works](../evidence/sidecar-upgrades.md) between real releases. The rehearsal should do it while events flow. Also write down which versions of the SDK and the sidecar work together. This and the three points above come before the tests F4 to F6 at work. [The whole proposal](../design/SIDECAR-UPGRADES.md)
 - [ ] **Slow handlers.** A time limit per event instead of one for up to 500 events together.
 - [ ] **Newer platforms:** Kafka 4 in the regular checks, and the SDK for Java 17.
 - [ ] **Another pair of eyes.** Somebody who did not build Pillion follows the guide alone, and somebody reads the delivery code.

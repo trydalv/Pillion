@@ -67,6 +67,7 @@ Export Prometheus metrics, structured Go logs and OpenTelemetry traces. Propagat
 | Lag or oldest unprocessed age rising | Compare handler latency, retries, credits, hot partitions and broker throttling. Escalate before retention is exhausted. |
 | No progress on one ordered partition | Identify the failing record via authorized metadata. Repair the handler or dependency. Resume under the agreed ordering policy. |
 | `sidecar_subscription_blocked` is 1 | The subscription stopped or waits. Read the reason in the log line `subscription_stopped` or `subscription_waiting`. |
+| `SidecarSubscriptionNotOpen` fires | The pod runs, but its application has not had the subscription open for two minutes. Stop a rollout that is going on. Read the error in the log of the application and `subscription_stopped` in that of the sidecar. Correct the cause and restart the application, because a new sidecar alone does not start the subscription again. |
 | Subscription stopped with `HandlerFailed` | One event failed three times, was not finished in time three times or was rejected. Follow the blocked event steps below. |
 | `subscription_missing` in the log | The application did not open its subscription again within 30 seconds after an interruption. Usually a handler never returns. Take a thread dump, then restart the pod. |
 | `kafka_unreachable` in the log | A subscription waits for Kafka. Check the address, the network and the TLS settings. |
