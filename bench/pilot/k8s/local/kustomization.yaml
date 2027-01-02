@@ -3,6 +3,24 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: pillion-test
 resources: [../base, kafka.yaml]
+# The local image is built from source. The shared pilot base still supports alpha.6.
+patches:
+  - target:
+      kind: Deployment
+      name: pilot-consumer
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: pilot-consumer
+      spec:
+        template:
+          spec:
+            initContainers:
+              - name: pillion
+                readinessProbe:
+                  exec:
+                    command: ["/sidecar", "-action=rollout", "/etc/sidecar/sidecar.json"]
 configMapGenerator:
   - name: pilot-sidecar
     files: [sidecar.json]

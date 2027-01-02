@@ -167,7 +167,7 @@ Versions are rolled out, sidecars restart and handlers fail. From version 0.1.0-
   <img src="docs/assets/subscriptions-light.svg" width="840" alt="Three situations over time. A new version starts: in the new pod, Pillion starts, the application opens its subscriptions and the pod becomes ready. Only then does the old pod finish its work and stop. A new version cannot open its subscriptions: its pod is not ready, the rollout stops and the old pod keeps reading events. Pillion restarts: the application keeps running and looks for Pillion, the pod is not ready meanwhile, and then the subscriptions open again.">
 </picture>
 
-A missing topic shows only after about ten seconds. So the [template](deployment/confluent/worker.yaml) lets a new pod stay ready for 30 seconds before the old one stops.
+The [worker template](deployment/confluent/worker.yaml) requires 30 seconds of readiness before removing old capacity. Use the [probe for your sidecar version](docs/operations/OPERATIONS.md#what-readiness-proves).
 
 **What it supports now**
 
@@ -198,7 +198,7 @@ These are plans without dates. The [roadmap](docs/project/ROADMAP.md) has the re
 | **Next, before a first pilot** | |
 | Proof in production | It has run on [a small Kubernetes cluster](docs/evidence/kubernetes.md), but not with real users or Confluent Cloud. |
 | Upgrades on a real platform | Every code change is tested by [upgrading and going back](docs/evidence/sidecar-upgrades.md#with-every-change) on a small Kubernetes cluster while events flow. Argo CD and Confluent Cloud took no part. |
-| Rollout checks | An open subscription [can pass readiness without a Kafka reply](docs/evidence/hardening-baseline.md#readiness-without-kafka). The [first hardening changes](docs/evidence/hardening-local.md) cover batch shutdown and offline configuration comparison in source. Alpha.6 still has the batch issue. |
+| Rollout checks | Alpha.6 can [pass readiness without Kafka](docs/evidence/hardening-baseline.md#readiness-without-kafka). The [stronger consumer check](docs/evidence/rollout-readiness.md) and [batch shutdown fix](docs/evidence/hardening-local.md) are in source and still need a cluster rehearsal. |
 | Slow handlers | Up to 500 events share a limit of 10 seconds, or 15 if you set it. An event that is not finished [three times](docs/evidence/unfinished-events.md) stops the subscription. |
 | **Later** | |
 | Other formats | Only Avro works, without schema references on Confluent. |

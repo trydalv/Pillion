@@ -52,8 +52,9 @@ The [hardening plan](HARDENING.md) follows the [local checks on 2 January 2027](
 
 - [x] Cover batch shutdown, worker logging and order across overlapping runs with [local regression tests](../evidence/hardening-local.md). Repeat with Linux signals and the packaged SDK before release.
 - [x] [Compare rendered configurations offline](../../engine/README.md#compare-configurations-offline) and flag moves even when both files pass validation. [Local checks](../evidence/hardening-local.md).
-- [ ] Verify all four image and file combinations, version-specific defaults and probes in release checks.
-- [ ] Hold a candidate that opens a stream but cannot use Kafka. Test a shared outage separately.
+- [x] Test [consumer rollout readiness](../evidence/rollout-readiness.md) with a silent broker, a shared outage and two workers sharing one quiet partition. Verify four local binary and file combinations.
+- [ ] Repeat with the actual release images and their matching probes. Check version-specific defaults before promotion.
+- [ ] Run the extended [Kubernetes rehearsal](../../bench/pilot/rehearse.sh) and verify the working pod stays available while the candidate cannot reach Kafka.
 - [ ] Keep the last working release available through a long repair and prove it can restart on a fresh node after rollback.
 
 ## A first pilot

@@ -60,12 +60,11 @@ spec:
             timeoutSeconds: 4
             periodSeconds: 5
             failureThreshold: 12
-          # Passes only while the application has every configured subscription open.
-          # Without that, a rollout stops and the old pods go on. Needs version
-          # 0.1.0-alpha.6 or later of the sidecar.
+          # Consumer workers only. Requires the rollout action in current source.
+          # Restore -action=ready with alpha.6, or -action=probe before alpha.6.
           readinessProbe:
             exec:
-              command: ["/sidecar", "-action=ready", "/etc/sidecar/sidecar.json"]
+              command: ["/sidecar", "-action=rollout", "/etc/sidecar/sidecar.json"]
             timeoutSeconds: 4
             # Two failures in a row, so that the pod stops being ready well within
             # minReadySeconds, even if the application itself stays alive.

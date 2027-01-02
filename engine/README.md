@@ -2,6 +2,10 @@
 
 The engine uses the [v1 contract](../docs/design/PROTOCOL.md). Select an explicit Mode. The local configuration uses plaintext Kafka and a synthetic transfer catalog for isolated development. The [Confluent Cloud template](../deployment/confluent/README.md) uses TLS, mounted credentials and pinned registry lookups. Production qualification remains open.
 
+## Consumer rollout check
+
+Use `-action=probe` for startup and `-action=rollout` for consumer readiness in current source. The latter requires a successful topic check and group join on every current subscription. Use `-action=ready` to check open streams alone or when restoring alpha.6. Publisher-only workloads need separate write verification. See [probe selection and limits](../docs/operations/OPERATIONS.md#what-readiness-proves).
+
 ## Compare configurations offline
 
 Build the current source and pass two rendered JSON files, current first. From the repository root in PowerShell, for example,
@@ -23,7 +27,7 @@ The same invocation in a Linux image uses `/sidecar -action=compare current.json
 
 Only `UNCHANGED` and `TUNING` exit successfully. This is a local convention pending CI review. The strictest finding wins even when output stops after 64 details. Binding numbers start at one in the sorted union of logical names for that section across both files. This keeps arbitrary names, addresses and values out of the output. For example, `Subscriptions[2].Group` in the local fixture means `ledger`, after `analytics`.
 
-The comparison uses one build's defaults. Check all four [image and file pairs](../docs/project/HARDENING.md#2-compare-configurations-before-deployment) separately and hold for review if defaults differ or are unknown. The command cannot establish access, cluster identity, reader compatibility or rollout safety.
+The comparison uses one build's defaults. Check all four [image and file pairs](../docs/project/HARDENING.md#2-compare-configurations-before-deployment) separately and hold for review if defaults differ or are unknown. The command cannot establish access, cluster identity, reader compatibility or rollout safety. The comparator shares the consumer's `MissingOffset` rule. Omission means `earliest` locally and `stop` in Confluent mode.
 
 ## Run the Kafka test
 

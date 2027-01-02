@@ -50,20 +50,22 @@ See the [matching KEDA overlay and fixed-count rollback](../../deployment/scaled
 
 ### What readiness proves
 
-*The check `ready` needs a sidecar of version 0.1.0-alpha.6 or later. An older one answers it with `unknown action`, so a pod that uses it never becomes ready. Change the image first, or both together.*
+The probe command travels with the image. Use `rollout` with a consumer worker built from current source, `ready` with alpha.6 and `probe` before alpha.6. Change both in the same commit when going back. An unsupported action leaves the pod unready.
 
-The sidecar has two checks. Kubernetes runs them in its container.
+Kubernetes runs these checks in the sidecar container.
 
 | Command | Passes when | Use it for |
 | --- | --- | --- |
 | `/sidecar -action=probe …` | The sidecar answers | `startupProbe`. The application starts after it, so it must not wait for a subscription. |
-| `/sidecar -action=ready …` | The application has **every** configured subscription open, or none is configured | `readinessProbe`. A rollout then waits until the new version has opened them. |
+| `/sidecar -action=ready …` | The application has every configured subscription open, or none is configured | Stream diagnostics and the alpha.6 readiness probe |
+| `/sidecar -action=rollout …` | Every current subscription has opened, checked its input and any quarantine topic, and joined its group | Consumer `readinessProbe` in current source. Requires at least one subscription. |
 
-The [worker template](../../deployment/confluent/worker.yaml) uses both. Kubernetes counts a pod as ready only if its sidecar is. So a version that cannot open its subscriptions does not replace the old one.
+The [worker template](../../deployment/confluent/worker.yaml) starts on `probe` and waits for `rollout` before counting the pod as ready. The checks read local health state. They send no extra Kafka requests. See the [local tests and remaining gaps](../evidence/rollout-readiness.md).
 
-- **Ready does not mean that Kafka works.** A worker that starts without Kafka is ready. One that loses Kafka stops being ready once, after about 35 seconds and [for about half a minute](../evidence/worker-readiness.md#what-we-tried), and then opens its subscription again. Nothing restarts because of that.
-- **A missing topic shows late.** The sidecar waits about ten seconds for it, and the pod is ready in the meantime. So the template sets `minReadySeconds` to 30. Keep it above 20.
-- **Every configured subscription counts.** Leave out what an application does not use. One that only publishes has none and is always ready.
+- **An open stream can pass `ready` without Kafka.** The stronger check requires positive credit, successful topic discovery and a group assignment callback. A quiet topic or an empty assignment is enough. Draining, closing or replacing a stream clears its approval.
+- **A successful join is historical evidence.** A brief outage after joining can leave a worker ready. Compare both revisions, receipts, fetch failures and group progress when there is backlog. Pause on a shared outage or missing evidence. Investigate a failure isolated to the candidate before restoring the last working revision in Git.
+- **Keep the 30-second availability window.** The group callback can precede offset validation, fetching and handling. Readiness cannot guarantee permissions to read or write, stop an unready worker from processing events, or undo effects.
+- **Publishers need a separate check.** Use `probe` for process health and confirm a synthetic write in an isolated test environment. Neither an empty subscription list nor a successful group join establishes write access.
 - **Do not use it for `livenessProbe`.** Kubernetes would restart the sidecar because of a problem in the application.
 - **If the application also answers requests** through a Service, an interrupted subscription takes the pod out of that Service for a moment. Keep `-action=probe` there if the two should not depend on each other, and watch the alert.
 - **With `OnFailure` set to `wait`**, the subscription opens for a moment at each new attempt. Without `minReadySeconds`, that moment would be enough for a rollout to go on.
@@ -148,7 +150,7 @@ The platform updates the sidecar and each team updates its SDK, so the two diffe
 
 Other combinations may work, but nobody has tried them. What to know about single versions:
 
-- **The readiness check** `-action=ready` needs a sidecar of version 0.1.0-alpha.6 or later. The SDK can be older. To go back to an older sidecar, go back to `-action=probe` in the same commit.
+- **Readiness** depends on the sidecar version. Restore the [matching probe](#what-readiness-proves) with its image on rollback.
 - **The configuration** can name a setting that [another version refuses](../evidence/sidecar-upgrades.md#settings-that-another-version-refuses). Run `-action check` of both images before a rollout.
 - **Older versions** have the exceptions below.
 

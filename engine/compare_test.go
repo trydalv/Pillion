@@ -64,6 +64,32 @@ func TestCompareFiles(t *testing.T) {
 	}
 }
 
+func TestCompareMissingOffsetDefaults(t *testing.T) {
+	for _, tc := range []struct{ file, name, same, different string }{
+		{"local.json", "ledger", "earliest", "stop"},
+		{"../deployment/confluent/config/sidecar.json", "incoming", "stop", "earliest"},
+	} {
+		a, err := readComparisonFile(tc.file)
+		check(t, err)
+		b, err := readComparisonFile(tc.file)
+		check(t, err)
+		sub := a.Subscriptions[tc.name]
+		sub.MissingOffset = ""
+		a.Subscriptions[tc.name] = sub
+		for _, value := range []string{tc.same, tc.different} {
+			sub.MissingOffset = value
+			b.Subscriptions[tc.name] = sub
+			want := unchanged
+			if value == tc.different {
+				want = review
+			}
+			if got := compareConfigs(a, b); got.level != want {
+				t.Errorf("%s omitted vs %s: want %s, got %s", a.Mode, value, want, got)
+			}
+		}
+	}
+}
+
 func TestCompareChanges(t *testing.T) {
 	a, b := config(t), config(t)
 	s := b.Subscriptions["ledger"]
@@ -74,7 +100,7 @@ func TestCompareChanges(t *testing.T) {
 	delete(b.WriterSHA256, "transfer/2")
 	check(t, b.validate())
 	report := compareConfigs(a, b)
-	if report.level != review || report.count != 4 {
+	if report.level != review || report.count != 3 {
 		t.Fatal(report)
 	}
 	s.MissingOffset = "stop"

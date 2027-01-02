@@ -67,10 +67,23 @@ fi
 # kind can fail to load an image for several platforms. Building on it gives one for this machine.
 echo "FROM $previous_image" | docker build -q -t pillion:previous -
 
-say "Check the configuration with both versions"
-for version in previous local; do
-  docker run --rm --network none -v "$PWD/bench/pilot/k8s/local:/etc/sidecar:ro" "pillion:$version" -action check /etc/sidecar/sidecar.json
+say "Check both versions against both configurations"
+# Keep the kubeconfig out of the mount. Kustomize must hash the changed file
+# before the rollout so each replica keeps the file its image was tested with.
+configs="$work/configs"
+mkdir -p "$configs/previous" "$configs/local"
+cp -R bench/pilot/k8s/base "$configs/base"
+for overlay in previous local; do
+  cp bench/pilot/k8s/local/{kustomization.yaml,kafka.yaml,sidecar.json} "$configs/$overlay/"
 done
+sed 's/"PollRecords": 500/"PollRecords": 250/' "$configs/previous/sidecar.json" > "$configs/local/sidecar.json"
+for version in previous local; do
+  for overlay in previous local; do
+    docker run --rm --network none --read-only -v "$configs:/config:ro" "pillion:$version" -action=check "/config/$overlay/sidecar.json"
+  done
+done
+docker run --rm --network none --read-only -v "$configs:/config:ro" pillion:local -action=compare \
+  /config/previous/sidecar.json /config/local/sidecar.json | grep -Fx 'RESULT TUNING'
 
 say "Create the cluster"
 if [ -n "${KIND_CONFIG:-}" ]; then
@@ -83,10 +96,10 @@ kind load docker-image --name "$cluster" pillion:local pillion:previous pillion-
 # Applies everything with these versions of the sidecar and the SDK, each "previous" or
 # "local", like a commit in Git. The native client never changes, so that it can compare.
 deploy() {
-  local check=ready
+  local check=rollout
   if [ "$1" = previous ]; then check=$previous_check; fi
-  kubectl kustomize bench/pilot/k8s/local | sed \
-    -e "s|image: pillion:local|image: pillion:$1|" -e "s|-action=ready|-action=$check|" \
+  kubectl kustomize "$configs/$1" | sed \
+    -e "s|image: pillion:local|image: pillion:$1|" -e "s|-action=rollout|-action=$check|" \
     -e "/^  name: pilot-native\$/,/^---\$/!s|image: pillion-pilot:local|image: pillion-pilot:$2|" |
     kubectl apply -f -
 }
@@ -226,6 +239,32 @@ passes "report?run=$run" # the old pod still reads everything
 k rollout undo deployment/pilot-consumer
 ready
 test "$(is_ready "$old" initContainerStatuses pillion)" = true # never replaced
+k wait --for=delete "$new" --timeout=90s
+
+say "Hold a candidate that opens its stream but cannot contact Kafka"
+start 'publish?count=0&rate=200'
+k create configmap unreachable-broker --from-literal=sidecar.json="$(sed 's/kafka:29092/127.0.0.1:1/' "$configs/local/sidecar.json")"
+k patch deployment pilot-consumer -p '{"spec":{"template":{"spec":{"volumes":[{"name":"config","configMap":{"name":"unreachable-broker"}}]}}}}'
+for _ in $(seq 60); do
+  new=$(k get pods -l app.kubernetes.io/name=pilot-consumer -o name | grep -vx "$old" || true)
+  if [ -n "$new" ] && [ "$(is_ready "$new" containerStatuses application)" = true ]; then break; fi
+  sleep 1
+done
+test -n "$new"
+# Start the observation window after the new subscription opens.
+k exec "$new" -c pillion -- /sidecar -action=ready /etc/sidecar/sidecar.json
+began=$SECONDS
+if k rollout status deployment/pilot-consumer --timeout=45s; then echo "The unreachable candidate replaced a worker" >&2; exit 1; fi
+if (( SECONDS - began < 35 )); then echo "Rollout watch ended before the observation window" >&2; exit 1; fi
+k exec "$new" -c pillion -- /sidecar -action=ready /etc/sidecar/sidecar.json
+test "$(is_ready "$new" initContainerStatuses pillion)" = false
+test "$(is_ready "$old" initContainerStatuses pillion)" = true
+post stop
+passes "report?run=$run"
+k rollout undo deployment/pilot-consumer
+ready
+k wait --for=delete "$new" --timeout=90s
+test "$(is_ready "$old" initContainerStatuses pillion)" = true
 
 say "Check the size boundary in both directions"
 for size in 1000000 1100000; do
@@ -253,7 +292,7 @@ for _ in $(seq 90); do
   if [ -z "$(k get pods -l 'app.kubernetes.io/name in (pilot-consumer,pilot-native)' -o name)" ]; then break; fi
   sleep 1
 done
-k create configmap real-topic --from-literal=sidecar.json="$(sed 's/pillion-test-pillion/real-pillion/' bench/pilot/k8s/local/sidecar.json)"
+k create configmap real-topic --from-literal=sidecar.json="$(sed 's/pillion-test-pillion/real-pillion/' "$configs/local/sidecar.json")"
 k patch deployment pilot-consumer -p '{"spec":{"replicas":1,"template":{"spec":{
   "volumes":[{"name":"config","configMap":{"name":"real-topic"}}],
   "containers":[{"name":"application","env":[{"name":"COUNT_ONLY","value":"true"},{"name":"COUNT_RUN","value":"rehearsal"}]}]}}}}'

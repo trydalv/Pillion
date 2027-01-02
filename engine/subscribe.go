@@ -282,7 +282,7 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) (err error) {
 	}
 	var missing atomic.Bool
 	checkOffsets := func(_ context.Context, _ *kgo.Client, response *kmsg.OffsetFetchResponse) error {
-		if (cfg.MissingOffset == "stop" || cfg.MissingOffset == "" && s.cfg.Mode == "confluent") && missingOffset(response) {
+		if s.cfg.stopOnMissingOffset(cfg) && missingOffset(response) {
 			missing.Store(true)
 			return errors.New("uninitialized group position")
 		}
@@ -325,8 +325,12 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) (err error) {
 	if err := stream.Send(&pb.SubscribeResponse{Frame: &pb.SubscribeResponse_Opened{Opened: opened}}); err != nil {
 		return err
 	}
-	s.setOpen(name, true)
-	defer s.setOpen(name, false)
+	s.setStage(name, streamOpen)
+	defer s.setStage(name, streamClosed)
+	// Only the owning loop reports readiness. A late callback from a retired
+	// client cannot qualify its replacement. Idle group members count too.
+	var joined atomic.Bool
+	admitted := false
 	ch := make(chan input, 1)
 	go receive(ctx, stream, ch)
 	stop := s.stop
@@ -335,6 +339,10 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) (err error) {
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+		if !admitted && check == nil && joined.Load() && !owner.closing.Load() && !missing.Load() {
+			admitted = true
+			s.setStage(name, streamJoined)
 		}
 		if c != nil && check == nil && p == nil && capacity.Records > 0 && capacity.BytesLimit > 0 && !owner.closing.Load() {
 			state.recovered(s.metrics, name, time.Now())
@@ -378,6 +386,7 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) (err error) {
 		case <-stop:
 			stop = nil
 			if !owner.closing.Swap(true) {
+				s.setStage(name, streamOpen)
 				w.Drain()
 				if err := bounded(ctx, time.Second, func() error {
 					return stream.Send(&pb.SubscribeResponse{Frame: &pb.SubscribeResponse_Drain{Drain: &pb.Drain{}}})
@@ -398,6 +407,7 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) (err error) {
 						// during a poll and delay events on quiet topics. With fewer slots than leaders, an idle
 						// broker can hold a slot for its whole wait and stall the others.
 						opts := []kgo.Opt{kgo.ConsumerGroup(cfg.Group), kgo.ConsumeTopics(cfg.Topic),
+							kgo.OnPartitionsAssigned(func(context.Context, *kgo.Client, map[string][]int32) { joined.Store(true) }),
 							kgo.FetchIsolationLevel(kgo.ReadCommitted()),
 							kgo.DisableAutoCommit(), kgo.OnOffsetsFetched(checkOffsets), kgo.ConsumeResetOffset(kgo.NoResetOffset().AtStart()), kgo.BlockRebalanceOnPoll(),
 							kgo.RebalanceTimeout(45 * time.Second), kgo.SessionTimeout(sessionTimeout), kgo.MaxConcurrentFetches(-1), kgo.FetchMaxWait(quietFetch), kgo.FetchMaxBytes(4 << 20), kgo.FetchMaxPartitionBytes(partitionFetch)}
@@ -492,6 +502,7 @@ func (s *server) Subscribe(stream pb.EventService_SubscribeServer) (err error) {
 		switch {
 		case in.msg.GetDrain() != nil:
 			owner.closing.Store(true)
+			s.setStage(name, streamOpen)
 			w.Drain()
 		case in.msg.GetCapacity() != nil:
 			capacity = in.msg.GetCapacity()

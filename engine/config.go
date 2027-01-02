@@ -185,6 +185,11 @@ func (c Config) validate() error {
 	return c.mode()
 }
 
+// Both the consumer and offline comparison must apply the same mode default.
+func (c Config) stopOnMissingOffset(sub Subscription) bool {
+	return sub.MissingOffset == "stop" || sub.MissingOffset == "" && c.Mode == "confluent"
+}
+
 func (c Config) subscriptions() error {
 	if len(c.Subscriptions) > 8 {
 		return wrong("%d subscriptions are configured, and 8 is the limit", len(c.Subscriptions))

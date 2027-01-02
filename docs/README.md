@@ -41,7 +41,7 @@
 
 ## Evidence
 
-The [first local hardening results](evidence/hardening-local.md) follow the [baseline](evidence/hardening-baseline.md).
+The [first local hardening results](evidence/hardening-local.md) follow the [baseline](evidence/hardening-baseline.md). See also [consumer rollout readiness](evidence/rollout-readiness.md).
 
 Raw results are in [evidence/data](evidence/data).
 

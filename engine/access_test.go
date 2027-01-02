@@ -23,7 +23,7 @@ import (
 
 // access runs a sidecar with its own user against the simulator of TestAccess. On
 // the real broker of test.ps1 there is no sign-in, so only the admin's tests run.
-func access(t *testing.T, ctx context.Context, user, password, topic, group string) (*server, pb.EventServiceClient) {
+func access(t *testing.T, ctx context.Context, user, password, topic, group string, options ...kgo.Opt) (*server, pb.EventServiceClient) {
 	t.Helper()
 	address, real := os.Getenv("ACCESS_SIMULATOR"), os.Getenv("M3_KAFKA") == "1" && user == "admin"
 	if address == "" && !real {
@@ -40,6 +40,7 @@ func access(t *testing.T, ctx context.Context, user, password, topic, group stri
 	if !real {
 		s.producer.Close()
 		s.kafka = append(s.kafka, kgo.SASL(plain.Auth{User: user, Pass: password}.AsMechanism()))
+		s.kafka = append(s.kafka, options...)
 		s.producer, err = newProducer(s.kafka)
 		check(t, err)
 	}
@@ -195,6 +196,94 @@ func TestSignalStaysWithoutKafka(t *testing.T) {
 	}
 }
 
+func TestRolloutSharedOutage(t *testing.T) {
+	if os.Getenv("ACCESS_SIMULATOR") == "" {
+		t.Skip("requires the local SASL simulator")
+	}
+	// Disconnect the established worker and hold all new dials from both
+	// processes. The health probes use independent loopback connections.
+	var mu sync.Mutex
+	var offline bool
+	var connections []net.Conn
+	dial := kgo.Dialer(func(ctx context.Context, network, addr string) (net.Conn, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if offline {
+			return nil, errors.New("simulated broker interruption")
+		}
+		conn, err := new(net.Dialer).DialContext(ctx, network, addr)
+		if err == nil {
+			connections = append(connections, conn)
+		}
+		return conn, err
+	})
+	const topic = "access-rollout"
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	a, ca := access(t, ctx, "admin", "admin", topic, "shared-outage", dial)
+	first := subscribe(t, ctx, ca, "ledger", 1)
+	_, err := first.Recv()
+	check(t, err)
+	expectRollout(t, a, true)
+	mu.Lock()
+	offline = true
+	for _, conn := range connections {
+		conn.Close()
+	}
+	mu.Unlock()
+	b, cb := access(t, ctx, "admin", "admin", topic, "shared-outage", dial)
+	second := subscribe(t, ctx, cb, "ledger", 1)
+	_, err = second.Recv()
+	check(t, err)
+	for _, worker := range []*server{a, b} {
+		wait, stop := context.WithTimeout(ctx, 500*time.Millisecond)
+		_, err := topicID(wait, worker.producer, topic)
+		stop()
+		if err == nil {
+			t.Fatal("broker reachable during outage")
+		}
+	}
+	// The incumbent retains admission during a short outage. Opening a
+	// stream alone cannot promote the candidate. Both processes stay up.
+	expectRollout(t, a, true)
+	expectRollout(t, b, false)
+	mu.Lock()
+	offline = false
+	mu.Unlock()
+	expectRollout(t, b, true)
+	expectRollout(t, a, true)
+	drain(t, second)
+	finish(t, second)
+	drain(t, first)
+	finish(t, first)
+}
+
+func TestRolloutQuietGroup(t *testing.T) {
+	if os.Getenv("ACCESS_SIMULATOR") == "" {
+		t.Skip("requires the one-partition simulator fixture")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Second)
+	defer cancel()
+	// The second member cannot own a partition. Neither needs an event.
+	a, ca := access(t, ctx, "admin", "admin", "access-rollout", "rollout-group")
+	b, cb := access(t, ctx, "admin", "admin", "access-rollout", "rollout-group")
+	first := subscribe(t, ctx, ca, "ledger", 1)
+	_, err := first.Recv()
+	check(t, err)
+	expectRollout(t, a, true)
+	second := subscribe(t, ctx, cb, "ledger", 1)
+	_, err = second.Recv()
+	check(t, err)
+	expectRollout(t, b, true)
+	expectRollout(t, a, true)
+	drain(t, second)
+	finish(t, second)
+	expectRollout(t, b, false)
+	drain(t, first)
+	finish(t, first)
+	expectRollout(t, a, false)
+}
+
 // A topic that appears in time is used without a restart.
 func TestLateTopic(t *testing.T) {
 	const topic = "access-late"
@@ -210,6 +299,7 @@ func TestLateTopic(t *testing.T) {
 	_, err := sub.Recv()
 	check(t, err)
 	time.Sleep(2 * time.Second)
+	expectRollout(t, s, false)
 	began := time.Now()
 	worked := make(chan time.Duration, 1)
 	go func() {
@@ -227,6 +317,7 @@ func TestLateTopic(t *testing.T) {
 		t.Fatal(r)
 	}
 	ack(t, sub, m6Receive(t, sub, "first").Token, pb.Processing_PROCESSING_SUCCESS)
+	expectRollout(t, s, true)
 	// The time before the topic existed proves nothing.
 	if got := <-worked; got < steadyAfter || ctx.Err() != nil {
 		t.Fatalf("the signal cleared %v after the topic was created", got)
@@ -284,9 +375,10 @@ func TestAccessDenied(t *testing.T) {
 		{"password", "wrong", "access-open", "access-group", codes.Unauthenticated, "Kafka does not accept the credentials of the sidecar", pb.Publication_PUBLICATION_REJECTED, "NOT_AUTHENTICATED"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, cl := access(t, ctx, "limited", tc.password, tc.topic, tc.group)
+			s, cl := access(t, ctx, "limited", tc.password, tc.topic, tc.group)
 			began := time.Now()
 			err := stopped(t, ctx, cl)
+			expectRollout(t, s, false)
 			if status.Code(err) != tc.code || status.Convert(err).Message() != tc.message {
 				t.Errorf("after %v: %v", time.Since(began), err)
 			}

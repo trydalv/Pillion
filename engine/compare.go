@@ -172,7 +172,7 @@ func compareConfigs(a, b Config) *comparison {
 		r.add(old.Group != next.Group, migration, path+".Group")
 		r.add(old.QuarantineTopic != next.QuarantineTopic, migration, path+".QuarantineTopic")
 		r.add(old.Ordering != next.Ordering, review, path+".Ordering")
-		r.add(stopDefault(old.MissingOffset) != stopDefault(next.MissingOffset), review, path+".MissingOffset")
+		r.add(a.stopOnMissingOffset(old) != b.stopOnMissingOffset(next), review, path+".MissingOffset")
 		r.add(stopDefault(old.OnFailure) != stopDefault(next.OnFailure), review, path+".OnFailure")
 		r.add(old.WarnAgeSeconds != next.WarnAgeSeconds, review, path+".WarnAgeSeconds")
 	}

@@ -50,6 +50,8 @@ kubectl apply -k bench/pilot/k8s/local
 4. Build the pilot with the matching released SDK. For alpha 6 use `docker build -f sdk/Dockerfile --target pilot --build-arg SDK_VERSION=0.1.0-alpha.6 -t pillion-pilot:local .` from the project root. Publish it to your approved test registry following your usual process.
 5. Set the overlay's two image digests and the pilot registry. Run `kubectl kustomize .` in the private overlay. Check both sidecars and all three applications for the expected digests. Stop if any placeholder or local tag remains. After deployment compare the actual pod image IDs with the selected builds.
 
+The Confluent pilot keeps `-action=ready` for alpha.6. The local consumer overlay uses `-action=rollout` from current source. Use the [matching probe](../../docs/operations/OPERATIONS.md#what-readiness-proves) when changing images. The publisher opens no subscriptions.
+
 These commands register a schema. Run them from `bench/pilot/schemas`, first for `1.avsc` and then for `2.avsc`, with your own address and key. `curl` asks for the secret, so it does not end up in your shell history. The answer contains the ID for `SCHEMA_IDS`.
 
 ```bash
@@ -63,6 +65,8 @@ curl -u YOUR_REGISTRY_KEY -H 'Content-Type: application/vnd.schemaregistry.v1+js
 `MissingOffset` is `stop` there, so the first start ends with `the group has no saved position`. That is test B5. Set it to `earliest` for the first run.
 
 **Let a script do it.** This builds the images, makes a cluster of its own with [kind](https://kind.sigs.k8s.io), starts with the last release, [upgrades and goes back](../../docs/evidence/sidecar-upgrades.md#with-every-change) while events flow, runs the most important failures, rolls out a version that never opens its subscription, reads everything again like a real topic and deletes the cluster. It takes a few minutes and ends with `REHEARSAL_OK`. The automatic checks run it for every change to the code.
+
+The current rehearsal checks both images against two configurations with different `PollRecords` settings. It selects the matching probe on each change. It also points one replacement at an unreachable broker and checks that the application can open its stream while the old pod keeps working. These [new steps](../../docs/evidence/rollout-readiness.md) still need a kind run.
 
 ```bash
 bench/pilot/rehearse.sh

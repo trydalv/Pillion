@@ -11,20 +11,32 @@ import (
 // application starts after that one, so it must never wait for a subscription.
 const subscriptionsOpen = "subscriptions"
 
+// An admission check for consumer rollouts. Successful contact belongs to
+// this stream only. No records or nonempty assignments are required.
+const subscriptionsJoined = "subscriptions-joined"
+
+type subscriptionStage uint8
+
+const (
+	streamClosed subscriptionStage = iota
+	streamOpen
+	streamJoined
+)
+
 // readiness knows the subscriptions that an application has open right now.
 type readiness struct {
 	mu   sync.Mutex
-	open map[string]bool
+	open map[string]subscriptionStage
 }
 
-func (s *server) setOpen(name string, open bool) {
+func (s *server) setStage(name string, stage subscriptionStage) {
 	s.ready.mu.Lock()
 	defer s.ready.mu.Unlock()
 	if s.ready.open == nil {
-		s.ready.open = map[string]bool{}
+		s.ready.open = map[string]subscriptionStage{}
 	}
-	if open {
-		s.ready.open[name] = true
+	if stage != streamClosed {
+		s.ready.open[name] = stage
 	} else {
 		delete(s.ready.open, name)
 	}
@@ -49,4 +61,15 @@ func (s *server) report() {
 		status = healthpb.HealthCheckResponse_SERVING
 	}
 	s.health.SetServingStatus(subscriptionsOpen, status)
+	// An empty subscription list cannot certify publisher access.
+	if len(s.cfg.Subscriptions) == 0 {
+		status = healthpb.HealthCheckResponse_NOT_SERVING
+	}
+	for _, stage := range s.ready.open {
+		if stage != streamJoined {
+			status = healthpb.HealthCheckResponse_NOT_SERVING
+			break
+		}
+	}
+	s.health.SetServingStatus(subscriptionsJoined, status)
 }

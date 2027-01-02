@@ -92,7 +92,7 @@ func (s *server) open(o *pb.Open, kind, topic string) (*pb.Opened, error) {
 var version = "dev"
 
 func main() {
-	action := flag.String("action", "serve", "serve, check, compare, preflight, probe, or ready")
+	action := flag.String("action", "serve", "serve, check, compare, preflight, probe, ready, or rollout")
 	requireCloud := flag.Bool("require-cloud", false, "reject local mode")
 	flag.Parse()
 	if *action == "compare" {
@@ -128,6 +128,11 @@ func main() {
 	case "ready":
 		if err := probe(c.Listen, subscriptionsOpen); err != nil {
 			log.Fatal("not every subscription is open")
+		}
+		return
+	case "rollout":
+		if err := probe(c.Listen, subscriptionsJoined); err != nil {
+			log.Fatal("waiting for subscription topic checks and group joins")
 		}
 		return
 	case "preflight":
