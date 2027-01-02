@@ -25,7 +25,7 @@ repositories {
     mavenCentral()
 }
 dependencies {
-    implementation("io.github.trydalv:pillion-kotlin:0.1.0-alpha.3")
+    implementation("io.github.trydalv:pillion-kotlin:0.1.0-alpha.4")
 }
 ```
 

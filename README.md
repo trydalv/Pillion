@@ -2,7 +2,7 @@
 
 [![Sidecar checks](https://github.com/trydalv/Pillion/actions/workflows/sidecar.yaml/badge.svg?branch=main)](https://github.com/trydalv/Pillion/actions/workflows/sidecar.yaml?query=branch%3Amain)
 [![Weekly vulnerability scan](https://github.com/trydalv/Pillion/actions/workflows/scan.yaml/badge.svg?branch=main)](https://github.com/trydalv/Pillion/actions/workflows/scan.yaml)
-[![Version 0.1.0-alpha.3](docs/assets/version.svg)](https://github.com/trydalv/Pillion/releases/tag/v0.1.0-alpha.3)
+[![Version 0.1.0-alpha.4](docs/assets/version.svg)](https://github.com/trydalv/Pillion/releases/tag/v0.1.0-alpha.4)
 [![License Apache 2.0](docs/assets/license.svg)](LICENSE)
 
 **Publish to Kafka and process events safely and in order, without putting a Kafka client in your application.**
@@ -187,7 +187,6 @@ The hope is that a team can start with Pillion on its own, and that it comes clo
 **Now, before a first pilot**
 
 - Tests on Confluent Cloud with real Avro topics, with upgrade, rollback and alerts
-- Version 0.1.0-alpha.4, with repairs of what [a second reviewer](docs/evidence/second-opinion.md) found
 
 **Next**
 
@@ -222,17 +221,17 @@ Use the same version of both parts.
 
 ```kotlin
 dependencies {
-    implementation("io.github.trydalv:pillion-kotlin:0.1.0-alpha.3")
+    implementation("io.github.trydalv:pillion-kotlin:0.1.0-alpha.4")
 }
 ```
 
 **The sidecar image** is on GitHub's container registry. It runs on Linux, on x86-64 and ARM processors. Docker picks the right one.
 
 ```bash
-docker pull ghcr.io/trydalv/pillion:0.1.0-alpha.3
+docker pull ghcr.io/trydalv/pillion:0.1.0-alpha.4
 ```
 
-The sidecar needs a configuration that names your topics, consumer groups and schemas. Start from the [Kubernetes template](deployment/confluent/README.md) and pin the image by the digest in the [release notes](https://github.com/trydalv/Pillion/releases/tag/v0.1.0-alpha.3).
+The sidecar needs a configuration that names your topics, consumer groups and schemas. Start from the [Kubernetes template](deployment/confluent/README.md) and pin the image by the digest in the [release notes](https://github.com/trydalv/Pillion/releases/tag/v0.1.0-alpha.4).
 
 ## Try it
 
