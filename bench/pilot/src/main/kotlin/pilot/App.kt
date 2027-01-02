@@ -13,7 +13,7 @@ private fun setting(name: String, default: String? = null) =
     System.getenv(name)?.takeIf { it.isNotBlank() } ?: requireNotNull(default) { "Set $name" }
 
 fun main() {
-    val data = File(setting("DATA", "/data"))
+    val root = File(setting("DATA", "/data"))
     val order = setting("ORDERING", "key")
     require(order in setOf("key", "partition", "none")) { "ORDERING must be key, partition or none" }
     val concurrency = setting("CONCURRENCY", "64").toInt()
@@ -31,6 +31,13 @@ fun main() {
     }
     val consumes = setting("CONSUME", "true").toBooleanStrict()
     val countOnly = setting("COUNT_ONLY", "false").toBooleanStrict()
+    // A new comparison needs fresh groups and an isolated journal namespace.
+    // Keep it stable across pod replacements within that comparison.
+    val data = if (!countOnly) root else {
+        val run = setting("COUNT_RUN")
+        require(run.matches(Regex("[A-Za-z0-9_-]{1,64}"))) { "Invalid COUNT_RUN" }
+        File(root, "comparison-$run")
+    }
     val control = Control(data)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val drain = CompletableDeferred<Unit>()

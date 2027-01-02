@@ -2,7 +2,8 @@
 # Upload a signed bundle to the Maven Central portal and wait for validation.
 # Nothing becomes public. A maintainer publishes or drops it in the portal.
 set -euo pipefail
-bundle=$1 name=$2
+bundle=$1 name=$2 expected=$3
+[[ "$expected" =~ ^[0-9A-Fa-f]{64}$ && "$(sha256sum < "$bundle" | cut -d" " -f1)" == "${expected,,}" ]] || { echo "Bundle changed after verification" >&2; exit 1; }
 api=${CENTRAL_API:-https://central.sonatype.com/api/v1/publisher}
 wait=${CENTRAL_WAIT:-10}
 : "${CENTRAL_USERNAME:?}" "${CENTRAL_PASSWORD:?}"

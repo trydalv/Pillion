@@ -9,6 +9,7 @@ import org.apache.avro.generic.GenericDatumWriter
 import org.apache.avro.generic.GenericRecord
 import org.apache.avro.io.DecoderFactory
 import org.apache.avro.io.EncoderFactory
+import org.apache.kafka.clients.admin.Admin
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.consumer.KafkaConsumer
 import org.apache.kafka.clients.producer.KafkaProducer
@@ -83,12 +84,20 @@ class NativeClient(
             putAll(settings)
         }
         KafkaConsumer(config, ByteArrayDeserializer(), ByteArrayDeserializer()).use { consumer ->
+            // Both readers fingerprint the full identity. Resolve the topic ID only
+            // for the independent read-only comparison, never from a caller header.
+            val topicId = if (!handler.countOnly) null else Admin.create(settings).use { admin ->
+                val id = admin.describeTopics(listOf(topic)).allTopicNames().get().getValue(topic).topicId()
+                check(id.mostSignificantBits != 0L || id.leastSignificantBits != 0L) { "Missing topic ID" }
+                "%016x%016x".format(id.mostSignificantBits, id.leastSignificantBits)
+            }
             consumer.subscribe(listOf(topic))
             val limit = Semaphore(concurrency)
             while (!drain.isCompleted) {
                 val page = consumer.poll(Duration.ofMillis(200))
                 joined = consumer.assignment().isNotEmpty()
                 if (!page.isEmpty) {
+                    handler.caughtUp(null) // Invalidate the previous cutoff before processing a new page.
                     // Events of one lane run after each other, and the lanes run at the same time.
                     val lanes = page.groupBy { r ->
                         when {
@@ -100,25 +109,27 @@ class NativeClient(
                     coroutineScope {
                         for (lane in lanes.values) launch { for (record in lane) limit.withPermit {
                             // There is no quarantine here. Skip the event, so that both readers miss the same one.
-                            try { handle(record, handler) } catch (_: RejectEvent) {}
+                            try { handle(record, handler, topicId) } catch (_: RejectEvent) {}
                         } }
                     }
                     consumer.commitSync()
                 }
-                if (joined && consumer.assignment().all { consumer.currentLag(it).orElse(1) == 0L }) handler.caughtUp()
+                if (handler.countOnly) {
+                    val owned = consumer.assignment().sortedBy { it.partition() }
+                    val complete = joined && owned.size == consumer.partitionsFor(topic).size &&
+                        owned.all { consumer.currentLag(it).orElse(1) == 0L }
+                    handler.caughtUp(if (complete) owned.joinToString(",") { "${it.partition()}=${consumer.position(it)}" } else null)
+                }
             }
         }
         joined = false
     }
 
-    private suspend fun handle(record: ConsumerRecord<ByteArray?, ByteArray?>, handler: Handler) {
+    private suspend fun handle(record: ConsumerRecord<ByteArray?, ByteArray?>, handler: Handler, topicId: String?) {
         val value = record.value()?.let(::decode)
         if (handler.countOnly) {
-            // Its own ID if Pillion published it, otherwise its place. PillionClient names it in the same way.
-            fun header(name: String) = record.headers().lastHeader(name)?.value()?.decodeToString()
-            val id = header("sidecar.event-id")
-            val name = if (id == null) "${record.partition()}/${record.offset()}" else Handler.name("${header("sidecar.source")}", id)
-            return handler.count(name, record.key(), value)
+            val (source, id) = identity(record, requireNotNull(topicId))
+            return handler.count(source, id, record.key(), value, record.partition(), record.offset())
         }
         val id = checkNotNull(record.headers().lastHeader(TestId.HEADER)) { "Not written by the test application" }
         val version = record.value()?.let { bytes -> ids.entries.single { it.value == ByteBuffer.wrap(bytes).getInt(1) }.key }
@@ -129,6 +140,22 @@ class NativeClient(
     override fun close() {}
 
     companion object {
+        internal fun identity(record: ConsumerRecord<*, *>, topicId: String): Pair<String, String> {
+            fun header(name: String): String? {
+                val headers = record.headers().headers(name).toList()
+                if (headers.isEmpty()) return null
+                check(headers.size == 1) { "Duplicate identity header" }
+                val bytes = checkNotNull(headers.single().value()) { "Null identity header" }
+                check(bytes.isNotEmpty() && (name != "sidecar.event-id" || bytes.size <= 128)) { "Invalid identity header" }
+                return bytes.decodeToString(throwOnInvalidSequence = true)
+            }
+            val id = header("sidecar.event-id")
+            val source = header("sidecar.source")
+            if (id == null && source == null) return "kafka" to "$topicId/${record.partition()}/${record.offset()}"
+            check(source != null && id != null) { "Incomplete identity headers" }
+            return source to id
+        }
+
         /** With [credentials], a directory with the files key and secret, it signs in as the sidecar does. */
         fun settings(broker: String, credentials: File?) = Properties().apply {
             put("bootstrap.servers", broker)

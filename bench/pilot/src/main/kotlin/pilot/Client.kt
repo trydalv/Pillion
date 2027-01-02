@@ -49,17 +49,23 @@ class Handler(private val journal: Journal, private val control: Control, val co
     }
 
     /** For a real topic. Saves a fingerprint, never the contents. */
-    fun count(name: String, key: ByteArray?, value: GenericRecord?) =
-        journal.write(name, fingerprint(key, value?.toString()?.encodeToByteArray()), micros())
-
-    /** The client has read everything that the topic holds. Only a real topic needs this. */
-    fun caughtUp() {
-        if (countOnly && !atEnd) journal.write(END)
-        atEnd = true
+    fun count(source: String, id: String, key: ByteArray?, value: GenericRecord?, partition: Int? = null, offset: Long? = null) {
+        val identity = name(source, id)
+        val print = fingerprint(key, value?.toString()?.encodeToByteArray())
+        if (partition == null) journal.write(identity, print, micros())
+        else journal.write(identity, print, micros(), partition, requireNotNull(offset))
     }
-    private var atEnd = false
+
+    /** Only a native reader owning the entire topic can certify the cutoff. */
+    fun caughtUp(positions: String?) {
+        if (!countOnly || positions == cutoff) return
+        if (positions == null) journal.write(PENDING) else journal.write(END, positions)
+        cutoff = positions
+    }
+    private var cutoff: String? = null
 
     companion object {
+        const val PENDING = "PENDING"
         const val END = "END"
         /** The name of an event that Pillion published. Its ID could say something about its contents. */
         fun name(source: String, id: String) = fingerprint(source.encodeToByteArray(), id.encodeToByteArray())

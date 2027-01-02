@@ -2,6 +2,15 @@
 
 [Milestones](MILESTONES.md) · [Delivery rules](../design/ARCHITECTURE.md) · [Protocol](../design/PROTOCOL.md)
 
+## Round 2 combined failures
+
+Use the [scenario matrix and local evidence](../evidence/ASTRA-round-2.md) with disposable groups and synthetic events. Record versions, limits, fault times, group positions by partition, total deliveries, stable business identities, durable effects and peak memory. Keep each run separate. Run the control without faults first.
+
+1. Run `go -C engine/simulator test -count=1 -run '^(TestCombinedFailures|TestAccess)$' .` on a race-capable host. Repeat with a real coordinator interruption during a final retry and a separate quarantine outage. Require the same stop token or wait gate and verify each unconfirmed write independently.
+2. Replace a worker after a durable inbox transaction and before acknowledgement. Then repeat during a rolling version change in each supported direction. Hold a handler through the shutdown deadline. Reconcile the committed prefix, returned work and duplicates after reassignment.
+3. Replace a disposable topic and introduce an unconfigured writer. Correct the catalog and verify the exact resumed position. Separately rotate test credentials while work is pending. Confirm failure classification, absence of secret values in logs and eventual catch-up.
+4. Use the [work tests](../operations/WORK-TESTS.md) for the D10 baseline. Repeat concurrent ordered consumption and large publications during broker loss in an isolated test cluster. Compare per-container peaks, throttling, restarts, lag, retries and time to recover. Record any unverified cases as open.
+
 ## Qualification of the current implementation
 
 These are proposed experiments from the [December review](REVIEW.md). The existing scripts exercise parts of them. No single script currently runs this sequence. Start with the packaged Kotlin artifact, the current Go binary, isolated Kafka and disposable groups. Record the unmodified result first, including failures. Use the [reconciliation checks](#correctness-oracle) throughout.

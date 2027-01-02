@@ -57,12 +57,18 @@ jobs:
           docker run --rm -u root -v "$PWD:/src" -w /src/sdk/kotlin \
             -e ORG_GRADLE_PROJECT_signingKey -e ORG_GRADLE_PROJECT_signingPassword \
             gradle:8.13-jdk21@sha256:67b8c4bfd2b064e58a7307e2da1fc3881bc03ecc7a57cf61d8b570a02ebfaea2 gradle --no-daemon --console=plain centralBundle -PreleaseVersion="$VERSION"
+      - name: Verify the signed SDK before uploading
+        shell: pwsh
+        env:
+          SIGNING_PUBLIC_KEY: ${{ vars.SIGNING_PUBLIC_KEY }}
+        run: |
+          ./tools/release/verify-bundle.ps1 -Version $env:VERSION -Bundle "sdk/kotlin/build/pillion-kotlin-$env:VERSION-bundle.zip"
       # Goes first because it can still be dropped. A maintainer publishes it in the portal.
       - name: Upload the SDK to the Maven Central portal
         env:
           CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
           CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
-        run: bash tools/release/central.sh "sdk/kotlin/build/pillion-kotlin-$VERSION-bundle.zip" "pillion-kotlin $VERSION"
+        run: bash tools/release/central.sh "sdk/kotlin/build/pillion-kotlin-$VERSION-bundle.zip" "pillion-kotlin $VERSION" "$BUNDLE_SHA256"
       - name: Push the image
         env:
           GH_TOKEN: ${{ github.token }}

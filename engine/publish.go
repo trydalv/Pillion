@@ -249,36 +249,40 @@ func (s *server) Publish(stream pb.EventService_PublishServer) error {
 			})
 		}
 		wg.Wait()
-		var published, rejected, unknown, refused int
-		problems := map[string]int{}
-		for _, r := range receipts.Records {
-			switch r.Reason {
-			case "UNKNOWN_TOPIC", "NOT_AUTHORIZED", "NOT_AUTHENTICATED":
-				// Every event for this topic fails until somebody corrects the cause.
-				problems[r.Reason]++
-				refused++
-				continue
-			}
-			switch r.Outcome {
-			case pb.Publication_PUBLICATION_PUBLISHED:
-				published++
-			case pb.Publication_PUBLICATION_REJECTED:
-				rejected++
-			default:
-				unknown++
-			}
-		}
-		for _, reason := range names(problems) {
-			log.Printf("event=publish_refused destination=%q topic=%q reason=%s events=%d", binding, topic, reason, problems[reason])
-		}
-		s.metrics.count(binding, "publish", "published", published)
-		s.metrics.count(binding, "publish", "rejected", rejected)
-		s.metrics.count(binding, "publish", "unknown", unknown)
-		s.metrics.count(binding, "publish", "refused", refused)
-		finishBatch(rejected+unknown+refused > 0)
+		finishBatch(s.recordReceipts(binding, topic, receipts))
 		response := &pb.PublishResponse{Frame: &pb.PublishResponse_Receipts{Receipts: receipts}}
 		if err := bounded(stream.Context(), s.cfg.deadline(), func() error { return stream.Send(response) }); err != nil {
 			return err
 		}
 	}
+}
+
+// A refusal explains a receipt. It must never replace its delivery outcome.
+func (s *server) recordReceipts(binding, topic string, receipts *pb.Receipts) bool {
+	var published, rejected, unknown, refused int
+	problems := map[string]int{}
+	for _, r := range receipts.Records {
+		switch r.Reason {
+		case "UNKNOWN_TOPIC", "NOT_AUTHORIZED", "NOT_AUTHENTICATED":
+			// Every event for this topic fails until somebody corrects the cause.
+			problems[r.Reason]++
+			refused++
+		}
+		switch r.Outcome {
+		case pb.Publication_PUBLICATION_PUBLISHED:
+			published++
+		case pb.Publication_PUBLICATION_REJECTED:
+			rejected++
+		default:
+			unknown++
+		}
+	}
+	for _, reason := range names(problems) {
+		log.Printf("event=publish_refused destination=%q topic=%q reason=%s events=%d", binding, topic, reason, problems[reason])
+	}
+	s.metrics.count(binding, "publish", "published", published)
+	s.metrics.count(binding, "publish", "rejected", rejected)
+	s.metrics.count(binding, "publish", "unknown", unknown)
+	s.metrics.count(binding, "publish_problem", "refused", refused)
+	return rejected+unknown > 0
 }

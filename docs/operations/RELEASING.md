@@ -1,6 +1,6 @@
 # Releasing
 
-[Documentation](../README.md) · [Workflow](../../.github/workflows/release.yaml) · [First release review](../evidence/release-review.md) · [Second](../evidence/release-review-2.md) · [Third](../evidence/release-review-3.md) · [Fourth](../evidence/release-review-4.md)
+[Documentation](../README.md) · [Workflow](../../.github/workflows/release.yaml) · [First release review](../evidence/release-review.md) · [Second](../evidence/release-review-2.md) · [Third](../evidence/release-review-3.md) · [Fourth](../evidence/release-review-4.md) · [Fifth](../evidence/release-review-5.md)
 
 A version tag on main starts the release. The image goes to `ghcr.io/trydalv/pillion` and the Kotlin SDK to Maven Central as `io.github.trydalv:pillion-kotlin`.
 
@@ -23,6 +23,8 @@ Published Maven versions can never be changed or removed. Test first and use a n
 5. Open the [Maven Central deployments](https://central.sonatype.com/publishing/deployments). Publish the SDK, or drop it if something is wrong.
 6. Review the draft on the GitHub releases page and publish it. The [layout](../../tools/release/notes.md) is filled in for you. Shorten the list of changes if it is long.
 7. Put the new version in the [README](../../README.md) and its [version badge](../assets/version.svg). Search for the old number, and keep it where the text is about that version.
+
+Before upload the workflow checks the signed ZIP directly. It verifies the versioned Maven paths, coordinates, checksums, signatures, binary, sources and documentation against the checkout. The uploader compares the ZIP digest again. A failed check stops the release. After `sdk/test.ps1`, run `bash tools/release/test-bundle.sh` on Linux to exercise a temporary test key and modified copies without portal access.
 
 The workflow uploads the SDK first because an upload can still be dropped. If Maven Central rejects it, nothing else is published. The published images are the ones the checks built and tested, one for x86-64 and one for ARM. Docker picks the right one for the version. The tags that end in `-amd64` and `-arm64` are its two parts.
 
@@ -51,6 +53,8 @@ It builds twice and prints the checksums. Compare them with the files on Maven C
 | `SIGNING_KEY` | The private signing key in ASCII armor |
 | `SIGNING_PASSWORD` | The password of that key |
 | `CENTRAL_USERNAME`, `CENTRAL_PASSWORD` | A [user token](https://central.sonatype.org/publish/generate-portal-token/) from the Maven Central portal, not your sign-in |
+
+**Public verification key.** Add the release environment **variable** `SIGNING_PUBLIC_KEY` with the full ASCII-armored output of `gpg --armor --export KEY_ID`. Check its fingerprint against the approved signer and update it during rotation. The verification step receives only this public key. Missing or mismatched keys stop the release before upload.
 
 **Signing key.** Create it on your own computer with GnuPG. Git for Windows includes it in Git Bash. The name and email you enter become public.
 

@@ -60,6 +60,15 @@ class ReportTest {
         assertEquals(lines.toList(), text.filter { it.startsWith("! ") }.map { it.substring(2) }, text.joinToString("\n"))
     }
 
+    @Test fun `B6 keys exercise all six partitions`() {
+        val assignments = (0 until 15).map {
+            val bytes = TestId("b6", it, 1000).key.encodeToByteArray()
+            (org.apache.kafka.common.utils.Utils.murmur2(bytes) and Int.MAX_VALUE) % 6
+        }
+        assertEquals(14, assignments.indexOf(4))
+        assertEquals((0 until 6).toSet(), assignments.toSet())
+    }
+
     @Test fun `accepts a complete run`() = accepts(Run(order = "partition", end = "r/3/2\t9"),
         "Sent 10: 10 PUBLISHED, 0 REJECTED, 0 UNKNOWN, 0 without a receipt",
         "Reader native: 10 different events, 0 repeats", "Reader pillion: 10 different events, 0 repeats",
@@ -100,9 +109,13 @@ class ReportTest {
         val rejected = all.associateWith { "X EVENT_TOO_LARGE" }
         val nobody = Run(shape = "2/1100000", receipts = rejected, native = emptyList(), pillion = emptyList())
         accepts(nobody, "REJECTED EVENT_TOO_LARGE: 10")
+        accepts(Run(shape = "2/1000000"))
+        refuses(nobody.copy(shape = "2/1000000"), "C7 requires every 1000000-byte event to be published.", "REJECTED EVENT_TOO_LARGE: 10")
+        refuses(Run(shape = "2/1100000"), "Every oversized payload must be rejected.")
+        refuses(Run(shape = "2/1000000", receipts = mapOf(0 to "U TIMEOUT")), "C7 requires every 1000000-byte event to be published.")
         refuses(nobody.copy(shape = "2/200"), "REJECTED EVENT_TOO_LARGE: 10")
         refuses(nobody.copy(receipts = all.associateWith { "X UNKNOWN_TOPIC" }), "REJECTED UNKNOWN_TOPIC: 10")
-        refuses(Run(shape = "2/1100000", receipts = mapOf(5 to "X EVENT_TOO_LARGE")), "  REJECTED but arrived: 1 (5)", "  REJECTED but arrived: 1 (5)")
+        refuses(Run(shape = "2/1100000", receipts = mapOf(5 to "X EVENT_TOO_LARGE")), "Every oversized payload must be rejected.", "  REJECTED but arrived: 1 (5)", "  REJECTED but arrived: 1 (5)")
     }
 
     @Test fun `notices a run that is not complete`() {
@@ -165,8 +178,13 @@ class ReportTest {
         val now = 100_000_000L
         for ((name, events) in mapOf("native.b.1" to native.take(1), "native.a.2" to native.drop(1), "pillion.a.1" to pillion)) {
             Journal(directory, "seen-$name").use {
-                for ((event, print) in events)
-                    if (event == "END") it.write(event) else it.write(event, "%016x".format(print), now - seconds * 1_000_000)
+                for ((index, entry) in events.withIndex()) {
+                    val (event, print) = entry
+                    val at = now - seconds * 1_000_000
+                    if (event == "END") it.write(event, "0=10")
+                    else if (name.startsWith("native")) it.write(event, "%016x".format(print), at, 0, index + if (name == "native.a.2") 1 else 0)
+                    else it.write(event, "%016x".format(print), at)
+                }
             }
         }
         return TopicReport(directory, now).text().trimEnd().lines()
@@ -177,14 +195,15 @@ class ReportTest {
         val native = events + end
         accepts(topic(native, events + events.first()), "Reader native: 3 different events, 0 repeats", "Reader pillion: 3 different events, 1 repeats")
         refuses(topic(events, events), "The native client has not reached the end of the topic.")
-        refuses(topic(native, events.drop(1)), "Read by only one of them: 1, such as 0/1")
+        refuses(topic(native, events.drop(1)), "Read by only one of them: 1")
         refuses(topic(native, events.dropLast(1)), "Read by only one of them: 1")
-        refuses(topic(native, events.drop(1) + ("0/1" to 4)), "Different contents: 1, such as 0/1")
+        refuses(topic(native, events.drop(1) + ("0/1" to 4)), "Different contents: 1")
         // The right copy does not hide the wrong one, and the order of two copies does not matter.
-        refuses(topic(native, listOf("0/1" to 4) + events), "Different contents: 1, such as 0/1")
+        refuses(topic(native, listOf("0/1" to 4) + events), "Different contents: 1")
         accepts(topic(listOf("0/1" to 4) + native, listOf("0/1" to 4) + events))
-        refuses(topic(native, emptyList()), "Reader pillion: 0 different events, 0 repeats", "Read by only one of them: 3, such as 0/1, 0/2")
-        refuses(topic(listOf(end), emptyList()), "Reader native: 0 different events, 0 repeats", "Reader pillion: 0 different events, 0 repeats")
+        refuses(topic(native, emptyList()), "Reader pillion: 0 different events, 0 repeats", "Read by only one of them: 3")
+        refuses(topic(listOf(end), emptyList()), "Reader native: 0 different events, 0 repeats",
+            "Reader pillion: 0 different events, 0 repeats", "The native client has not reached the end of the topic.")
     }
 
     @Test fun `gives new events ten seconds to reach both clients`() {
@@ -193,8 +212,8 @@ class ReportTest {
         val result = "RESULT OK, but only one of them has read 1 of the newest events so far. Ask again."
         accepts(topic(old + end + new, old, seconds = 9), result = result)
         accepts(topic(old + end, old + new, seconds = 9), result = result)
-        refuses(topic(old + end + new, old, seconds = 10), "Read by only one of them: 1, such as 0/3")
-        refuses(topic(old + end, old + new, seconds = 10), "Read by only one of them: 1, such as 0/3")
+        refuses(topic(old + end + new, old, seconds = 10), "Read by only one of them: 1")
+        refuses(topic(old + end, old + new, seconds = 10), "Read by only one of them: 1")
     }
 
     @Test fun `saves no contents of a real topic`() {
@@ -204,19 +223,59 @@ class ReportTest {
             Journal(directory, "seen").use { journal ->
                 val handler = Handler(journal, Control(directory), true)
                 for ((id, key, name) in events)
-                    handler.count(Handler.name("crm", id), key, name?.let { GenericData.Record(schema).apply { put("name", it) } })
-                repeat(2) { handler.caughtUp() }
+                    handler.count("crm", id, key, name?.let { GenericData.Record(schema).apply { put("name", it) } })
+                repeat(2) { handler.caughtUp("0=1") }
             }
             return File(directory, "seen.log").readLines()
         }
         val text = lines(Triple("kari@example.com", "kari".encodeToByteArray(), "Kari Nordmann"))
         assertEquals(2, text.size)
         assertTrue(text[0].matches(Regex("[0-9a-f]{16}\t[0-9a-f]{16}\t[0-9]+")), text[0])
-        assertEquals("END", text[1])
+        assertEquals("END\t0=1", text[1])
         // Nothing, an empty key and the byte zero are three different things.
         val different = lines(Triple("1", null, null), Triple("1", byteArrayOf(), null), Triple("1", byteArrayOf(0), null),
             Triple("1", null, ""), Triple("1", byteArrayOf(), ""))
         assertEquals(6, different.map { it.split('\t').take(2) }.toSet().size)
+    }
+
+    @Test fun `current full assignment and distinct positions are separate from identity parity`() {
+        val one = "a" to 1
+        accepts(topic(listOf(one, one, end), listOf(one)), "Native distinct physical positions: 2",
+            "Reader native delivery attempts: 2", "Reader native: 1 different events, 1 repeats")
+        val latest = "seen-native.new.3"
+        fun reportNow() = TopicReport(directory, 100_000_000L).text().trimEnd().lines()
+        Journal(directory, latest).use { journal ->
+            refuses(reportNow(), "The native client has not reached the end of the topic.")
+            val handler = Handler(journal, Control(directory), true)
+            handler.caughtUp("0=2")
+            accepts(reportNow(), "Native end offsets (exclusive): 0=2")
+            handler.caughtUp(null)
+            refuses(reportNow(), "The native client has not reached the end of the topic.")
+        }
+    }
+
+    @Test fun `never journal caller IDs even when their source is kafka`() {
+        val topic = "ab000000000000000000000000000001"
+        fun record() = org.apache.kafka.clients.consumer.ConsumerRecord("events", 0, 7L, byteArrayOf(), byteArrayOf())
+        val generated = NativeClient.identity(record(), topic)
+        assertEquals("kafka" to "$topic/0/7", generated)
+        Journal(directory, "seen").use { journal ->
+            val handler = Handler(journal, Control(directory), true)
+            for (id in listOf("customer-12345", "team/customer-12345", generated.second)) {
+                val event = record()
+                event.headers().add("sidecar.event-id", id.encodeToByteArray())
+                assertFailsWith<IllegalStateException> { NativeClient.identity(event, topic) }
+                event.headers().add("sidecar.source", "kafka".encodeToByteArray())
+                val identity = NativeClient.identity(event, topic)
+                assertEquals("kafka" to id, identity)
+                handler.count(identity.first, identity.second, null, null)
+                event.headers().add("sidecar.source", "kafka".encodeToByteArray())
+                assertFailsWith<IllegalStateException> { NativeClient.identity(event, topic) }
+            }
+        }
+        val body = File(directory, "seen.log").readText()
+        assertFalse("customer" in body || topic in body || "/" in body)
+        assertContains(body, Handler.name("kafka", generated.second))
     }
 
     @Test fun `does not read files of another version`() {

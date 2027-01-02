@@ -22,6 +22,7 @@ func TestAccess(t *testing.T) {
 			kfake.ACL{Resource: topic, Name: "access-open", Operation: write, Allow: true},
 			kfake.ACL{Resource: topic, Name: "access-seen", Operation: describe, Allow: true},
 			kfake.ACL{Resource: group, Name: "access-group", Operation: read, Allow: true}),
+		kfake.SeedTopics(1, "access-backlog"),
 		kfake.SeedTopics(2, "access-open", "access-seen", "access-hidden", "access-quarantine"),
 		kfake.ListenFn(loopback))
 	if err != nil {
@@ -30,7 +31,7 @@ func TestAccess(t *testing.T) {
 	defer c.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "go", "test", "-race", "-count=1", "-v", "-run", "^(TestMissingTopic|TestLateTopic|TestAccessDenied|TestPreflightTopics|TestForeignEvents)$", ".")
+	cmd := exec.CommandContext(ctx, "go", "test", "-race", "-count=1", "-v", "-run", "^(TestMissingTopic|TestLateTopic|TestAccessDenied|TestBacklogAfterCredentialChange|TestPreflightTopics|TestForeignEvents)$", ".")
 	cmd.Dir = ".."
 	cmd.Env = append(os.Environ(), "ACCESS_SIMULATOR="+c.ListenAddrs()[0])
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr

@@ -94,7 +94,12 @@ passes() {
   local report=""
   for _ in $(seq 60); do
     report=$(api "localhost:$port/$1")
-    if [[ "$report" == *"RESULT OK"* ]]; then echo "$report"; return; fi
+    local result="${report##*$'\n'}"
+    if [[ "$result" == "RESULT OK" ]] ||
+       [[ "${2:-}" == interrupted && "$result" == "RESULT OK, but Kafka never confirmed "* ]]; then
+      echo "$report"
+      return
+    fi
     sleep 3
   done
   echo "$report"
@@ -126,7 +131,13 @@ docker exec "$cluster-control-plane" sh -c \
 sleep 20
 ready
 post stop
-passes "report?run=$run"
+passes "report?run=$run" interrupted
+
+say "Check the size boundary in both directions"
+for size in 1000000 1100000; do
+  start "publish?count=1&size=$size"
+  passes "report?run=$run"
+done
 
 say "Let the handler fail for one event"
 post 'handler?fail=500'
@@ -137,10 +148,10 @@ for _ in $(seq 60); do
 done
 if [ "${blocked:-false}" != true ]; then echo "The sidecar did not report a blocked event" >&2; exit 1; fi
 # This also proves that the report notices a missing event.
-report=$(api "localhost:$port/report")
+report=$(api "localhost:$port/report?run=$run")
 if [[ "$report" == *"RESULT OK"* ]]; then echo "The report missed the blocked event" >&2; exit 1; fi
 post handler
-passes report
+passes "report?run=$run"
 
 say "Read the same topic again, like a real one"
 k scale deployment pilot-consumer pilot-native --replicas=0
@@ -151,9 +162,9 @@ done
 k create configmap real-topic --from-literal=sidecar.json="$(sed 's/pillion-test-pillion/real-pillion/' bench/pilot/k8s/local/sidecar.json)"
 k patch deployment pilot-consumer -p '{"spec":{"replicas":1,"template":{"spec":{
   "volumes":[{"name":"config","configMap":{"name":"real-topic"}}],
-  "containers":[{"name":"application","env":[{"name":"COUNT_ONLY","value":"true"}]}]}}}}'
+  "containers":[{"name":"application","env":[{"name":"COUNT_ONLY","value":"true"},{"name":"COUNT_RUN","value":"rehearsal"}]}]}}}}'
 k patch deployment pilot-native -p '{"spec":{"replicas":1,"template":{"spec":{
-  "containers":[{"name":"application","env":[{"name":"COUNT_ONLY","value":"true"},{"name":"GROUP","value":"real-native"}]}]}}}}'
+  "containers":[{"name":"application","env":[{"name":"COUNT_ONLY","value":"true"},{"name":"COUNT_RUN","value":"rehearsal"},{"name":"GROUP","value":"real-native"}]}]}}}}'
 ready
 for name in pilot-consumer pilot-native; do
   connect "$name"

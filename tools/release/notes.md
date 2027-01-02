@@ -1,18 +1,18 @@
 **This is an alpha for evaluation.** It has not run in production, and the API can still change between versions.
 
-## What is new since 0.1.0-alpha.3
+## What is new since 0.1.0-alpha.4
 
-This version mostly repairs what a second reviewer found. [Each finding, and what became of it](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/second-opinion.md)
+A handler can exhaust its retries just as Kafka stops confirming a write on another partition. Pillion now preserves the failed event's token and applies the subscription's stop or wait policy. An uncertain commit or quarantine write remains visible and can still lead to redelivery.
 
-- **Every failure counts.** An event that failed shortly before the time limit could come back without end. Now this stops the subscription after three attempts too. [What changed](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/unfinished-events.md#what-alpha-3-still-missed)
-- **No handler starts too early.** The sidecar checks the topics before it delivers the first event, not beside it.
-- **A setting that is there twice is refused** and named. Before, the last one won without a word, which could change the order of a subscription.
-- **A stricter test application** for trying Pillion on your own cluster. Its report only says OK for a complete test, and with a real topic it can read but never write. [How to use it](https://github.com/trydalv/Pillion/blob/v@VERSION@/bench/pilot/README.md)
+- Updating a retry count preserves the other counts. At 1,000 unresolved positions, a failure at another position stops the subscription with `RESOURCE_EXHAUSTED`. Check ownership and group offsets before restarting.
+- A replacement topic starts with fresh rejection history. The offline replay preview checks the complete generated identity. Operators still verify the original topic ID.
+- The pilot fingerprints supplied IDs even when the source is `kafka`. It reports attempts, unique identities and native Kafka positions separately. It also checks both sides of the size limit.
 
-**Before you upgrade:**
+## Before upgrading
 
-- **Check your configuration files.** The new sidecar does not start with a setting that is there twice. Run the new image with `-action check` and the path of the file to find out.
-- You can update the sidecar and the SDK in any order. [Upgrade notes](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/operations/OPERATIONS.md#replay-upgrades-and-rollback)
+- Update metric queries. Publication outcomes use `operation="publish"`. Refusal diagnostics now use `operation="publish_problem",result="refused"`. A blocked subscription needs committed progress before the gauge clears.
+- For count-only comparisons, set the same fresh `COUNT_RUN` on both readers, use new consumer groups and allow topic description. Set both image digests in the Confluent overlay.
+- The wire format and public SDK API are unchanged. See the [release review](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/release-review-5.md) and [recovery guide](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/operations/RECOVERY.md).
 
 ## Install
 
@@ -38,7 +38,7 @@ See [what it can do](https://github.com/trydalv/Pillion/blob/v@VERSION@/README.m
 
 ## Tests and benchmarks
 
-All results are from local Kafka, not a cloud cluster. Each page gives the conditions and limits.
+The linked benchmarks describe earlier local tests. See the release review for the checks specific to this version.
 
 - **Load at 512 MiB:** [consuming](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/pod-limits.md) and [publishing](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/publish-limits.md)
 - **Failures:** [losing a broker](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/leader-change.md), [recovery without lost records](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/M6-local.md) and [restarts](https://github.com/trydalv/Pillion/blob/v@VERSION@/docs/evidence/lifecycle.md)

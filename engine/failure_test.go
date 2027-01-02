@@ -100,6 +100,11 @@ func TestBlockedSignal(t *testing.T) {
 		t.Fatal("a new failure must keep the signal")
 	}
 	state.recovered(m, "orders", start.Add(119*time.Second))
+	if !blocked(m, "orders") {
+		t.Fatal("cleared without a committed page")
+	}
+	state.progress = true
+	state.recovered(m, "orders", start.Add(119*time.Second))
 	if blocked(m, "orders") {
 		t.Fatal("never cleared")
 	}

@@ -17,7 +17,7 @@ tests:
       - series: 'sidecar_subscription_blocked{namespace="dev",workload="worker",pod="b",binding="orders"}'
         values: '0 0 0 1 1 1 0'
       # A topic that is missing for four minutes.
-      - series: 'sidecar_events_total{namespace="dev",workload="worker",pod="a",binding="payments",operation="publish",result="refused"}'
+      - series: 'sidecar_events_total{namespace="dev",workload="worker",pod="a",binding="payments",operation="publish_problem",result="refused"}'
         values: '0 5 10 15 20 20x10'
       - series: 'up{job="pillion",pod="c"}'
         values: '1 0 0 0 0 1'
